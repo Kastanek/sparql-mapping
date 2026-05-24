@@ -1,0 +1,25 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>cz.iocb.sparql</groupId>
+  <artifactId>sparql-mapping</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>sparql mapping languages</name>
+  <description>Mapping-language frontends for the IDSM SPARQL engine. Master's thesis deliverables: R2RML loader (phase 1) and a custom mapping language (phase 2).</description>
+
+  <modules>
+    <module>r2rml</module>
+  </modules>
+
+  <properties>
+    <maven.compiler.source>21</maven.compiler.source>
+    <maven.compiler.target>21</maven.compiler.target>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>utf-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>utf-8</project.reporting.outputEncoding>
+
+    <sparql.version>0.9.0-SNAPSHOT</sparql.version>
+    <jena.version>5.6.0</jena.version>
+    <junit.version>6.0.2</junit.version>
+  </properties>
+</project>
