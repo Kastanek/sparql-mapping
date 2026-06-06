@@ -1,0 +1,387 @@
+package cz.iocb.sparql.mapping.r2rml;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
+import cz.iocb.sparql.mapping.r2rml.model.TermType;
+import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
+
+
+class R2RMLParserTest
+{
+    private static final String PREFIXES = """
+            @prefix rr: <http://www.w3.org/ns/r2rml#>.
+            @prefix ex: <http://example.com/ns#>.
+            @prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
+            """;
+
+
+    @Test
+    void sqlQueryRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void sqlVersionRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("sqlVersion"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void datatypeParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:datatype xsd:integer ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("Y", t.column());
+    }
+
+
+    @Test
+    void languageParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:language "en" ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        assertEquals("en", t.language());
+        assertEquals(TermType.LITERAL, t.termType());
+    }
+
+
+    @Test
+    void graphMapConstantParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/{X}";
+                          rr:graphMap [ rr:constant ex:g ];
+                      ].
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals("http://example.com/ns#g", tm.subject().graphIri());
+    }
+
+
+    @Test
+    void graphShortcutParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/{X}";
+                          rr:graph ex:g ;
+                      ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y" ];
+                          rr:graph ex:gpom ;
+                      ].
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals("http://example.com/ns#g", tm.subject().graphIri());
+        assertEquals("http://example.com/ns#gpom", tm.predicateObjectMaps().get(0).graphIri());
+    }
+
+
+    @Test
+    void blankNodeTermTypeParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:column "X"; rr:termType rr:BlankNode ].
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals(TermType.BLANK_NODE, tm.subject().termType());
+        assertEquals("X", tm.subject().column());
+    }
+
+
+    @Test
+    void columnSubjectMapParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:column "X" ].
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals("X", tm.subject().column());
+        assertNull(tm.subject().template());
+        assertEquals(TermType.IRI, tm.subject().termType());
+    }
+
+
+    @Test
+    void nonConstantGraphMapRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/{X}";
+                          rr:graphMap [ rr:template "http://ex/g/{X}" ];
+                      ].
+                """;
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("graphMap"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void datatypeAndLanguageMutuallyExclusive()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:datatype xsd:integer; rr:language "en" ];
+                      ].
+                """;
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void objectMapMultipleSourcesRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:template "http://ex/{Z}" ];
+                      ].
+                """;
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void objectShortcutYieldsConstantIri() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:object ex:Foo;
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        assertEquals(TermType.IRI, t.termType());
+        assertEquals("http://example.com/ns#Foo", t.constantIri());
+    }
+
+
+    @Test
+    void objectShortcutLiteralYieldsConstantLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:object "hardcover";
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("hardcover", t.constantLiteralLex());
+    }
+
+
+    @Test
+    void subjectShortcutYieldsConstantIri() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subject ex:Foo .
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals(TermType.IRI, tm.subject().termType());
+        assertEquals("http://example.com/ns#Foo", tm.subject().constantIri());
+    }
+
+
+    @Test
+    void termTypeIriOnObjectColumn() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:termType rr:IRI ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        assertEquals(TermType.IRI, t.termType());
+        assertEquals("Y", t.column());
+    }
+
+
+    @Test
+    void malformedTurtleRaisesSyntaxException()
+    {
+        String ttl = "@prefix rr <broken>"; // no colon — RIOT rejects this
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void logicalTableMissingTableNameAndSqlQueryRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("rr:tableName"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void happyPathExample1Shape()
+    {
+        String ttl = PREFIXES + """
+                <#TriplesMap1>
+                    rr:logicalTable [ rr:tableName "example1.EMP" ];
+                    rr:subjectMap [
+                        rr:template "http://data.example.com/employee/{EMPNO}";
+                        rr:class ex:Employee;
+                    ];
+                    rr:predicateObjectMap [
+                        rr:predicate ex:name;
+                        rr:objectMap [ rr:column "ENAME" ];
+                    ];
+                    rr:predicateObjectMap [
+                        rr:predicate ex:department;
+                        rr:objectMap [
+                            rr:parentTriplesMap <#TriplesMap2>;
+                            rr:joinCondition [ rr:child "DEPTNO"; rr:parent "DEPTNO" ];
+                        ];
+                    ].
+
+                <#TriplesMap2>
+                    rr:logicalTable [ rr:tableName "example1.DEPT" ];
+                    rr:subjectMap [
+                        rr:template "http://data.example.com/department/{DEPTNO}";
+                        rr:class ex:Department;
+                    ];
+                    rr:predicateObjectMap [
+                        rr:predicate ex:name;
+                        rr:objectMap [ rr:column "DNAME" ];
+                    ];
+                    rr:predicateObjectMap [
+                        rr:predicate ex:location;
+                        rr:objectMap [ rr:column "LOC" ];
+                    ].
+                """;
+
+        List<TriplesMap> tms = assertParses(ttl);
+        assertEquals(2, tms.size(), "two TriplesMaps expected");
+
+        TriplesMap tm1 = tms.stream().filter(t -> "example1.EMP".equals(t.tableName())).findFirst().orElseThrow();
+        TriplesMap tm2 = tms.stream().filter(t -> "example1.DEPT".equals(t.tableName())).findFirst().orElseThrow();
+
+        assertEquals("http://data.example.com/employee/{EMPNO}", tm1.subject().template());
+        assertEquals(List.of("http://example.com/ns#Employee"), tm1.subject().classes());
+
+        Set<String> tm1Preds = new HashSet<>();
+        for(var pom : tm1.predicateObjectMaps())
+            tm1Preds.add(pom.predicate());
+        assertEquals(Set.of("http://example.com/ns#name", "http://example.com/ns#department"), tm1Preds);
+
+        // department POM should be a ref-object.
+        var deptPom = tm1.predicateObjectMaps().stream()
+                .filter(p -> p.predicate().equals("http://example.com/ns#department"))
+                .findFirst().orElseThrow();
+        ObjectMapSpec.RefObject ref = assertInstanceOf(ObjectMapSpec.RefObject.class, deptPom.object());
+        assertEquals(tm2.id(), ref.parentTriplesMapId());
+        assertEquals(1, ref.joins().size());
+        assertEquals("DEPTNO", ref.joins().get(0).childColumn());
+        assertEquals("DEPTNO", ref.joins().get(0).parentColumn());
+
+        assertEquals(2, tm2.predicateObjectMaps().size());
+    }
+
+
+    private static List<TriplesMap> parse(String ttl) throws R2RMLParseException
+    {
+        try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
+        {
+            return new R2RMLParser().parse(in);
+        }
+        catch(java.io.IOException e)
+        {
+            throw new AssertionError(e);
+        }
+    }
+
+
+    private static List<TriplesMap> assertParses(String ttl)
+    {
+        try
+        {
+            return parse(ttl);
+        }
+        catch(R2RMLParseException e)
+        {
+            throw new AssertionError("expected parse to succeed but got " + e, e);
+        }
+    }
+}

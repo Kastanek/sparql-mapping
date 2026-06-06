@@ -1,0 +1,543 @@
+package cz.iocb.sparql.mapping.r2rml;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.apache.jena.rdf.model.Literal;
+import org.apache.jena.rdf.model.Model;
+import org.apache.jena.rdf.model.ModelFactory;
+import org.apache.jena.rdf.model.Property;
+import org.apache.jena.rdf.model.RDFNode;
+import org.apache.jena.rdf.model.Resource;
+import org.apache.jena.rdf.model.Statement;
+import org.apache.jena.rdf.model.StmtIterator;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFDataMgr;
+import org.apache.jena.riot.RiotException;
+import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
+import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
+import cz.iocb.sparql.mapping.r2rml.model.PredicateObjectMap;
+import cz.iocb.sparql.mapping.r2rml.model.SubjectMap;
+import cz.iocb.sparql.mapping.r2rml.model.TermType;
+import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
+
+
+/**
+ * Parses an R2RML Turtle document into immutable {@link TriplesMap} POJOs.
+ *
+ * <p>The parser is intentionally database-free: it never opens a JDBC
+ * connection. Unsupported-construct detection (see {@link #scanForUnsupported})
+ * lives here so the negative tests can run without Docker.
+ */
+final class R2RMLParser
+{
+    List<TriplesMap> parse(InputStream r2rmlTurtle) throws R2RMLParseException
+    {
+        Model model = ModelFactory.createDefaultModel();
+
+        try
+        {
+            RDFDataMgr.read(model, r2rmlTurtle, Lang.TURTLE);
+        }
+        catch(RiotException e)
+        {
+            throw new R2RMLSyntaxException("invalid R2RML Turtle: " + e.getMessage(), e);
+        }
+
+        scanForUnsupported(model);
+        scanForMalformedLogicalTable(model);
+
+        return collectTriplesMaps(model);
+    }
+
+
+    private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
+    {
+        // Engine-blocked constructs (see PHASE1.md "Deferred").
+        ask(model, "rr:sqlQuery", R2RMLVocab.sqlQuery);
+        ask(model, "rr:sqlVersion", R2RMLVocab.sqlVersion);
+
+        // Non-constant graph maps — engine QuadMapping only supports constant
+        // graphs. A graphMap node with rr:template or rr:column instead of
+        // rr:constant is a non-constant graph map.
+        StmtIterator it = model.listStatements(null, R2RMLVocab.graphMap, (RDFNode) null);
+        try
+        {
+            while(it.hasNext())
+            {
+                Statement s = it.next();
+                RDFNode v = s.getObject();
+
+                if(!v.isResource())
+                    continue;
+
+                Resource g = v.asResource();
+                if(g.hasProperty(R2RMLVocab.template) || g.hasProperty(R2RMLVocab.column))
+                    throw new R2RMLUnsupportedException(
+                            "non-constant rr:graphMap (rr:template / rr:column) is not supported (subject: "
+                                    + s.getSubject() + ")");
+            }
+        }
+        finally
+        {
+            it.close();
+        }
+    }
+
+
+    private void ask(Model model, String construct, Property predicate) throws R2RMLUnsupportedException
+    {
+        StmtIterator it = model.listStatements(null, predicate, (RDFNode) null);
+        try
+        {
+            if(it.hasNext())
+            {
+                Statement s = it.next();
+                throw new R2RMLUnsupportedException(
+                        construct + " is not supported (subject: " + s.getSubject() + ")");
+            }
+        }
+        finally
+        {
+            it.close();
+        }
+    }
+
+
+    private void scanForMalformedLogicalTable(Model model) throws R2RMLSyntaxException
+    {
+        StmtIterator it = model.listStatements(null, R2RMLVocab.logicalTable, (RDFNode) null);
+        try
+        {
+            while(it.hasNext())
+            {
+                Statement s = it.next();
+                RDFNode v = s.getObject();
+
+                if(!v.isResource())
+                    throw new R2RMLSyntaxException("rr:logicalTable must reference a resource (subject: "
+                            + s.getSubject() + ")");
+
+                Resource lt = v.asResource();
+
+                if(!lt.hasProperty(R2RMLVocab.tableName) && !lt.hasProperty(R2RMLVocab.sqlQuery))
+                    throw new R2RMLSyntaxException(
+                            "rr:logicalTable is missing rr:tableName or rr:sqlQuery (subject: " + s.getSubject() + ")");
+            }
+        }
+        finally
+        {
+            it.close();
+        }
+    }
+
+
+    private List<TriplesMap> collectTriplesMaps(Model model) throws R2RMLParseException
+    {
+        // The set of TriplesMap subjects = anything with an rr:logicalTable property.
+        Set<Resource> tmSubjects = new HashSet<>();
+        StmtIterator it = model.listStatements(null, R2RMLVocab.logicalTable, (RDFNode) null);
+        try
+        {
+            while(it.hasNext())
+                tmSubjects.add(it.next().getSubject());
+        }
+        finally
+        {
+            it.close();
+        }
+
+        List<TriplesMap> tms = new ArrayList<>();
+        for(Resource tm : tmSubjects)
+            tms.add(parseTriplesMap(tm));
+        return tms;
+    }
+
+
+    private TriplesMap parseTriplesMap(Resource tm) throws R2RMLParseException
+    {
+        Resource logicalTable = requiredResource(tm, R2RMLVocab.logicalTable, "rr:logicalTable");
+        String tableName = requiredString(logicalTable, R2RMLVocab.tableName, "rr:tableName");
+
+        SubjectMap subjectMap = parseSubjectMap(tm);
+
+        List<PredicateObjectMap> poms = new ArrayList<>();
+        StmtIterator it = tm.listProperties(R2RMLVocab.predicateObjectMap);
+        try
+        {
+            while(it.hasNext())
+            {
+                Resource pom = it.next().getObject().asResource();
+                poms.add(parsePredicateObjectMap(pom));
+            }
+        }
+        finally
+        {
+            it.close();
+        }
+
+        return new TriplesMap(tmId(tm), tableName, subjectMap, poms);
+    }
+
+
+    private SubjectMap parseSubjectMap(Resource tm) throws R2RMLParseException
+    {
+        Resource sm = resolveMap(tm, R2RMLVocab.subjectMap, R2RMLVocab.subject, "rr:subjectMap");
+        if(sm == null)
+            throw new R2RMLSyntaxException("rr:subjectMap / rr:subject missing on " + tm);
+
+        String template = optionalString(sm, R2RMLVocab.template);
+        String column = optionalString(sm, R2RMLVocab.column);
+        RDFNode constantNode = optionalNode(sm, R2RMLVocab.constant);
+
+        String constantIri = null;
+        if(constantNode != null)
+        {
+            if(!constantNode.isURIResource())
+                throw new R2RMLSyntaxException(
+                        "rr:subjectMap rr:constant must be an IRI (subject: " + sm + ")");
+            constantIri = constantNode.asResource().getURI();
+        }
+
+        TermType termType = parseTermType(sm, TermType.IRI);
+
+        if(termType != TermType.IRI && termType != TermType.BLANK_NODE)
+            throw new R2RMLSyntaxException(
+                    "rr:subjectMap rr:termType must be rr:IRI or rr:BlankNode (subject: " + sm + ")");
+
+        int sources = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constantIri != null ? 1 : 0);
+        if(sources != 1)
+            throw new R2RMLSyntaxException("rr:subjectMap must specify exactly one of rr:template, rr:column, "
+                    + "rr:constant (subject: " + sm + ")");
+
+        List<String> classes = new ArrayList<>();
+        StmtIterator it = sm.listProperties(R2RMLVocab.rrClass);
+        try
+        {
+            while(it.hasNext())
+            {
+                RDFNode c = it.next().getObject();
+                if(!c.isURIResource())
+                    throw new R2RMLSyntaxException("rr:class must be an IRI (subject: " + sm + ")");
+                classes.add(c.asResource().getURI());
+            }
+        }
+        finally
+        {
+            it.close();
+        }
+
+        String graphIri = parseConstantGraph(sm);
+
+        return new SubjectMap(termType, template, column, constantIri, classes, graphIri);
+    }
+
+
+    private PredicateObjectMap parsePredicateObjectMap(Resource pom) throws R2RMLParseException
+    {
+        // Predicate — accept both rr:predicate <IRI> and rr:predicateMap [ rr:constant <IRI> ].
+        String predicate;
+        if(pom.hasProperty(R2RMLVocab.predicate))
+        {
+            RDFNode pn = pom.getProperty(R2RMLVocab.predicate).getObject();
+            if(!pn.isURIResource())
+                throw new R2RMLSyntaxException(
+                        "rr:predicate must be an IRI (subject: " + pom + ")");
+            predicate = pn.asResource().getURI();
+        }
+        else if(pom.hasProperty(R2RMLVocab.predicateMap))
+        {
+            Resource pm = pom.getProperty(R2RMLVocab.predicateMap).getObject().asResource();
+            RDFNode cn = optionalNode(pm, R2RMLVocab.constant);
+            if(cn == null || !cn.isURIResource())
+                throw new R2RMLSyntaxException("rr:predicateMap requires rr:constant <IRI> (subject: " + pm + ")");
+            predicate = cn.asResource().getURI();
+        }
+        else
+        {
+            throw new R2RMLSyntaxException(
+                    "rr:predicateObjectMap requires rr:predicate or rr:predicateMap (subject: " + pom + ")");
+        }
+
+        Resource om = resolveMap(pom, R2RMLVocab.objectMap, R2RMLVocab.object, "rr:objectMap");
+        if(om == null)
+            throw new R2RMLSyntaxException("rr:predicateObjectMap missing rr:objectMap / rr:object (subject: " + pom + ")");
+        ObjectMapSpec object = parseObjectMap(om);
+
+        // Object-map-level rr:graph / rr:graphMap is intentionally not supported in
+        // Plan B (the W3C union semantics with POM-level graph would balloon scope).
+        if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
+            throw new R2RMLUnsupportedException(
+                    "rr:graph / rr:graphMap on rr:objectMap is not supported (subject: " + om + ")");
+
+        String graphIri = parseConstantGraph(pom);
+
+        return new PredicateObjectMap(predicate, object, graphIri);
+    }
+
+
+    private ObjectMapSpec parseObjectMap(Resource om) throws R2RMLParseException
+    {
+        boolean hasParent = om.hasProperty(R2RMLVocab.parentTriplesMap);
+
+        if(hasParent)
+        {
+            // Ref-object map: predicate-object reference. Reject mixing with term sources.
+            if(om.hasProperty(R2RMLVocab.template) || om.hasProperty(R2RMLVocab.column)
+                    || om.hasProperty(R2RMLVocab.constant))
+                throw new R2RMLSyntaxException("rr:parentTriplesMap cannot combine with rr:template / "
+                        + "rr:column / rr:constant (subject: " + om + ")");
+
+            Resource parentTm = om.getProperty(R2RMLVocab.parentTriplesMap).getObject().asResource();
+
+            List<JoinCondition> joins = new ArrayList<>();
+            StmtIterator it = om.listProperties(R2RMLVocab.joinCondition);
+            try
+            {
+                while(it.hasNext())
+                {
+                    Resource jc = it.next().getObject().asResource();
+                    String c = requiredString(jc, R2RMLVocab.child, "rr:child");
+                    String p = requiredString(jc, R2RMLVocab.parent, "rr:parent");
+                    joins.add(new JoinCondition(c, p));
+                }
+            }
+            finally
+            {
+                it.close();
+            }
+
+            if(joins.isEmpty())
+                throw new R2RMLSyntaxException("rr:parentTriplesMap requires at least one rr:joinCondition (subject: "
+                        + om + ")");
+
+            return new ObjectMapSpec.RefObject(tmId(parentTm), joins);
+        }
+
+        String template = optionalString(om, R2RMLVocab.template);
+        String column = optionalString(om, R2RMLVocab.column);
+        RDFNode constantNode = optionalNode(om, R2RMLVocab.constant);
+
+        String constantIri = null;
+        String constantLiteralLex = null;
+        String constantLiteralLang = null;
+        String constantLiteralDatatype = null;
+
+        if(constantNode != null)
+        {
+            if(constantNode.isURIResource())
+            {
+                constantIri = constantNode.asResource().getURI();
+            }
+            else if(constantNode.isLiteral())
+            {
+                Literal lit = constantNode.asLiteral();
+                constantLiteralLex = lit.getLexicalForm();
+                String lang = lit.getLanguage();
+                constantLiteralLang = (lang != null && !lang.isEmpty()) ? lang : null;
+                String dtype = lit.getDatatypeURI();
+                // Plain literals show up as xsd:string in Jena — only carry the datatype
+                // through if the user gave one other than xsd:string.
+                if(dtype != null && !dtype.equals("http://www.w3.org/2001/XMLSchema#string")
+                        && constantLiteralLang == null)
+                    constantLiteralDatatype = dtype;
+            }
+            else
+            {
+                throw new R2RMLSyntaxException("rr:constant must be an IRI or literal (subject: " + om + ")");
+            }
+        }
+
+        int sources = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constantIri != null ? 1 : 0)
+                + (constantLiteralLex != null ? 1 : 0);
+        if(sources != 1)
+            throw new R2RMLSyntaxException("rr:objectMap must specify exactly one of rr:template, rr:column, "
+                    + "rr:constant, rr:parentTriplesMap (subject: " + om + ")");
+
+        // Default term type per R2RML §7.4: Literal when source is rr:column or
+        // a literal constant; otherwise IRI.
+        TermType defaultTerm = (column != null || constantLiteralLex != null) ? TermType.LITERAL : TermType.IRI;
+        TermType termType = parseTermType(om, defaultTerm);
+
+        String datatypeIri = null;
+        RDFNode dtNode = optionalNode(om, R2RMLVocab.datatype);
+        if(dtNode != null)
+        {
+            if(!dtNode.isURIResource())
+                throw new R2RMLSyntaxException("rr:datatype must be an IRI (subject: " + om + ")");
+            datatypeIri = dtNode.asResource().getURI();
+        }
+
+        String language = optionalString(om, R2RMLVocab.language);
+
+        // Mutual exclusion + term-type compatibility (also enforced by TermObject's
+        // canonical constructor — checking here lets us throw R2RMLSyntaxException
+        // rather than IllegalArgumentException).
+        if(language != null && datatypeIri != null)
+            throw new R2RMLSyntaxException("rr:language and rr:datatype are mutually exclusive (subject: " + om + ")");
+
+        if(language != null && termType != TermType.LITERAL)
+            throw new R2RMLSyntaxException("rr:language requires rr:termType rr:Literal (subject: " + om + ")");
+
+        if(datatypeIri != null && termType != TermType.LITERAL)
+            throw new R2RMLSyntaxException("rr:datatype requires rr:termType rr:Literal (subject: " + om + ")");
+
+        // Constant literal carrying its own type/lang — merge with any explicit
+        // rr:datatype / rr:language (must match if both present).
+        if(constantLiteralLex != null)
+        {
+            if(constantLiteralLang != null)
+            {
+                if(language != null && !language.equalsIgnoreCase(constantLiteralLang))
+                    throw new R2RMLSyntaxException("rr:language disagrees with constant literal's language tag "
+                            + "(subject: " + om + ")");
+                language = constantLiteralLang;
+                if(datatypeIri != null)
+                    throw new R2RMLSyntaxException(
+                            "rr:datatype with a language-tagged constant literal is invalid (subject: " + om + ")");
+            }
+            else if(constantLiteralDatatype != null)
+            {
+                if(datatypeIri != null && !datatypeIri.equals(constantLiteralDatatype))
+                    throw new R2RMLSyntaxException("rr:datatype disagrees with constant literal's datatype "
+                            + "(subject: " + om + ")");
+                datatypeIri = constantLiteralDatatype;
+            }
+        }
+
+        return new ObjectMapSpec.TermObject(termType, template, column, constantIri, constantLiteralLex, datatypeIri,
+                language);
+    }
+
+
+    /**
+     * Returns the verbose-form resource for a map property. If the verbose
+     * form ({@code verbose} = {@code rr:subjectMap}/{@code rr:objectMap}/...)
+     * is present it is returned as-is; otherwise, if the shortcut
+     * ({@code shortcut} = {@code rr:subject}/{@code rr:object}/...) is present
+     * an in-memory anonymous resource is synthesised carrying a single
+     * {@code rr:constant} pointing at the shortcut value, so downstream
+     * parsing handles both forms uniformly.
+     */
+    private static Resource resolveMap(Resource owner, Property verbose, Property shortcut, String name)
+            throws R2RMLSyntaxException
+    {
+        Statement v = owner.getProperty(verbose);
+        if(v != null)
+        {
+            if(!v.getObject().isResource())
+                throw new R2RMLSyntaxException(name + " must reference a resource (subject: " + owner + ")");
+            return v.getObject().asResource();
+        }
+
+        Statement sc = owner.getProperty(shortcut);
+        if(sc == null)
+            return null;
+
+        Resource synthetic = owner.getModel().createResource();
+        synthetic.addProperty(R2RMLVocab.constant, sc.getObject());
+        return synthetic;
+    }
+
+
+    private static TermType parseTermType(Resource map, TermType default_) throws R2RMLSyntaxException
+    {
+        RDFNode tt = optionalNode(map, R2RMLVocab.termType);
+        if(tt == null)
+            return default_;
+
+        if(!tt.isURIResource())
+            throw new R2RMLSyntaxException("rr:termType must be an IRI (subject: " + map + ")");
+
+        Resource r = tt.asResource();
+        if(r.equals(R2RMLVocab.IRI))
+            return TermType.IRI;
+        if(r.equals(R2RMLVocab.Literal))
+            return TermType.LITERAL;
+        if(r.equals(R2RMLVocab.BlankNode))
+            return TermType.BLANK_NODE;
+
+        throw new R2RMLSyntaxException("unknown rr:termType <" + r.getURI() + "> (subject: " + map + ")");
+    }
+
+
+    /**
+     * Reads the optional graph IRI from {@code owner}. Accepts the shortcut
+     * {@code rr:graph <IRI>} and the verbose
+     * {@code rr:graphMap [ rr:constant <IRI> ]} (the unsupported-construct scan
+     * rejects non-constant {@code rr:graphMap} earlier). {@code rr:defaultGraph}
+     * yields {@code null}.
+     */
+    private static String parseConstantGraph(Resource owner) throws R2RMLSyntaxException
+    {
+        Statement shortcut = owner.getProperty(R2RMLVocab.graph);
+        if(shortcut != null)
+        {
+            RDFNode g = shortcut.getObject();
+            if(!g.isURIResource())
+                throw new R2RMLSyntaxException("rr:graph must be an IRI (subject: " + owner + ")");
+            if(g.asResource().equals(R2RMLVocab.defaultGraph))
+                return null;
+            return g.asResource().getURI();
+        }
+
+        Statement verbose = owner.getProperty(R2RMLVocab.graphMap);
+        if(verbose != null)
+        {
+            Resource gm = verbose.getObject().asResource();
+            RDFNode cn = optionalNode(gm, R2RMLVocab.constant);
+            if(cn == null || !cn.isURIResource())
+                throw new R2RMLSyntaxException(
+                        "rr:graphMap must contain rr:constant <IRI> (subject: " + gm + ")");
+            if(cn.asResource().equals(R2RMLVocab.defaultGraph))
+                return null;
+            return cn.asResource().getURI();
+        }
+
+        return null;
+    }
+
+
+    private static Resource requiredResource(Resource r, Property p, String name) throws R2RMLSyntaxException
+    {
+        Statement s = r.getProperty(p);
+        if(s == null || !s.getObject().isResource())
+            throw new R2RMLSyntaxException(name + " missing or not a resource (subject: " + r + ")");
+        return s.getObject().asResource();
+    }
+
+
+    private static String requiredString(Resource r, Property p, String name) throws R2RMLSyntaxException
+    {
+        Statement s = r.getProperty(p);
+        if(s == null || !s.getObject().isLiteral())
+            throw new R2RMLSyntaxException(name + " missing or not a literal (subject: " + r + ")");
+        return s.getString();
+    }
+
+
+    private static String optionalString(Resource r, Property p) throws R2RMLSyntaxException
+    {
+        Statement s = r.getProperty(p);
+        if(s == null)
+            return null;
+        if(!s.getObject().isLiteral())
+            throw new R2RMLSyntaxException(p.getLocalName() + " must be a literal (subject: " + r + ")");
+        return s.getString();
+    }
+
+
+    private static RDFNode optionalNode(Resource r, Property p)
+    {
+        Statement s = r.getProperty(p);
+        return s == null ? null : s.getObject();
+    }
+
+
+    private static String tmId(Resource tm)
+    {
+        return tm.isAnon() ? "_:" + tm.getId().getLabelString() : tm.getURI();
+    }
+}
