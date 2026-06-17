@@ -1,0 +1,71 @@
+@startuml architecture
+title R2RML Loader — Architecture
+
+skinparam classAttributeIconSize 0
+hide empty members
+
+' Public entry point
+class R2RMLLoader <<entry point>> {
+    + load(service, datasource, turtleStream)
+       : SparqlDatabaseConfiguration
+}
+
+' Stage 1 — parsing (DB-free)
+class R2RMLParser {
+    parse Turtle into TriplesMap POJOs
+}
+
+' Parsed model
+class TriplesMap <<record>>
+
+' Stage 2 — translation (DB-aware)
+class R2RMLTranslator {
+    walk TriplesMaps and call
+    addQuadMapping / addIriClass
+}
+
+' DB-introspection helpers
+class ColumnTypeResolver {
+    SQL TYPE_NAME lookup
+}
+
+class IriClassPicker {
+    pick UserIriClass
+    (Integer vs String)
+}
+
+class LiteralClassPicker {
+    pick LiteralClass
+    (Natural Mapping of
+     SQL Values)
+}
+
+' External boundaries
+package "Apache Jena" <<Cloud>> {
+    class Model
+}
+
+package "IDSM SPARQL engine" <<Cloud>> {
+    class SparqlDatabaseConfiguration
+    class "UserIriClass / LiteralClass / NodeMapping" as EnginePrims
+}
+
+' Wiring
+R2RMLLoader --> R2RMLParser : 1. parse
+R2RMLLoader --> R2RMLTranslator : 2. translate
+R2RMLLoader ..> SparqlDatabaseConfiguration : produces
+
+R2RMLParser ..> Model : reads
+R2RMLParser ..> TriplesMap : produces
+
+R2RMLTranslator ..> TriplesMap : consumes
+R2RMLTranslator --> IriClassPicker
+R2RMLTranslator --> LiteralClassPicker
+R2RMLTranslator ..> SparqlDatabaseConfiguration : populates
+R2RMLTranslator ..> EnginePrims : builds
+
+IriClassPicker --> ColumnTypeResolver
+LiteralClassPicker --> ColumnTypeResolver
+ColumnTypeResolver ..> "JDBC DataSource" : introspects
+
+@enduml
