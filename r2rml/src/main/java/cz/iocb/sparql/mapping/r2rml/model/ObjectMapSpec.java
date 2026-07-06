@@ -4,18 +4,16 @@ import java.util.List;
 
 
 /**
- * Tagged union of object-map shapes the loader understands.
+ * The two forms an R2RML object map can take: a {@link TermObject}
+ * that generates a value, or a {@link RefObject} that reuses another triples
+ * map's subjects. Kept as separate records because the shapes share no fields.
  */
 public sealed interface ObjectMapSpec
 {
     /**
-     * Term-producing object map: column, template, or constant — combined with a
-     * {@link TermType} and optional {@code rr:datatype} / {@code rr:language}.
-     *
-     * <p>Validation: exactly one of {@code template}, {@code column},
-     * {@code constantIri}, {@code constantLiteralLex} is set;
-     * {@code language != null} implies LITERAL term type and no explicit
-     * {@code datatypeIri}.
+     * Term map in the object position: the object term comes from
+     * exactly one of a template, column, or constant. {@link TermType} says whether it's an IRI, literal, or blank node; {@code datatypeIri}
+     * and {@code language} refine literals and are mutually exclusive.
      */
     record TermObject(TermType termType, String template, String column, String constantIri,
             String constantLiteralLex, String datatypeIri, String language) implements ObjectMapSpec
@@ -40,6 +38,11 @@ public sealed interface ObjectMapSpec
         }
     }
 
-    /** {@code rr:objectMap [ rr:parentTriplesMap <#TM>; rr:joinCondition ... ]}. */
+    /**
+     * Referencing object map:
+     * {@code [ rr:parentTriplesMap <#TM>; rr:joinCondition [ rr:child "CC"; rr:parent "PC" ] ]}.
+     * The objects are the parent map's subjects, joined on the child/parent column
+     * pairs representing a foreign key across two tables.
+     */
     record RefObject(String parentTriplesMapId, List<JoinCondition> joins) implements ObjectMapSpec {}
 }

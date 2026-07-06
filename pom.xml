@@ -5,7 +5,7 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>sparql mapping languages</name>
-  <description>Mapping-language frontends for the IDSM SPARQL engine. Master's thesis deliverables: R2RML loader (phase 1) and a custom mapping language (phase 2).</description>
+  <description>Mapping-language frontends for the IDSM SPARQL engine.</description>
 
   <modules>
     <module>r2rml</module>
