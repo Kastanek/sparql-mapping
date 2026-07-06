@@ -73,6 +73,7 @@ class ColumnTypeResolver
      */
     static final class R2RMLSchemaRuntimeException extends RuntimeException
     {
+        // Throwable is Serializable; pinned so trivial edits don't break serialization compatibility.
         private static final long serialVersionUID = 1L;
 
         R2RMLSchemaRuntimeException(String message)

@@ -17,6 +17,7 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
 import org.apache.jena.riot.RiotException;
 import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
+import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.PredicateObjectMap;
 import cz.iocb.sparql.mapping.r2rml.model.SubjectMap;
@@ -25,21 +26,22 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
 /**
- * Parses an R2RML Turtle document into immutable {@link TriplesMap} POJOs.
+ * Parses an R2RML Turtle document into immutable {@link TriplesMap} POJOs mirroring R2RML specification.
  *
- * <p>The parser is intentionally database-free: it never opens a JDBC
- * connection. Unsupported-construct detection (see {@link #scanForUnsupported})
- * lives here so the negative tests can run without Docker.
+ * <p>The parser does unsupported-construct detection through {@link #scanForUnsupported})
+ * 
  */
 final class R2RMLParser
 {
+    private static final String BASE_IRI = "http://iocb.cz/r2rml/mapping#";
+
     List<TriplesMap> parse(InputStream r2rmlTurtle) throws R2RMLParseException
     {
         Model model = ModelFactory.createDefaultModel();
 
         try
         {
-            RDFDataMgr.read(model, r2rmlTurtle, Lang.TURTLE);
+            RDFDataMgr.read(model, r2rmlTurtle, BASE_IRI, Lang.TURTLE);
         }
         catch(RiotException e)
         {
@@ -55,10 +57,6 @@ final class R2RMLParser
 
     private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
     {
-        // Engine-blocked constructs (see PHASE1.md "Deferred").
-        ask(model, "rr:sqlQuery", R2RMLVocab.sqlQuery);
-        ask(model, "rr:sqlVersion", R2RMLVocab.sqlVersion);
-
         // Non-constant graph maps — engine QuadMapping only supports constant
         // graphs. A graphMap node with rr:template or rr:column instead of
         // rr:constant is a non-constant graph map.
@@ -78,25 +76,6 @@ final class R2RMLParser
                     throw new R2RMLUnsupportedException(
                             "non-constant rr:graphMap (rr:template / rr:column) is not supported (subject: "
                                     + s.getSubject() + ")");
-            }
-        }
-        finally
-        {
-            it.close();
-        }
-    }
-
-
-    private void ask(Model model, String construct, Property predicate) throws R2RMLUnsupportedException
-    {
-        StmtIterator it = model.listStatements(null, predicate, (RDFNode) null);
-        try
-        {
-            if(it.hasNext())
-            {
-                Statement s = it.next();
-                throw new R2RMLUnsupportedException(
-                        construct + " is not supported (subject: " + s.getSubject() + ")");
             }
         }
         finally
@@ -159,7 +138,7 @@ final class R2RMLParser
     private TriplesMap parseTriplesMap(Resource tm) throws R2RMLParseException
     {
         Resource logicalTable = requiredResource(tm, R2RMLVocab.logicalTable, "rr:logicalTable");
-        String tableName = requiredString(logicalTable, R2RMLVocab.tableName, "rr:tableName");
+        LogicalTable table = parseLogicalTable(logicalTable);
 
         SubjectMap subjectMap = parseSubjectMap(tm);
 
@@ -178,7 +157,39 @@ final class R2RMLParser
             it.close();
         }
 
-        return new TriplesMap(tmId(tm), tableName, subjectMap, poms);
+        return new TriplesMap(tmId(tm), table, subjectMap, poms);
+    }
+
+
+    /**
+     * Parses an {@code rr:logicalTable} node into a {@link LogicalTable}.
+     * {@code rr:tableName} yields {@link LogicalTable.BaseTableName};
+     * otherwise {@code rr:sqlQuery} (+ optional {@code rr:sqlVersion}) yields
+     * {@link LogicalTable.SqlQuery}. {@link #scanForMalformedLogicalTable}
+     * has already ensured at least one of the two is present.
+     */
+    private LogicalTable parseLogicalTable(Resource lt) throws R2RMLSyntaxException
+    {
+        if(lt.hasProperty(R2RMLVocab.tableName))
+        {
+            // rr:sqlVersion identifies the SQL dialect of an rr:sqlQuery view;
+            // it is meaningless on a base table.
+            if(lt.hasProperty(R2RMLVocab.sqlVersion))
+                throw new R2RMLSyntaxException(
+                        "rr:sqlVersion requires rr:sqlQuery (subject: " + lt + ")");
+
+            return new LogicalTable.BaseTableName(requiredString(lt, R2RMLVocab.tableName, "rr:tableName"));
+        }
+
+        String query = requiredString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
+
+        RDFNode ver = optionalNode(lt, R2RMLVocab.sqlVersion);
+        String sqlVersion = null;
+        if(ver != null)
+            sqlVersion = ver.isURIResource() ? ver.asResource().getURI()
+                    : ver.isLiteral() ? ver.asLiteral().getLexicalForm() : null;
+
+        return new LogicalTable.SqlQuery(query, sqlVersion);
     }
 
 
@@ -267,7 +278,6 @@ final class R2RMLParser
         ObjectMapSpec object = parseObjectMap(om);
 
         // Object-map-level rr:graph / rr:graphMap is intentionally not supported in
-        // Plan B (the W3C union semantics with POM-level graph would balloon scope).
         if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
             throw new R2RMLUnsupportedException(
                     "rr:graph / rr:graphMap on rr:objectMap is not supported (subject: " + om + ")");
@@ -356,7 +366,7 @@ final class R2RMLParser
             throw new R2RMLSyntaxException("rr:objectMap must specify exactly one of rr:template, rr:column, "
                     + "rr:constant, rr:parentTriplesMap (subject: " + om + ")");
 
-        // Default term type per R2RML §7.4: Literal when source is rr:column or
+        // Default term type per R2RML: Literal when source is rr:column or
         // a literal constant; otherwise IRI.
         TermType defaultTerm = (column != null || constantLiteralLex != null) ? TermType.LITERAL : TermType.IRI;
         TermType termType = parseTermType(om, defaultTerm);

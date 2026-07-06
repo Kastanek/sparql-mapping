@@ -27,6 +27,7 @@ import cz.iocb.sparql.engine.mapping.classes.UserIriClass;
 import cz.iocb.sparql.engine.parser.model.IRI;
 import cz.iocb.sparql.engine.parser.model.expression.Literal;
 import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
+import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.PredicateObjectMap;
 import cz.iocb.sparql.mapping.r2rml.model.SubjectMap;
@@ -72,7 +73,7 @@ final class R2RMLTranslator
         // subjects don't have a UserIriClass to share.
         for(TriplesMap tm : tms)
         {
-            Table table = parseTableRef(tm.tableName());
+            Table table = resolveTable(tm.logicalTable());
             NodeMapping subject = buildSubject(config, table, tm.subject());
 
             tableByTm.put(tm.id(), table);
@@ -307,6 +308,21 @@ final class R2RMLTranslator
         for(String n : names)
             cols.add(new TableColumn(n));
         return cols;
+    }
+
+
+    /**
+     * Resolves a parsed {@link LogicalTable} to an engine {@link Table}.
+     */
+    static Table resolveTable(LogicalTable logicalTable) throws R2RMLParseException
+    {
+        return switch(logicalTable)
+        {
+            case LogicalTable.BaseTableName(String tableName) -> parseTableRef(tableName);
+            case LogicalTable.SqlQuery sq -> throw new R2RMLUnsupportedException(
+                    "rr:sqlQuery-backed logical tables are not yet supported: the engine has no "
+                            + "query-backed table primitive to translate the SQL view into (see PHASE1.md)");
+        };
     }
 
 

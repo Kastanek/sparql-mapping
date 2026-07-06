@@ -7,6 +7,7 @@ package cz.iocb.sparql.mapping.r2rml;
  */
 public class R2RMLParseException extends Exception
 {
+    // Throwable is Serializable; pinned so trivial edits don't break serialization compatibility (and to silence the linter).
     private static final long serialVersionUID = 1L;
 
     public R2RMLParseException(String message)

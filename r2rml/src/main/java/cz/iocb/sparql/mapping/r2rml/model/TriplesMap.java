@@ -9,12 +9,12 @@ import java.util.List;
  * @param id                   subject IRI of the TriplesMap node (used as an
  *                             internal identifier for {@code rr:parentTriplesMap}
  *                             references)
- * @param tableName            value of {@code rr:logicalTable / rr:tableName};
- *                             may be schema-qualified as {@code "schema.table"}
+ * @param logicalTable         the source relation ({@code rr:logicalTable}):
+ *                             a base table name or a SQL-query-backed view
  * @param subject              parsed subject map
  * @param predicateObjectMaps  zero or more predicate-object maps
  */
-public record TriplesMap(String id, String tableName, SubjectMap subject,
+public record TriplesMap(String id, LogicalTable logicalTable, SubjectMap subject,
         List<PredicateObjectMap> predicateObjectMaps)
 {
 }

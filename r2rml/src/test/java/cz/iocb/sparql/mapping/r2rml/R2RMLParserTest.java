@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.TermType;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
@@ -27,28 +28,60 @@ class R2RMLParserTest
 
 
     @Test
-    void sqlQueryRejected()
+    void sqlQueryParsesToSqlQueryLogicalTable()
     {
+        // rr:sqlQuery is now a first-class parse result: it is only rejected at
+        // translation time (see sqlQueryTranslationRejected), because the
+        // limitation is engine-side, not a parser gap.
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1" ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
                 """;
 
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
-        assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());
+        TriplesMap tm = assertParses(ttl).get(0);
+        LogicalTable.SqlQuery sq = assertInstanceOf(LogicalTable.SqlQuery.class, tm.logicalTable());
+        assertEquals("SELECT 1", sq.query());
+        assertNull(sq.sqlVersion());
     }
 
 
     @Test
-    void sqlVersionRejected()
+    void sqlVersionOnBaseTableRejected()
     {
+        // rr:sqlVersion is only meaningful on an rr:sqlQuery view; on a plain
+        // rr:tableName it is malformed.
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
                 """;
 
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
-        assertTrue(ex.getMessage().contains("sqlVersion"), () -> "message: " + ex.getMessage());
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("rr:sqlVersion"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void sqlVersionCapturedOnSqlQuery()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        TriplesMap tm = assertParses(ttl).get(0);
+        LogicalTable.SqlQuery sq = assertInstanceOf(LogicalTable.SqlQuery.class, tm.logicalTable());
+        assertEquals("http://www.w3.org/ns/r2rml#SQL2008", sq.sqlVersion());
+    }
+
+
+    @Test
+    void sqlQueryTranslationRejected()
+    {
+        // The engine cannot back a table with a SQL query yet, so translation
+        // rejects it with a clear, sqlQuery-mentioning error (PHASE1.md #41).
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class,
+                () -> R2RMLTranslator.resolveTable(new LogicalTable.SqlQuery("SELECT 1", null)));
+        assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());
     }
 
 
@@ -335,8 +368,8 @@ class R2RMLParserTest
         List<TriplesMap> tms = assertParses(ttl);
         assertEquals(2, tms.size(), "two TriplesMaps expected");
 
-        TriplesMap tm1 = tms.stream().filter(t -> "example1.EMP".equals(t.tableName())).findFirst().orElseThrow();
-        TriplesMap tm2 = tms.stream().filter(t -> "example1.DEPT".equals(t.tableName())).findFirst().orElseThrow();
+        TriplesMap tm1 = tms.stream().filter(t -> "example1.EMP".equals(baseTableName(t))).findFirst().orElseThrow();
+        TriplesMap tm2 = tms.stream().filter(t -> "example1.DEPT".equals(baseTableName(t))).findFirst().orElseThrow();
 
         assertEquals("http://data.example.com/employee/{EMPNO}", tm1.subject().template());
         assertEquals(List.of("http://example.com/ns#Employee"), tm1.subject().classes());
@@ -357,6 +390,12 @@ class R2RMLParserTest
         assertEquals("DEPTNO", ref.joins().get(0).parentColumn());
 
         assertEquals(2, tm2.predicateObjectMaps().size());
+    }
+
+
+    private static String baseTableName(TriplesMap tm)
+    {
+        return ((LogicalTable.BaseTableName) tm.logicalTable()).tableName();
     }
 
 
