@@ -57,6 +57,18 @@ final class R2RMLParser
 
     private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
     {
+        StmtIterator inv = model.listStatements(null, R2RMLVocab.inverseExpression, (RDFNode) null);
+        try
+        {
+            if(inv.hasNext())
+                throw new R2RMLUnsupportedException(
+                        "rr:inverseExpression is not supported (subject: " + inv.next().getSubject() + ")");
+        }
+        finally
+        {
+            inv.close();
+        }
+
         // Non-constant graph maps — engine QuadMapping only supports constant
         // graphs. A graphMap node with rr:template or rr:column instead of
         // rr:constant is a non-constant graph map.
@@ -240,51 +252,97 @@ final class R2RMLParser
             it.close();
         }
 
-        String graphIri = parseConstantGraph(sm);
+        List<String> graphIris = parseGraphs(sm);
 
-        return new SubjectMap(termType, template, column, constantIri, classes, graphIri);
+        return new SubjectMap(termType, template, column, constantIri, classes, graphIris);
     }
 
 
     private PredicateObjectMap parsePredicateObjectMap(Resource pom) throws R2RMLParseException
     {
-        // Predicate — accept both rr:predicate <IRI> and rr:predicateMap [ rr:constant <IRI> ].
-        String predicate;
-        if(pom.hasProperty(R2RMLVocab.predicate))
+        // A predicate-object map may carry several predicate maps and several
+        // object maps; the emitted triples are their cross product (R2RML §11.1).
+        List<String> predicates = parsePredicates(pom);
+        List<ObjectMapSpec> objects = parseObjectMaps(pom);
+        List<String> graphIris = parseGraphs(pom);
+
+        return new PredicateObjectMap(predicates, objects, graphIris);
+    }
+
+
+    /**
+     * Collects every predicate IRI on {@code pom}, accepting both the shortcut
+     * {@code rr:predicate <IRI>} and the verbose {@code rr:predicateMap [ rr:constant <IRI> ]}.
+     * Non-constant predicate maps (column/template-valued) are rejected: the
+     * engine's predicate position is a constant IRI.
+     */
+    private List<String> parsePredicates(Resource pom) throws R2RMLSyntaxException
+    {
+        List<String> predicates = new ArrayList<>();
+
+        StmtIterator pit = pom.listProperties(R2RMLVocab.predicate);
+        try
         {
-            RDFNode pn = pom.getProperty(R2RMLVocab.predicate).getObject();
-            if(!pn.isURIResource())
-                throw new R2RMLSyntaxException(
-                        "rr:predicate must be an IRI (subject: " + pom + ")");
-            predicate = pn.asResource().getURI();
+            while(pit.hasNext())
+            {
+                RDFNode pn = pit.next().getObject();
+                if(!pn.isURIResource())
+                    throw new R2RMLSyntaxException("rr:predicate must be an IRI (subject: " + pom + ")");
+                predicates.add(pn.asResource().getURI());
+            }
         }
-        else if(pom.hasProperty(R2RMLVocab.predicateMap))
+        finally
         {
-            Resource pm = pom.getProperty(R2RMLVocab.predicateMap).getObject().asResource();
-            RDFNode cn = optionalNode(pm, R2RMLVocab.constant);
-            if(cn == null || !cn.isURIResource())
-                throw new R2RMLSyntaxException("rr:predicateMap requires rr:constant <IRI> (subject: " + pm + ")");
-            predicate = cn.asResource().getURI();
+            pit.close();
         }
-        else
+
+        StmtIterator pmit = pom.listProperties(R2RMLVocab.predicateMap);
+        try
         {
+            while(pmit.hasNext())
+            {
+                Resource pm = pmit.next().getObject().asResource();
+                RDFNode cn = optionalNode(pm, R2RMLVocab.constant);
+                if(cn == null || !cn.isURIResource())
+                    throw new R2RMLSyntaxException("rr:predicateMap requires rr:constant <IRI> (subject: " + pm + ")");
+                predicates.add(cn.asResource().getURI());
+            }
+        }
+        finally
+        {
+            pmit.close();
+        }
+
+        if(predicates.isEmpty())
             throw new R2RMLSyntaxException(
                     "rr:predicateObjectMap requires rr:predicate or rr:predicateMap (subject: " + pom + ")");
+
+        return predicates;
+    }
+
+
+    /**
+     * Parses every object map on {@code pom} (verbose {@code rr:objectMap} and
+     * shortcut {@code rr:object}). Object-map-level {@code rr:graph} /
+     * {@code rr:graphMap} is not supported.
+     */
+    private List<ObjectMapSpec> parseObjectMaps(Resource pom) throws R2RMLParseException
+    {
+        List<Resource> omResources = resolveMaps(pom, R2RMLVocab.objectMap, R2RMLVocab.object, "rr:objectMap");
+        if(omResources.isEmpty())
+            throw new R2RMLSyntaxException(
+                    "rr:predicateObjectMap missing rr:objectMap / rr:object (subject: " + pom + ")");
+
+        List<ObjectMapSpec> objects = new ArrayList<>(omResources.size());
+        for(Resource om : omResources)
+        {
+            if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
+                throw new R2RMLUnsupportedException(
+                        "rr:graph / rr:graphMap on rr:objectMap is not supported (subject: " + om + ")");
+            objects.add(parseObjectMap(om));
         }
 
-        Resource om = resolveMap(pom, R2RMLVocab.objectMap, R2RMLVocab.object, "rr:objectMap");
-        if(om == null)
-            throw new R2RMLSyntaxException("rr:predicateObjectMap missing rr:objectMap / rr:object (subject: " + pom + ")");
-        ObjectMapSpec object = parseObjectMap(om);
-
-        // Object-map-level rr:graph / rr:graphMap is intentionally not supported in
-        if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
-            throw new R2RMLUnsupportedException(
-                    "rr:graph / rr:graphMap on rr:objectMap is not supported (subject: " + om + ")");
-
-        String graphIri = parseConstantGraph(pom);
-
-        return new PredicateObjectMap(predicate, object, graphIri);
+        return objects;
     }
 
 
@@ -452,6 +510,51 @@ final class R2RMLParser
     }
 
 
+    /**
+     * Like {@link #resolveMap} but collects <em>all</em> maps: every verbose
+     * occurrence as-is, plus a synthesised {@code rr:constant} resource for each
+     * shortcut occurrence. Used where the property is repeatable (object maps).
+     */
+    private static List<Resource> resolveMaps(Resource owner, Property verbose, Property shortcut, String name)
+            throws R2RMLSyntaxException
+    {
+        List<Resource> maps = new ArrayList<>();
+
+        StmtIterator v = owner.listProperties(verbose);
+        try
+        {
+            while(v.hasNext())
+            {
+                RDFNode o = v.next().getObject();
+                if(!o.isResource())
+                    throw new R2RMLSyntaxException(name + " must reference a resource (subject: " + owner + ")");
+                maps.add(o.asResource());
+            }
+        }
+        finally
+        {
+            v.close();
+        }
+
+        StmtIterator sc = owner.listProperties(shortcut);
+        try
+        {
+            while(sc.hasNext())
+            {
+                Resource synthetic = owner.getModel().createResource();
+                synthetic.addProperty(R2RMLVocab.constant, sc.next().getObject());
+                maps.add(synthetic);
+            }
+        }
+        finally
+        {
+            sc.close();
+        }
+
+        return maps;
+    }
+
+
     private static TermType parseTermType(Resource map, TermType default_) throws R2RMLSyntaxException
     {
         RDFNode tt = optionalNode(map, R2RMLVocab.termType);
@@ -474,39 +577,52 @@ final class R2RMLParser
 
 
     /**
-     * Reads the optional graph IRI from {@code owner}. Accepts the shortcut
-     * {@code rr:graph <IRI>} and the verbose
-     * {@code rr:graphMap [ rr:constant <IRI> ]} (the unsupported-construct scan
-     * rejects non-constant {@code rr:graphMap} earlier). {@code rr:defaultGraph}
-     * yields {@code null}.
+     * Collects every graph IRI declared on {@code owner}, accepting both the
+     * shortcut {@code rr:graph <IRI>} and the verbose
+     * {@code rr:graphMap [ rr:constant <IRI> ]} (non-constant {@code rr:graphMap}
+     * is rejected earlier by {@link #scanForUnsupported}). Both are repeatable.
+     * {@code rr:defaultGraph} is recorded as a {@code null} element. An empty
+     * result means no graph map was given.
      */
-    private static String parseConstantGraph(Resource owner) throws R2RMLSyntaxException
+    private static List<String> parseGraphs(Resource owner) throws R2RMLSyntaxException
     {
-        Statement shortcut = owner.getProperty(R2RMLVocab.graph);
-        if(shortcut != null)
+        List<String> graphs = new ArrayList<>();
+
+        StmtIterator shortcut = owner.listProperties(R2RMLVocab.graph);
+        try
         {
-            RDFNode g = shortcut.getObject();
-            if(!g.isURIResource())
-                throw new R2RMLSyntaxException("rr:graph must be an IRI (subject: " + owner + ")");
-            if(g.asResource().equals(R2RMLVocab.defaultGraph))
-                return null;
-            return g.asResource().getURI();
+            while(shortcut.hasNext())
+            {
+                RDFNode g = shortcut.next().getObject();
+                if(!g.isURIResource())
+                    throw new R2RMLSyntaxException("rr:graph must be an IRI (subject: " + owner + ")");
+                graphs.add(g.asResource().equals(R2RMLVocab.defaultGraph) ? null : g.asResource().getURI());
+            }
+        }
+        finally
+        {
+            shortcut.close();
         }
 
-        Statement verbose = owner.getProperty(R2RMLVocab.graphMap);
-        if(verbose != null)
+        StmtIterator verbose = owner.listProperties(R2RMLVocab.graphMap);
+        try
         {
-            Resource gm = verbose.getObject().asResource();
-            RDFNode cn = optionalNode(gm, R2RMLVocab.constant);
-            if(cn == null || !cn.isURIResource())
-                throw new R2RMLSyntaxException(
-                        "rr:graphMap must contain rr:constant <IRI> (subject: " + gm + ")");
-            if(cn.asResource().equals(R2RMLVocab.defaultGraph))
-                return null;
-            return cn.asResource().getURI();
+            while(verbose.hasNext())
+            {
+                Resource gm = verbose.next().getObject().asResource();
+                RDFNode cn = optionalNode(gm, R2RMLVocab.constant);
+                if(cn == null || !cn.isURIResource())
+                    throw new R2RMLSyntaxException(
+                            "rr:graphMap must contain rr:constant <IRI> (subject: " + gm + ")");
+                graphs.add(cn.asResource().equals(R2RMLVocab.defaultGraph) ? null : cn.asResource().getURI());
+            }
+        }
+        finally
+        {
+            verbose.close();
         }
 
-        return null;
+        return graphs;
     }
 
 

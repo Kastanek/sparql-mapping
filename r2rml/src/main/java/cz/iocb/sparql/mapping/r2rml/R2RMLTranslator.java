@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
@@ -85,24 +86,58 @@ final class R2RMLTranslator
         {
             Table table = tableByTm.get(tm.id());
             NodeMapping subject = subjectByTm.get(tm.id());
-            ConstantIriMapping subjGraph = graphMapping(tm.subject().graphIri());
+            List<String> subjectGraphs = tm.subject().graphIris();
 
+            List<ConstantIriMapping> classGraphs = targetGraphs(subjectGraphs);
             for(String cls : tm.subject().classes())
             {
-                config.addQuadMapping(table, subjGraph,
-                        subject,
-                        new ConstantIriMapping(new IRI(R2RMLVocab.RDF_TYPE)),
-                        new ConstantIriMapping(new IRI(cls)));
+                ConstantIriMapping rdfType = new ConstantIriMapping(new IRI(R2RMLVocab.RDF_TYPE));
+                ConstantIriMapping classIri = new ConstantIriMapping(new IRI(cls));
+                for(ConstantIriMapping graph : classGraphs)
+                    config.addQuadMapping(table, graph, subject, rdfType, classIri);
             }
 
             for(PredicateObjectMap pom : tm.predicateObjectMaps())
             {
-                ConstantIriMapping predicate = new ConstantIriMapping(new IRI(pom.predicate()));
-                ConstantIriMapping pomGraph = pom.graphIri() != null ? graphMapping(pom.graphIri()) : subjGraph;
-                emitObject(config, tm, table, subject, predicate, pom.object(), pomGraph, subjectByTm, tableByTm,
-                        tmsById);
+                List<ConstantIriMapping> graphs = targetGraphs(concat(subjectGraphs, pom.graphIris()));
+
+                for(String predicateIri : pom.predicates())
+                {
+                    ConstantIriMapping predicate = new ConstantIriMapping(new IRI(predicateIri));
+                    for(ObjectMapSpec object : pom.objects())
+                        for(ConstantIriMapping graph : graphs)
+                            emitObject(config, tm, table, subject, predicate, object, graph, subjectByTm, tableByTm,
+                                    tmsById);
+                }
             }
         }
+    }
+
+
+    /**
+     * Maps a list of parsed graph IRIs (with {@code null} denoting
+     * {@code rr:defaultGraph}) to distinct engine graph mappings. Duplicates are
+     * collapsed, and an empty input yields a single default-graph mapping
+     */
+    private static List<ConstantIriMapping> targetGraphs(List<String> graphIris)
+    {
+        LinkedHashSet<String> distinct = new LinkedHashSet<>(graphIris);
+        if(distinct.isEmpty())
+            distinct.add(null);
+
+        List<ConstantIriMapping> mappings = new ArrayList<>(distinct.size());
+        for(String iri : distinct)
+            mappings.add(graphMapping(iri));
+        return mappings;
+    }
+
+
+    private static List<String> concat(List<String> a, List<String> b)
+    {
+        List<String> result = new ArrayList<>(a.size() + b.size());
+        result.addAll(a);
+        result.addAll(b);
+        return result;
     }
 
 
@@ -170,9 +205,19 @@ final class R2RMLTranslator
                 Table parentTable = tableByTm.get(parentId);
                 NodeMapping object = subjectByTm.get(parentId);
 
-                List<JoinColumns> joinCols = new ArrayList<>(joins.size());
+                // All rr:joinConditions between the child and parent table are
+                // ANDed into a single JoinColumns for that one table pair: a
+                // JoinTableQuadMapping requires exactly tables.size() - 1 join
+                // pairs (here, one), with the per-condition columns carried as
+                // the left/right column lists.
+                List<Column> childCols = new ArrayList<>(joins.size());
+                List<Column> parentCols = new ArrayList<>(joins.size());
                 for(JoinCondition j : joins)
-                    joinCols.add(new JoinColumns(new TableColumn(j.childColumn()), new TableColumn(j.parentColumn())));
+                {
+                    childCols.add(new TableColumn(j.childColumn()));
+                    parentCols.add(new TableColumn(j.parentColumn()));
+                }
+                List<JoinColumns> joinCols = List.of(new JoinColumns(childCols, parentCols));
 
                 config.addQuadMapping(List.of(table, parentTable), joinCols, graph, subject, predicate, object);
             }

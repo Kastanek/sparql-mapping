@@ -16,11 +16,13 @@ import java.util.List;
  * @param constantIri {@code rr:constant} IRI value (subject maps cannot have
  *                    constant literals); nullable
  * @param classes     IRIs from any {@code rr:class} statements
- * @param graphIri    IRI from {@code rr:graph} or {@code rr:graphMap[rr:constant]};
- *                    nullable (default graph)
+ * @param graphIris   IRIs from any {@code rr:graph} / {@code rr:graphMap[rr:constant]}
+ *                    statements; a {@code null} element denotes
+ *                    {@code rr:defaultGraph}, and an empty list means no graph
+ *                    map was given (also the default graph)
  */
 public record SubjectMap(TermType termType, String template, String column, String constantIri,
-        List<String> classes, String graphIri)
+        List<String> classes, List<String> graphIris)
 {
     public SubjectMap
     {

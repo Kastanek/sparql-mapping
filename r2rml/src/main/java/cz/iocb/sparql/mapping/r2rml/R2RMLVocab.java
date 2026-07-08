@@ -31,6 +31,7 @@ final class R2RMLVocab
     static final Property template = ResourceFactory.createProperty(RR, "template");
     static final Property column = ResourceFactory.createProperty(RR, "column");
     static final Property constant = ResourceFactory.createProperty(RR, "constant");
+    static final Property inverseExpression = ResourceFactory.createProperty(RR, "inverseExpression");
     static final Property termType = ResourceFactory.createProperty(RR, "termType");
     static final Property datatype = ResourceFactory.createProperty(RR, "datatype");
     static final Property language = ResourceFactory.createProperty(RR, "language");

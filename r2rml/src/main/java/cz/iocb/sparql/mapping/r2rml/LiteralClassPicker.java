@@ -77,9 +77,8 @@ final class LiteralClassPicker
 
     /**
      * Maps a user-supplied {@code rr:datatype} IRI to the engine class that
-     * matches the column's SQL type. The xsd integer / decimal IRIs are
-     * treated as compatible with any numeric SQL column — the engine class
-     * chosen is whichever single-column literal class matches the SQL type.
+     * matches the column's SQL type. 
+     * Else raises {@link R2RMLUnsupportedException}.
      */
     static LiteralClass resolveExplicit(String iri, String sqlType) throws R2RMLUnsupportedException
     {
@@ -89,19 +88,13 @@ final class LiteralClassPicker
 
         LiteralClass natural = naturalMapping(sqlType);
         LiteralClass requested = family.engineClass();
-
-        // Same engine class — happy path (e.g. xsd:int on int4).
         if(natural.equals(requested))
             return requested;
 
-        // The xsd integer family (xsd:integer / int / long / short) is
-        // representable by any integer-backed engine class. Accept the user's
-        // IRI as long as the column is in the same family.
         if(family == IriFamily.INTEGER && isIntegerNatural(natural))
             return natural;
 
-        if(family == IriFamily.DECIMAL && (natural.equals(BuiltinClasses.xsdDecimal)
-                || isIntegerNatural(natural)))
+        if(family == IriFamily.DECIMAL && natural.equals(BuiltinClasses.xsdDecimal))
             return BuiltinClasses.xsdDecimal;
 
         if(family == IriFamily.STRING)
@@ -127,14 +120,6 @@ final class LiteralClassPicker
      * {@code xsdInteger} class is backed by {@code decimal} storage and would
      * fail to read raw int columns.
      *
-     * <p>SQL {@code date} maps to {@link DateConstantZoneClass} with the
-     * engine's "unzoned" sentinel ({@link Integer#MIN_VALUE}) — that class is
-     * single-column ({@code date}) so it composes with a plain
-     * {@link cz.iocb.sparql.engine.database.TableColumn TableColumn} without
-     * needing a synthetic zone column. SQL {@code timestamp}/{@code time}
-     * variants are still rejected: the engine's matching single-column
-     * datetime class is bound to {@code timestamptz} and naive
-     * {@code timestamp} would need an SQL CAST.
      */
     static LiteralClass naturalMapping(String pgTypeName) throws R2RMLUnsupportedException
     {
