@@ -97,7 +97,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
         assertEquals(TermType.LITERAL, t.termType());
         assertEquals("Y", t.column());
@@ -116,7 +116,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals("en", t.language());
         assertEquals(TermType.LITERAL, t.termType());
     }
@@ -134,7 +134,7 @@ class R2RMLParserTest
                 """;
 
         TriplesMap tm = parse(ttl).get(0);
-        assertEquals("http://example.com/ns#g", tm.subject().graphIri());
+        assertEquals(List.of("http://example.com/ns#g"), tm.subject().graphIris());
     }
 
 
@@ -155,8 +155,74 @@ class R2RMLParserTest
                 """;
 
         TriplesMap tm = parse(ttl).get(0);
-        assertEquals("http://example.com/ns#g", tm.subject().graphIri());
-        assertEquals("http://example.com/ns#gpom", tm.predicateObjectMaps().get(0).graphIri());
+        assertEquals(List.of("http://example.com/ns#g"), tm.subject().graphIris());
+        assertEquals(List.of("http://example.com/ns#gpom"), tm.predicateObjectMaps().get(0).graphIris());
+    }
+
+
+    @Test
+    void multiplePredicatesParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:a, ex:b ;
+                          rr:objectMap [ rr:column "Y" ];
+                      ].
+                """;
+
+        var pom = parse(ttl).get(0).predicateObjectMaps().get(0);
+        assertEquals(Set.of("http://example.com/ns#a", "http://example.com/ns#b"),
+                new HashSet<>(pom.predicates()));
+    }
+
+
+    @Test
+    void multipleObjectMapsParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p ;
+                          rr:objectMap [ rr:column "Y" ] ;
+                          rr:objectMap [ rr:column "Z" ] ;
+                      ].
+                """;
+
+        var pom = parse(ttl).get(0).predicateObjectMaps().get(0);
+        assertEquals(2, pom.objects().size());
+    }
+
+
+    @Test
+    void multipleGraphsParsed() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}"; rr:graph ex:g1, ex:g2 ].
+                """;
+
+        var subject = parse(ttl).get(0).subject();
+        assertEquals(Set.of("http://example.com/ns#g1", "http://example.com/ns#g2"),
+                new HashSet<>(subject.graphIris()));
+    }
+
+
+    @Test
+    void inverseExpressionRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [
+                          rr:column "X";
+                          rr:inverseExpression "{X} = value";
+                      ].
+                """;
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("inverseExpression"), () -> "message: " + ex.getMessage());
     }
 
 
@@ -249,7 +315,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.IRI, t.termType());
         assertEquals("http://example.com/ns#Foo", t.constantIri());
     }
@@ -267,7 +333,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.LITERAL, t.termType());
         assertEquals("hardcover", t.constantLiteralLex());
     }
@@ -299,7 +365,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).object();
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.IRI, t.termType());
         assertEquals("Y", t.column());
     }
@@ -376,14 +442,14 @@ class R2RMLParserTest
 
         Set<String> tm1Preds = new HashSet<>();
         for(var pom : tm1.predicateObjectMaps())
-            tm1Preds.add(pom.predicate());
+            tm1Preds.addAll(pom.predicates());
         assertEquals(Set.of("http://example.com/ns#name", "http://example.com/ns#department"), tm1Preds);
 
         // department POM should be a ref-object.
         var deptPom = tm1.predicateObjectMaps().stream()
-                .filter(p -> p.predicate().equals("http://example.com/ns#department"))
+                .filter(p -> p.predicates().contains("http://example.com/ns#department"))
                 .findFirst().orElseThrow();
-        ObjectMapSpec.RefObject ref = assertInstanceOf(ObjectMapSpec.RefObject.class, deptPom.object());
+        ObjectMapSpec.RefObject ref = assertInstanceOf(ObjectMapSpec.RefObject.class, deptPom.objects().get(0));
         assertEquals(tm2.id(), ref.parentTriplesMapId());
         assertEquals(1, ref.joins().size());
         assertEquals("DEPTNO", ref.joins().get(0).childColumn());

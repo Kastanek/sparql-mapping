@@ -1,0 +1,138 @@
+package cz.iocb.sparql.mapping.r2rml.it;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import cz.iocb.sparql.engine.request.LanguageTaggedLiteral;
+import cz.iocb.sparql.engine.request.RdfNode;
+import cz.iocb.sparql.engine.request.TypedLiteral;
+
+
+@DisplayName("R2RML object maps — literals")
+class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
+{
+    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
+    private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
+
+
+    /** Map one column of t.types as an object literal and return the value for row id=1. */
+    private static RdfNode objectFor(String column, String extraObjectProps) throws Exception
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
+                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "%s" %s ] ].
+                """).formatted(column, extraObjectProps);
+
+        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/t/1> ex:v ?o }");
+        assertEquals(1, r.size(), "exactly one object expected for the id=1 subject");
+        return r.get(0).get(0);
+    }
+
+
+    static List<Arguments> naturalTypes()
+    {
+        // column, expected XSD datatype, expected lexical value (null = don't assert value)
+        return List.of(
+                Arguments.of("c_smallint", XSD + "short",    "7"),
+                Arguments.of("c_int",      XSD + "int",      "42"),
+                Arguments.of("c_bigint",   XSD + "long",     "9000000000"),
+                Arguments.of("c_numeric",  XSD + "decimal",  null),
+                Arguments.of("c_real",     XSD + "float",    null),
+                Arguments.of("c_double",   XSD + "double",   null),
+                Arguments.of("c_bool",     XSD + "boolean",  "true"),
+                Arguments.of("c_date",     XSD + "date",     "1999-07-08"),
+                Arguments.of("c_varchar",  XSD + "string",   "hello"));
+    }
+
+
+    @DisplayName("natural SQL → XSD datatype mapping")
+    @ParameterizedTest(name = "{0} → {1}")
+    @MethodSource("naturalTypes")
+    void naturalTypeMapping(String column, String datatypeIri, String expectedValue) throws Exception
+    {
+        RdfNode node = objectFor(column, "");
+
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node,
+                () -> column + " should map to a typed literal, got " + node);
+        assertEquals(datatypeIri, lit.getDatatype().getValue(), () -> "datatype for " + column);
+
+        if(expectedValue != null)
+            assertEquals(expectedValue, lit.getValue(), () -> "lexical value for " + column);
+    }
+
+
+    @Test
+    @DisplayName("rr:datatype in the integer family resolves to the column's natural class")
+    void datatypeIntegerFamilyResolvesToNatural() throws Exception
+    {
+        // The engine's xsd:integer class is decimal-backed and can't read an
+        // int4 column, so an integer-family rr:datatype on an int4 column is
+        // honoured as the column's natural integer class (xsd:int).
+        RdfNode node = objectFor("c_int", "; rr:datatype xsd:integer");
+
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
+        assertEquals(XSD + "int", lit.getDatatype().getValue());
+        assertEquals("42", lit.getValue());
+    }
+
+
+    @Test
+    @DisplayName("rr:datatype xsd:decimal on a numeric column maps to xsd:decimal")
+    void datatypeDecimalOnNumericColumn() throws Exception
+    {
+        RdfNode node = objectFor("c_numeric", "; rr:datatype xsd:decimal");
+
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
+        assertEquals(XSD + "decimal", lit.getDatatype().getValue());
+    }
+
+
+    @Test
+    @DisplayName("rr:language produces a language-tagged literal")
+    void languageTaggedLiteral() throws Exception
+    {
+        RdfNode node = objectFor("c_varchar", "; rr:language \"en\"");
+
+        LanguageTaggedLiteral lit = assertInstanceOf(LanguageTaggedLiteral.class, node);
+        assertEquals("en", lit.getLanguage());
+        assertEquals("hello", lit.getValue());
+    }
+
+
+    @Test
+    @DisplayName("rr:object literal shortcut yields a constant string literal")
+    void constantLiteralShortcut() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:format; rr:object "hardcover" ].
+                """;
+
+        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:format ?o }");
+
+        assertRows(r, row("\"hardcover\"^^<" + XSD + "string>"));
+    }
+
+
+    @Test
+    @DisplayName("rr:objectMap rr:constant literal yields a constant string literal")
+    void constantLiteralObjectMap() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:format; rr:objectMap [ rr:constant "paperback" ] ].
+                """;
+
+        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:format ?o }");
+
+        assertRows(r, row("\"paperback\"^^<" + XSD + "string>"));
+    }
+}

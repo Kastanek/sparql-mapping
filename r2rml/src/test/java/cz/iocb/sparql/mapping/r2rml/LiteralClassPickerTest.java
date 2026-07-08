@@ -86,13 +86,27 @@ class LiteralClassPickerTest
 
 
     @Test
-    void explicitDecimalOnInt4Coerces() throws Exception
+    void explicitDecimalOnNumericColumn() throws Exception
+    {
+        Map<String, String> cols = Map.of("num", "numeric");
+        LiteralClassPicker p = new LiteralClassPicker(new FakeResolver(Map.of(T, cols)));
+
+        // xsd:decimal on a numeric column is honoured.
+        assertSame(BuiltinClasses.xsdDecimal, p.pick(T, "num", "http://www.w3.org/2001/XMLSchema#decimal", null));
+    }
+
+
+    @Test
+    void explicitDecimalOnInt4Rejected()
     {
         Map<String, String> cols = Map.of("i4", "int4");
         LiteralClassPicker p = new LiteralClassPicker(new FakeResolver(Map.of(T, cols)));
 
-        // Explicit decimal on an integer column coerces to xsdDecimal.
-        assertSame(BuiltinClasses.xsdDecimal, p.pick(T, "i4", "http://www.w3.org/2001/XMLSchema#decimal", null));
+        // xsd:decimal on an integer column has no engine bridge: xsdDecimal reads
+        // a BigDecimal and would throw a ClassCastException on an int column at
+        // query time, so the loader must reject it up front.
+        assertThrows(R2RMLUnsupportedException.class,
+                () -> p.pick(T, "i4", "http://www.w3.org/2001/XMLSchema#decimal", null));
     }
 
 
