@@ -1,9 +1,12 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import cz.iocb.sparql.engine.request.RdfNode;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
 @DisplayName("R2RML referencing object maps (joins)")
@@ -66,5 +69,51 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
         assertRows(r,
                 row("<http://ex/cell/100>", "<http://ex/coord/1>"),
                 row("<http://ex/cell/101>", "<http://ex/coord/2>"));
+    }
+
+
+    @Test
+    @DisplayName("no join condition over the same logical table links each row to itself")
+    void noJoinSameTable() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                     rr:predicateObjectMap [
+                         rr:predicate ex:sameAs;
+                         rr:objectMap [ rr:parentTriplesMap <#B> ];
+                     ].
+
+                <#B> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/emp2/{id}" ].
+                """;
+
+        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }");
+
+        assertRows(r,
+                row("<http://ex/emp/1>", "<http://ex/emp2/1>"),
+                row("<http://ex/emp/2>", "<http://ex/emp2/2>"),
+                row("<http://ex/emp/3>", "<http://ex/emp2/3>"));
+    }
+
+
+    @Test
+    @DisplayName("no join condition across different logical tables is rejected")
+    void noJoinDifferentTablesRejected()
+    {
+        String ttl = PREFIXES + """
+                <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
+                       rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                       rr:predicateObjectMap [
+                           rr:predicate ex:department;
+                           rr:objectMap [ rr:parentTriplesMap <#Dept> ];
+                       ].
+
+                <#Dept> rr:logicalTable [ rr:tableName "t.dept" ];
+                        rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("same logical table"), () -> "message: " + ex.getMessage());
     }
 }

@@ -205,21 +205,28 @@ final class R2RMLTranslator
                 Table parentTable = tableByTm.get(parentId);
                 NodeMapping object = subjectByTm.get(parentId);
 
-                // All rr:joinConditions between the child and parent table are
-                // ANDed into a single JoinColumns for that one table pair: a
-                // JoinTableQuadMapping requires exactly tables.size() - 1 join
-                // pairs (here, one), with the per-condition columns carried as
-                // the left/right column lists.
-                List<Column> childCols = new ArrayList<>(joins.size());
-                List<Column> parentCols = new ArrayList<>(joins.size());
-                for(JoinCondition j : joins)
+                if(joins.isEmpty())
                 {
-                    childCols.add(new TableColumn(j.childColumn()));
-                    parentCols.add(new TableColumn(j.parentColumn()));
-                }
-                List<JoinColumns> joinCols = List.of(new JoinColumns(childCols, parentCols));
+                    if(!table.equals(parentTable))
+                        throw new R2RMLSyntaxException("rr:parentTriplesMap without rr:joinCondition requires the "
+                                + "child and parent triples maps to share the same logical table (child table " + table
+                                + ", parent table " + parentTable + ", from " + tm.id() + ")");
 
-                config.addQuadMapping(List.of(table, parentTable), joinCols, graph, subject, predicate, object);
+                    config.addQuadMapping(table, graph, subject, predicate, object);
+                }
+                else
+                {
+                    List<Column> childCols = new ArrayList<>(joins.size());
+                    List<Column> parentCols = new ArrayList<>(joins.size());
+                    for(JoinCondition j : joins)
+                    {
+                        childCols.add(new TableColumn(j.childColumn()));
+                        parentCols.add(new TableColumn(j.parentColumn()));
+                    }
+                    List<JoinColumns> joinCols = List.of(new JoinColumns(childCols, parentCols));
+
+                    config.addQuadMapping(List.of(table, parentTable), joinCols, graph, subject, predicate, object);
+                }
             }
         }
     }

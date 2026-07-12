@@ -377,10 +377,6 @@ final class R2RMLParser
                 it.close();
             }
 
-            if(joins.isEmpty())
-                throw new R2RMLSyntaxException("rr:parentTriplesMap requires at least one rr:joinCondition (subject: "
-                        + om + ")");
-
             return new ObjectMapSpec.RefObject(tmId(parentTm), joins);
         }
 
