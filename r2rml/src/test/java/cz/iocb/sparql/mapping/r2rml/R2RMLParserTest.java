@@ -394,6 +394,43 @@ class R2RMLParserTest
 
 
     @Test
+    void templateObjectWithDatatypeDefaultsToLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:template "http://ex/{Y}"; rr:datatype xsd:integer ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("http://ex/{Y}", t.template());
+        assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
+    }
+
+
+    @Test
+    void templateObjectWithLanguageDefaultsToLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:template "http://ex/{Y}"; rr:language "en" ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("en", t.language());
+    }
+
+
+    @Test
     void happyPathExample1Shape()
     {
         String ttl = PREFIXES + """

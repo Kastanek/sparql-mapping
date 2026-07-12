@@ -420,9 +420,9 @@ final class R2RMLParser
             throw new R2RMLSyntaxException("rr:objectMap must specify exactly one of rr:template, rr:column, "
                     + "rr:constant, rr:parentTriplesMap (subject: " + om + ")");
 
-        // Default term type per R2RML: Literal when source is rr:column or
-        // a literal constant; otherwise IRI.
-        TermType defaultTerm = (column != null || constantLiteralLex != null) ? TermType.LITERAL : TermType.IRI;
+        boolean hasLiteralAnnotation = om.hasProperty(R2RMLVocab.datatype) || om.hasProperty(R2RMLVocab.language);
+        TermType defaultTerm = (column != null || constantLiteralLex != null || hasLiteralAnnotation)
+                ? TermType.LITERAL : TermType.IRI;
         TermType termType = parseTermType(om, defaultTerm);
 
         String datatypeIri = null;
