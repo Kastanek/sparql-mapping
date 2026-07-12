@@ -39,11 +39,7 @@ public class R2RMLLoader
         List<TriplesMap> tms = new R2RMLParser().parse(r2rmlTurtle);
 
         DatabaseSchema schema = new DatabaseSchema(datasource);
-        // autoAddToDefaultGraph=true mirrors R2RML's union semantics: triples
-        // emitted into a named graph also surface when querying the default
-        // graph, matching the "default graph = union of all graphs" mode that
-        // the R2RML test suite assumes.
-        SparqlDatabaseConfiguration config = new SparqlDatabaseConfiguration(service, datasource, schema, true);
+        SparqlDatabaseConfiguration config = new SparqlDatabaseConfiguration(service, datasource, schema, false);
 
         ColumnTypeResolver columnTypes = new ColumnTypeResolver(datasource);
         IriClassPicker iriPicker = new IriClassPicker(columnTypes);
