@@ -51,8 +51,8 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("default graph is the union of all graphs (autoAddToDefaultGraph)")
-    void defaultGraphUnion() throws Exception
+    @DisplayName("a named-graph triple is not visible in the default graph")
+    void namedGraphTripleAbsentFromDefaultGraph() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.book" ];
@@ -60,7 +60,22 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        // No GRAPH clause: the named-graph triples still surface in the default graph.
+        List<List<RdfNode>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
+
+        assertRows(inDefault); // empty
+    }
+
+
+    @Test
+    @DisplayName("a graph-less mapping's triples are in the default graph")
+    void graphlessTripleInDefaultGraph() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
+                """;
+
         List<List<RdfNode>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
 
         assertRows(inDefault, row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));

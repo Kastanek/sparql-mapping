@@ -394,6 +394,162 @@ class R2RMLParserTest
 
 
     @Test
+    void logicalTableWithBothTableNameAndSqlQueryRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T"; rr:sqlQuery "SELECT 1" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("both"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void duplicateTemplateRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}"; rr:template "http://ex/{Y}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be repeated"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void duplicateSubjectMapRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:subjectMap [ rr:template "http://ex/{Y}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be repeated"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void duplicateDatatypeRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:datatype xsd:integer, xsd:string ];
+                      ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be repeated"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void subjectMapAndSubjectShortcutRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:subject ex:Foo .
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("shortcut"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void multipleParentTriplesMapRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:parentTriplesMap <#A>, <#B> ];
+                      ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be repeated"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void predicateObjectMapLiteralRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap "oops" .
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("resource"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    void multipleSqlVersionAccepted()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [
+                          rr:sqlQuery "SELECT 1";
+                          rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008>,
+                                        <http://www.w3.org/ns/r2rml#SQL2011> ;
+                      ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        TriplesMap tm = assertParses(ttl).get(0);
+        assertInstanceOf(LogicalTable.SqlQuery.class, tm.logicalTable());
+    }
+
+
+    @Test
+    void templateObjectWithDatatypeDefaultsToLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:template "http://ex/{Y}"; rr:datatype xsd:integer ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("http://ex/{Y}", t.template());
+        assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
+    }
+
+
+    @Test
+    void templateObjectWithLanguageDefaultsToLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:template "http://ex/{Y}"; rr:language "en" ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
+        assertEquals(TermType.LITERAL, t.termType());
+        assertEquals("en", t.language());
+    }
+
+
+    @Test
     void happyPathExample1Shape()
     {
         String ttl = PREFIXES + """

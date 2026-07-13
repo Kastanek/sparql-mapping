@@ -113,9 +113,16 @@ final class R2RMLParser
 
                 Resource lt = v.asResource();
 
-                if(!lt.hasProperty(R2RMLVocab.tableName) && !lt.hasProperty(R2RMLVocab.sqlQuery))
+                boolean hasTableName = lt.hasProperty(R2RMLVocab.tableName);
+                boolean hasSqlQuery = lt.hasProperty(R2RMLVocab.sqlQuery);
+
+                if(!hasTableName && !hasSqlQuery)
                     throw new R2RMLSyntaxException(
                             "rr:logicalTable is missing rr:tableName or rr:sqlQuery (subject: " + s.getSubject() + ")");
+
+                if(hasTableName && hasSqlQuery)
+                    throw new R2RMLSyntaxException("rr:logicalTable must not specify both rr:tableName and rr:sqlQuery "
+                            + "(subject: " + s.getSubject() + ")");
             }
         }
         finally
@@ -160,7 +167,7 @@ final class R2RMLParser
         {
             while(it.hasNext())
             {
-                Resource pom = it.next().getObject().asResource();
+                Resource pom = resourceOf(it.next().getObject(), "rr:predicateObjectMap", tm);
                 poms.add(parsePredicateObjectMap(pom));
             }
         }
@@ -195,7 +202,7 @@ final class R2RMLParser
 
         String query = requiredString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
 
-        RDFNode ver = optionalNode(lt, R2RMLVocab.sqlVersion);
+        RDFNode ver = firstNode(lt, R2RMLVocab.sqlVersion);
         String sqlVersion = null;
         if(ver != null)
             sqlVersion = ver.isURIResource() ? ver.asResource().getURI()
@@ -301,7 +308,7 @@ final class R2RMLParser
         {
             while(pmit.hasNext())
             {
-                Resource pm = pmit.next().getObject().asResource();
+                Resource pm = resourceOf(pmit.next().getObject(), "rr:predicateMap", pom);
                 RDFNode cn = optionalNode(pm, R2RMLVocab.constant);
                 if(cn == null || !cn.isURIResource())
                     throw new R2RMLSyntaxException("rr:predicateMap requires rr:constant <IRI> (subject: " + pm + ")");
@@ -358,7 +365,7 @@ final class R2RMLParser
                 throw new R2RMLSyntaxException("rr:parentTriplesMap cannot combine with rr:template / "
                         + "rr:column / rr:constant (subject: " + om + ")");
 
-            Resource parentTm = om.getProperty(R2RMLVocab.parentTriplesMap).getObject().asResource();
+            Resource parentTm = requiredResource(om, R2RMLVocab.parentTriplesMap, "rr:parentTriplesMap");
 
             List<JoinCondition> joins = new ArrayList<>();
             StmtIterator it = om.listProperties(R2RMLVocab.joinCondition);
@@ -366,7 +373,7 @@ final class R2RMLParser
             {
                 while(it.hasNext())
                 {
-                    Resource jc = it.next().getObject().asResource();
+                    Resource jc = resourceOf(it.next().getObject(), "rr:joinCondition", om);
                     String c = requiredString(jc, R2RMLVocab.child, "rr:child");
                     String p = requiredString(jc, R2RMLVocab.parent, "rr:parent");
                     joins.add(new JoinCondition(c, p));
@@ -376,10 +383,6 @@ final class R2RMLParser
             {
                 it.close();
             }
-
-            if(joins.isEmpty())
-                throw new R2RMLSyntaxException("rr:parentTriplesMap requires at least one rr:joinCondition (subject: "
-                        + om + ")");
 
             return new ObjectMapSpec.RefObject(tmId(parentTm), joins);
         }
@@ -424,9 +427,9 @@ final class R2RMLParser
             throw new R2RMLSyntaxException("rr:objectMap must specify exactly one of rr:template, rr:column, "
                     + "rr:constant, rr:parentTriplesMap (subject: " + om + ")");
 
-        // Default term type per R2RML: Literal when source is rr:column or
-        // a literal constant; otherwise IRI.
-        TermType defaultTerm = (column != null || constantLiteralLex != null) ? TermType.LITERAL : TermType.IRI;
+        boolean hasLiteralAnnotation = om.hasProperty(R2RMLVocab.datatype) || om.hasProperty(R2RMLVocab.language);
+        TermType defaultTerm = (column != null || constantLiteralLex != null || hasLiteralAnnotation)
+                ? TermType.LITERAL : TermType.IRI;
         TermType termType = parseTermType(om, defaultTerm);
 
         String datatypeIri = null;
@@ -492,7 +495,13 @@ final class R2RMLParser
     private static Resource resolveMap(Resource owner, Property verbose, Property shortcut, String name)
             throws R2RMLSyntaxException
     {
-        Statement v = owner.getProperty(verbose);
+        Statement v = singleStatement(owner, verbose);
+        Statement sc = singleStatement(owner, shortcut);
+
+        if(v != null && sc != null)
+            throw new R2RMLSyntaxException(
+                    name + " and its shortcut must not both be present (subject: " + owner + ")");
+
         if(v != null)
         {
             if(!v.getObject().isResource())
@@ -500,7 +509,6 @@ final class R2RMLParser
             return v.getObject().asResource();
         }
 
-        Statement sc = owner.getProperty(shortcut);
         if(sc == null)
             return null;
 
@@ -609,7 +617,7 @@ final class R2RMLParser
         {
             while(verbose.hasNext())
             {
-                Resource gm = verbose.next().getObject().asResource();
+                Resource gm = resourceOf(verbose.next().getObject(), "rr:graphMap", owner);
                 RDFNode cn = optionalNode(gm, R2RMLVocab.constant);
                 if(cn == null || !cn.isURIResource())
                     throw new R2RMLSyntaxException(
@@ -628,7 +636,7 @@ final class R2RMLParser
 
     private static Resource requiredResource(Resource r, Property p, String name) throws R2RMLSyntaxException
     {
-        Statement s = r.getProperty(p);
+        Statement s = singleStatement(r, p);
         if(s == null || !s.getObject().isResource())
             throw new R2RMLSyntaxException(name + " missing or not a resource (subject: " + r + ")");
         return s.getObject().asResource();
@@ -637,7 +645,7 @@ final class R2RMLParser
 
     private static String requiredString(Resource r, Property p, String name) throws R2RMLSyntaxException
     {
-        Statement s = r.getProperty(p);
+        Statement s = singleStatement(r, p);
         if(s == null || !s.getObject().isLiteral())
             throw new R2RMLSyntaxException(name + " missing or not a literal (subject: " + r + ")");
         return s.getString();
@@ -646,7 +654,7 @@ final class R2RMLParser
 
     private static String optionalString(Resource r, Property p) throws R2RMLSyntaxException
     {
-        Statement s = r.getProperty(p);
+        Statement s = singleStatement(r, p);
         if(s == null)
             return null;
         if(!s.getObject().isLiteral())
@@ -655,10 +663,65 @@ final class R2RMLParser
     }
 
 
-    private static RDFNode optionalNode(Resource r, Property p)
+    private static RDFNode optionalNode(Resource r, Property p) throws R2RMLSyntaxException
+    {
+        Statement s = singleStatement(r, p);
+        return s == null ? null : s.getObject();
+    }
+
+
+    /**
+     * Returns the single statement for a property that R2RML defines as
+     * single-valued, or {@code null} if absent. A repeated single-valued property
+     * (e.g. two {@code rr:template}s, two {@code rr:subjectMap}s, two
+     * {@code rr:datatype}s) is a cardinality violation: rather than silently
+     * pick an arbitrary one (Jena's {@link Resource#getProperty} does), it is
+     * rejected as malformed R2RML.
+     */
+    private static Statement singleStatement(Resource r, Property p) throws R2RMLSyntaxException
+    {
+        StmtIterator it = r.listProperties(p);
+        try
+        {
+            if(!it.hasNext())
+                return null;
+
+            Statement first = it.next();
+            if(it.hasNext())
+                throw new R2RMLSyntaxException(
+                        "property " + p.getLocalName() + " must not be repeated (subject: " + r + ")");
+            return first;
+        }
+        finally
+        {
+            it.close();
+        }
+    }
+
+
+    /**
+     * Returns one value of a property that R2RML permits to be multi-valued
+     * (e.g. {@code rr:sqlVersion}), or {@code null} if absent. Unlike
+     * {@link #optionalNode} it does not enforce single cardinality.
+     */
+    private static RDFNode firstNode(Resource r, Property p)
     {
         Statement s = r.getProperty(p);
         return s == null ? null : s.getObject();
+    }
+
+
+    /**
+     * Narrows an {@link RDFNode} that occupies a resource-valued position to a
+     * {@link Resource}, raising {@link R2RMLSyntaxException} — rather than letting
+     * a raw Jena {@code ResourceRequiredException} escape the parser — when it is
+     * a literal instead.
+     */
+    private static Resource resourceOf(RDFNode node, String name, Resource owner) throws R2RMLSyntaxException
+    {
+        if(!node.isResource())
+            throw new R2RMLSyntaxException(name + " must reference a resource (subject: " + owner + ")");
+        return node.asResource();
     }
 
 
