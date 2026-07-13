@@ -42,6 +42,17 @@ class ColumnTypeResolver
     }
 
 
+    /**
+     * Forces introspection of {@code table}, raising a schema error if it does
+     * not exist. Used to validate tables reachable only through constant term
+     * maps, which never trigger a column-type lookup.
+     */
+    void requireTable(Table table)
+    {
+        cache.computeIfAbsent(table, this::loadColumns);
+    }
+
+
     private Map<String, String> loadColumns(Table table)
     {
         try(Connection c = datasource.getConnection())

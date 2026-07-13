@@ -75,6 +75,7 @@ final class R2RMLTranslator
         for(TriplesMap tm : tms)
         {
             Table table = resolveTable(tm.logicalTable());
+            columnTypes.requireTable(table);
             NodeMapping subject = buildSubject(config, table, tm.subject());
 
             tableByTm.put(tm.id(), table);
@@ -220,6 +221,8 @@ final class R2RMLTranslator
                     List<Column> parentCols = new ArrayList<>(joins.size());
                     for(JoinCondition j : joins)
                     {
+                        columnTypes.typeOf(table, j.childColumn());
+                        columnTypes.typeOf(parentTable, j.parentColumn());
                         childCols.add(new TableColumn(j.childColumn()));
                         parentCols.add(new TableColumn(j.parentColumn()));
                     }

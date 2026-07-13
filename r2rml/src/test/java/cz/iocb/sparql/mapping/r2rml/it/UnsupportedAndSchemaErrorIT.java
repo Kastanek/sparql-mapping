@@ -144,4 +144,60 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
         R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("no_such_column"), () -> "message: " + ex.getMessage());
     }
+
+
+    @Test
+    @DisplayName("constant-only mapping over a non-existent table is rejected")
+    void constantMappingMissingTableRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.does_not_exist" ];
+                      rr:subjectMap [ rr:constant ex:s ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:constant ex:o ] ].
+                """;
+
+        assertThrows(R2RMLSchemaException.class, () -> load(ttl));
+    }
+
+
+    @Test
+    @DisplayName("language-tagged non-existent column is rejected")
+    void missingLanguageColumnRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/x/{isbn}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "no_such_col"; rr:language "en" ];
+                      ].
+                """;
+
+        R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("no_such_col"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    @DisplayName("join condition on a non-existent column is rejected")
+    void missingJoinColumnRejected()
+    {
+        String ttl = PREFIXES + """
+                <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
+                       rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                       rr:predicateObjectMap [
+                           rr:predicate ex:department;
+                           rr:objectMap [
+                               rr:parentTriplesMap <#Dept>;
+                               rr:joinCondition [ rr:child "no_such_child"; rr:parent "id" ];
+                           ];
+                       ].
+
+                <#Dept> rr:logicalTable [ rr:tableName "t.dept" ];
+                        rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
+                """;
+
+        R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("no_such_child"), () -> "message: " + ex.getMessage());
+    }
 }

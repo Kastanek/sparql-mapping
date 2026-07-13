@@ -57,6 +57,7 @@ final class LiteralClassPicker
 
         if(language != null)
         {
+            columnTypes.typeOf(table, column);
             cls = LangStringConstantTagClass.get(language);
         }
         else if(datatypeIri != null)
