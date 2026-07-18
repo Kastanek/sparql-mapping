@@ -33,15 +33,19 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  */
 final class R2RMLParser
 {
-    private static final String BASE_IRI = "http://iocb.cz/r2rml/mapping#";
-
     List<TriplesMap> parse(InputStream r2rmlTurtle) throws R2RMLParseException
+    {
+        return parse(r2rmlTurtle, R2RMLLoader.DEFAULT_BASE_IRI);
+    }
+
+
+    List<TriplesMap> parse(InputStream r2rmlTurtle, String baseIri) throws R2RMLParseException
     {
         Model model = ModelFactory.createDefaultModel();
 
         try
         {
-            RDFDataMgr.read(model, r2rmlTurtle, BASE_IRI, Lang.TURTLE);
+            RDFDataMgr.read(model, r2rmlTurtle, baseIri, Lang.TURTLE);
         }
         catch(RiotException e)
         {
@@ -231,7 +235,8 @@ final class R2RMLParser
             constantIri = constantNode.asResource().getURI();
         }
 
-        TermType termType = parseTermType(sm, TermType.IRI);
+        // rr:termType has no effect on constant-valued term maps (R2RML 7.4).
+        TermType termType = constantIri != null ? TermType.IRI : parseTermType(sm, TermType.IRI);
 
         if(termType != TermType.IRI && termType != TermType.BLANK_NODE)
             throw new R2RMLSyntaxException(
@@ -430,7 +435,10 @@ final class R2RMLParser
         boolean hasLiteralAnnotation = om.hasProperty(R2RMLVocab.datatype) || om.hasProperty(R2RMLVocab.language);
         TermType defaultTerm = (column != null || constantLiteralLex != null || hasLiteralAnnotation)
                 ? TermType.LITERAL : TermType.IRI;
-        TermType termType = parseTermType(om, defaultTerm);
+        // Constant-valued term maps derive their RDF term kind from rr:constant;
+        // an rr:termType annotation on them is ignored by definition.
+        TermType termType = constantIri != null ? TermType.IRI
+                : constantLiteralLex != null ? TermType.LITERAL : parseTermType(om, defaultTerm);
 
         String datatypeIri = null;
         RDFNode dtNode = optionalNode(om, R2RMLVocab.datatype);

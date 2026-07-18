@@ -354,6 +354,44 @@ class R2RMLParserTest
 
 
     @Test
+    void termTypeDoesNotChangeConstantIri() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:constant ex:Subject; rr:termType rr:BlankNode ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:constant ex:Object; rr:termType rr:BlankNode ];
+                      ].
+                """;
+
+        TriplesMap tm = parse(ttl).get(0);
+        ObjectMapSpec.TermObject object = (ObjectMapSpec.TermObject) tm.predicateObjectMaps().get(0).objects().get(0);
+        assertEquals(TermType.IRI, tm.subject().termType());
+        assertEquals(TermType.IRI, object.termType());
+    }
+
+
+    @Test
+    void termTypeDoesNotChangeConstantLiteral() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:constant "literal"; rr:termType rr:IRI ];
+                      ].
+                """;
+
+        ObjectMapSpec.TermObject object = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0)
+                .objects().get(0);
+        assertEquals(TermType.LITERAL, object.termType());
+        assertEquals("literal", object.constantLiteralLex());
+    }
+
+
+    @Test
     void termTypeIriOnObjectColumn() throws R2RMLParseException
     {
         String ttl = PREFIXES + """

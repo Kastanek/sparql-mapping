@@ -73,8 +73,27 @@ abstract class AbstractR2RMLIntegrationTest
     /** Load an inline R2RML mapping against the shared datasource. */
     protected static SparqlDatabaseConfiguration load(String turtle) throws Exception
     {
+        return load(turtle, R2RMLLoader.DEFAULT_BASE_IRI);
+    }
+
+
+    protected static SparqlDatabaseConfiguration load(String turtle, String baseIri) throws Exception
+    {
         try(InputStream in = new ByteArrayInputStream(turtle.getBytes(StandardCharsets.UTF_8)))
         {
+            return new R2RMLLoader().load(null, DATASOURCE, in, baseIri);
+        }
+    }
+
+
+    /** Load a classpath R2RML fixture against the shared datasource. */
+    protected static SparqlDatabaseConfiguration loadResource(String resource) throws Exception
+    {
+        try(InputStream in = AbstractR2RMLIntegrationTest.class.getResourceAsStream(resource))
+        {
+            if(in == null)
+                throw new IllegalArgumentException("mapping resource not found: " + resource);
+
             return new R2RMLLoader().load(null, DATASOURCE, in);
         }
     }
@@ -96,6 +115,12 @@ abstract class AbstractR2RMLIntegrationTest
     protected static List<List<RdfNode>> loadAndQuery(String turtle, String sparql) throws Exception
     {
         return rows(load(turtle), sparql);
+    }
+
+
+    protected static List<List<RdfNode>> loadAndQuery(String turtle, String baseIri, String sparql) throws Exception
+    {
+        return rows(load(turtle, baseIri), sparql);
     }
 
 

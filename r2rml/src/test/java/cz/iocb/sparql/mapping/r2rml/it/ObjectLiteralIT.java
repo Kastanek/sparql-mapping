@@ -39,14 +39,15 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     {
         // column, expected XSD datatype, expected lexical value (null = don't assert value)
         return List.of(
-                Arguments.of("c_smallint", XSD + "short",    "7"),
-                Arguments.of("c_int",      XSD + "int",      "42"),
-                Arguments.of("c_bigint",   XSD + "long",     "9000000000"),
+                Arguments.of("c_smallint", XSD + "integer",  "7"),
+                Arguments.of("c_int",      XSD + "integer",  "42"),
+                Arguments.of("c_bigint",   XSD + "integer",  "9000000000"),
                 Arguments.of("c_numeric",  XSD + "decimal",  null),
-                Arguments.of("c_real",     XSD + "float",    null),
+                Arguments.of("c_real",     XSD + "double",   null),
                 Arguments.of("c_double",   XSD + "double",   null),
                 Arguments.of("c_bool",     XSD + "boolean",  "true"),
                 Arguments.of("c_date",     XSD + "date",     "1999-07-08"),
+                Arguments.of("c_ts",       XSD + "dateTime", "1999-07-08T10:11:12"),
                 Arguments.of("c_varchar",  XSD + "string",   "hello"));
     }
 
@@ -68,16 +69,13 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("rr:datatype in the integer family resolves to the column's natural class")
-    void datatypeIntegerFamilyResolvesToNatural() throws Exception
+    @DisplayName("rr:datatype xsd:integer is preserved on an integer column")
+    void datatypeIntegerIsPreserved() throws Exception
     {
-        // The engine's xsd:integer class is decimal-backed and can't read an
-        // int4 column, so an integer-family rr:datatype on an int4 column is
-        // honoured as the column's natural integer class (xsd:int).
         RdfNode node = objectFor("c_int", "; rr:datatype xsd:integer");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "int", lit.getDatatype().getValue());
+        assertEquals(XSD + "integer", lit.getDatatype().getValue());
         assertEquals("42", lit.getValue());
     }
 
@@ -90,6 +88,56 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
         assertEquals(XSD + "decimal", lit.getDatatype().getValue());
+    }
+
+
+    @Test
+    @DisplayName("rr:datatype xsd:decimal casts an integer column")
+    void datatypeDecimalOnIntegerColumn() throws Exception
+    {
+        RdfNode node = objectFor("c_int", "; rr:datatype xsd:decimal");
+
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
+        assertEquals(XSD + "decimal", lit.getDatatype().getValue());
+        assertEquals("42", lit.getValue());
+    }
+
+
+    @Test
+    @DisplayName("literal rr:template is instantiated")
+    void literalTemplate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:label;
+                          rr:objectMap [ rr:template "Title: {title}"; rr:termType rr:Literal ];
+                      ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:label ?o }");
+        assertRows(rows, row("\"Title: Refactoring\"^^<" + XSD + "string>"));
+    }
+
+
+    @Test
+    @DisplayName("rr:language makes a template-valued object map literal")
+    void languageAnnotatedLiteralTemplate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:label;
+                          rr:objectMap [ rr:template "{title}"; rr:language "en" ];
+                      ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:label ?o }");
+        assertRows(rows, row("\"SICP\"@en"));
     }
 
 

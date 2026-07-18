@@ -68,56 +68,6 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("multi-column IRI template is rejected (Plan A restriction)")
-    void multiColumnTemplateRejected()
-    {
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
-                      rr:subjectMap [ rr:template "http://ex/t/{id}/{c_int}" ].
-                """;
-
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("multi-column"), () -> "message: " + ex.getMessage());
-    }
-
-
-    @Test
-    @DisplayName("rr:datatype xsd:decimal on an integer column is rejected at load time")
-    void decimalDatatypeOnIntColumnRejected()
-    {
-        // The engine's xsdDecimal class reads a BigDecimal; on an int4 column it
-        // would throw a ClassCastException at query time. The loader must fail
-        // up front rather than emit a config that crashes when queried.
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
-                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
-                      rr:predicateObjectMap [
-                          rr:predicate ex:n;
-                          rr:objectMap [ rr:column "c_int"; rr:datatype xsd:decimal ];
-                      ].
-                """;
-
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("decimal"), () -> "message: " + ex.getMessage());
-    }
-
-
-    @Test
-    @DisplayName("natural mapping of a timestamp column is unsupported")
-    void timestampNaturalMappingRejected()
-    {
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
-                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
-                      rr:predicateObjectMap [ rr:predicate ex:ts; rr:objectMap [ rr:column "c_ts" ] ].
-                """;
-
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("timestamp"), () -> "message: " + ex.getMessage());
-    }
-
-
-    @Test
     @DisplayName("reference to a non-existent table is rejected")
     void missingTableRejected()
     {
