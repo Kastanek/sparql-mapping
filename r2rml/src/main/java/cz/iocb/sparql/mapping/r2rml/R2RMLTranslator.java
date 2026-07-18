@@ -8,8 +8,6 @@ import java.util.Map;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.Table;
-import cz.iocb.sparql.engine.mapping.BlankNodeLiteral;
-import cz.iocb.sparql.engine.mapping.ConstantBlankNodeMapping;
 import cz.iocb.sparql.engine.mapping.ConstantIriMapping;
 import cz.iocb.sparql.engine.mapping.ConstantLiteralMapping;
 import cz.iocb.sparql.engine.mapping.JoinTableQuadMapping.JoinColumns;
@@ -173,8 +171,7 @@ final class R2RMLTranslator
             Column value = R2RMLTemplate.parse(sm.template()).toSql(table, columnTypes, false);
             return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
         }
-        // constantIri with BLANK_NODE — interpret as a labelled constant blank node.
-        return new ConstantBlankNodeMapping(new BlankNodeLiteral(sm.constantIri(), BuiltinClasses.bnodeStrBlankNode));
+        throw new R2RMLSyntaxException("blank-node subject map must use rr:column or rr:template");
     }
 
 
@@ -331,17 +328,13 @@ final class R2RMLTranslator
             return new ParametrisedBlankNodeMapping(cls, List.of(SqlIdentifiers.column(column)));
         }
 
-        if(spec.constantIri() != null)
-            return new ConstantBlankNodeMapping(
-                    new BlankNodeLiteral(spec.constantIri(), BuiltinClasses.bnodeStrBlankNode));
-
         if(spec.template() != null)
         {
             Column value = R2RMLTemplate.parse(spec.template()).toSql(table, columnTypes, false);
             return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
         }
 
-        throw new R2RMLSyntaxException("blank-node object map has no term source");
+        throw new R2RMLSyntaxException("blank-node object map must use rr:column or rr:template");
     }
 
 
