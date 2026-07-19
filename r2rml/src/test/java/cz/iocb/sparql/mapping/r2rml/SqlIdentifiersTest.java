@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import cz.iocb.sparql.engine.database.Table;
 
 
@@ -36,5 +38,13 @@ class SqlIdentifiersTest
     void rejectsQualifiedColumn()
     {
         assertThrows(R2RMLSyntaxException.class, () -> SqlIdentifiers.parseColumnName("table.column"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\"unclosed", "\"\"", "1table", "a b", "a." })
+    void rejectsMalformedIdentifiers(String identifier)
+    {
+        assertThrows(R2RMLSyntaxException.class, () -> SqlIdentifiers.parseQualifiedName(identifier));
     }
 }

@@ -81,6 +81,30 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("rr:datatype xsd:string casts an integer and remains comparable as a string")
+    void datatypeStringOnIntegerSupportsStringFilter() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
+                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:v;
+                          rr:objectMap [ rr:column "c_int"; rr:datatype xsd:string ];
+                      ].
+                """;
+
+        List<List<RdfNode>> r = loadAndQuery(ttl, EX + """
+                SELECT ?v WHERE {
+                    <http://ex/t/1> ex:v ?v .
+                    FILTER(?v = "42")
+                }
+                """);
+
+        assertRows(r, row("\"42\"^^<" + XSD + "string>"));
+    }
+
+
+    @Test
     @DisplayName("rr:datatype xsd:decimal on a numeric column maps to xsd:decimal")
     void datatypeDecimalOnNumericColumn() throws Exception
     {
@@ -119,6 +143,24 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
         List<List<RdfNode>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:label ?o }");
         assertRows(rows, row("\"Title: Refactoring\"^^<" + XSD + "string>"));
+    }
+
+
+    @Test
+    @DisplayName("a literal template can be overridden to a numeric datatype")
+    void typedLiteralTemplate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
+                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:v;
+                          rr:objectMap [ rr:template "{c_int}0"; rr:datatype xsd:integer ];
+                      ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { <http://ex/t/1> ex:v ?v }"),
+                row("\"420\"^^<" + XSD + "integer>"));
     }
 
 
@@ -182,5 +224,29 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
         List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:format ?o }");
 
         assertRows(r, row("\"paperback\"^^<" + XSD + "string>"));
+    }
+
+
+    @Test
+    @DisplayName("typed and language-tagged constant literals retain their RDF terms")
+    void annotatedConstantLiterals() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:number; rr:object "5"^^xsd:integer ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:label;
+                          rr:objectMap [ rr:constant "book"@en ];
+                      ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + """
+                SELECT ?book ?number ?label WHERE {
+                    ?book ex:number ?number; ex:label ?label .
+                }
+                """),
+                row("<http://ex/book/isbn-1>", "\"5\"^^<" + XSD + "integer>", "\"book\"@en"),
+                row("<http://ex/book/isbn-2>", "\"5\"^^<" + XSD + "integer>", "\"book\"@en"));
     }
 }

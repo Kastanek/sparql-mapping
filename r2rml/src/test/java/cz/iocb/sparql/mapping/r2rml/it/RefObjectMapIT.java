@@ -73,6 +73,60 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("referencing object map triples can target a named graph")
+    void joinInNamedGraph() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
+                       rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                       rr:predicateObjectMap [
+                           rr:predicate ex:department;
+                           rr:objectMap [
+                               rr:parentTriplesMap <#Dept>;
+                               rr:joinCondition [ rr:child "dept_id"; rr:parent "id" ];
+                           ];
+                           rr:graph ex:links;
+                       ].
+
+                <#Dept> rr:logicalTable [ rr:tableName "t.dept" ];
+                        rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
+                """;
+        var config = load(ttl);
+
+        assertRows(rows(config, EX + "SELECT ?s ?o WHERE { GRAPH ex:links { ?s ex:department ?o } }"),
+                row("<http://ex/emp/1>", "<http://ex/dept/10>"),
+                row("<http://ex/emp/2>", "<http://ex/dept/20>"));
+        assertRows(rows(config, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }"));
+    }
+
+
+    @Test
+    @DisplayName("explicit same-table join aliases child and parent tables")
+    void sameTableJoinCondition() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ rr:tableName "t.emp" ];
+                         rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                         rr:predicateObjectMap [
+                             rr:predicate ex:sameAs;
+                             rr:objectMap [
+                                 rr:parentTriplesMap <#Parent>;
+                                 rr:joinCondition [ rr:child "id"; rr:parent "id" ];
+                             ];
+                         ].
+
+                <#Parent> rr:logicalTable [ rr:tableName "t.emp" ];
+                          rr:subjectMap [ rr:template "http://ex/emp-copy/{id}" ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }"),
+                row("<http://ex/emp/1>", "<http://ex/emp-copy/1>"),
+                row("<http://ex/emp/2>", "<http://ex/emp-copy/2>"),
+                row("<http://ex/emp/3>", "<http://ex/emp-copy/3>"));
+    }
+
+
+    @Test
     @DisplayName("no join condition over the same logical table links each row to itself")
     void noJoinSameTable() throws Exception
     {

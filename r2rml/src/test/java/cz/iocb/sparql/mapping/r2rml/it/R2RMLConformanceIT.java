@@ -52,6 +52,23 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("relative template IRIs use the processor base")
+    void relativeTemplateIriUsesBase() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
+                      rr:subjectMap [ rr:template "people/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:value; rr:objectMap [ rr:column "c_int" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, "http://base.example/resource/",
+                EX + "SELECT ?s WHERE { ?s ex:value ?value }"),
+                row("<http://base.example/resource/people/1>"),
+                row("<http://base.example/resource/people/2>"));
+    }
+
+
+    @Test
     @DisplayName("absolute column-valued IRIs are not prefixed with the base")
     void absoluteColumnIriIsUnchanged() throws Exception
     {

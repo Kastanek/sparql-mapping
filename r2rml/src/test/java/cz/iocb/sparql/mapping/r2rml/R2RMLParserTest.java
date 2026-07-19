@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.TermType;
@@ -179,6 +181,45 @@ class R2RMLParserTest
 
 
     @Test
+    void verboseAndShortcutPredicatesAreCombined() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:shortcut;
+                          rr:predicateMap [ rr:constant ex:verbose ];
+                          rr:objectMap [ rr:column "Y" ];
+                      ].
+                """;
+
+        var predicates = parse(ttl).get(0).predicateObjectMaps().get(0).predicates();
+        assertEquals(Set.of("http://example.com/ns#shortcut", "http://example.com/ns#verbose"),
+                new HashSet<>(predicates));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:predicateMap [ rr:template \"http://ex/{X}\" ]",
+            "rr:predicate \"literal\""
+    })
+    void invalidPredicateMapsAreRejected(String predicate)
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          %s;
+                          rr:objectMap [ rr:column "Y" ];
+                      ].
+                """).formatted(predicate);
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
     void multipleObjectMapsParsed() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
@@ -207,6 +248,24 @@ class R2RMLParserTest
         var subject = parse(ttl).get(0).subject();
         assertEquals(Set.of("http://example.com/ns#g1", "http://example.com/ns#g2"),
                 new HashSet<>(subject.graphIris()));
+    }
+
+
+    @Test
+    void explicitDefaultGraphUsesTheInternalNullSentinel() throws R2RMLParseException
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/{X}";
+                          rr:graph rr:defaultGraph, ex:g;
+                      ].
+                """;
+
+        List<String> graphs = parse(ttl).get(0).subject().graphIris();
+        assertEquals(2, graphs.size());
+        assertTrue(graphs.contains(null));
+        assertTrue(graphs.contains("http://example.com/ns#g"));
     }
 
 
@@ -255,16 +314,20 @@ class R2RMLParserTest
     }
 
 
-    @Test
-    void nonConstantGraphMapRejected()
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:template \"http://ex/g/{X}\"",
+            "rr:column \"G\""
+    })
+    void nonConstantGraphMapRejected(String graphTermMap)
     {
-        String ttl = PREFIXES + """
+        String ttl = PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
                       rr:subjectMap [
                           rr:template "http://ex/{X}";
-                          rr:graphMap [ rr:template "http://ex/g/{X}" ];
+                          rr:graphMap [ %s ];
                       ].
-                """;
+                """).formatted(graphTermMap);
 
         R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
         assertTrue(ex.getMessage().contains("graphMap"), () -> "message: " + ex.getMessage());
@@ -584,6 +647,94 @@ class R2RMLParserTest
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.LITERAL, t.termType());
         assertEquals("en", t.language());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal",
+            "rr:constant \"value\"@en; rr:datatype xsd:string",
+            "rr:constant \"value\"@en; rr:language \"fr\""
+    })
+    void conflictingConstantLiteralAnnotationsAreRejected(String objectMap)
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ %s ];
+                      ].
+                """).formatted(objectMap);
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "; rr:subjectMap [ rr:constant \"literal\" ]",
+            "; rr:subjectMap [ rr:column \"X\"; rr:termType rr:Literal ]",
+            "; rr:subjectMap [ rr:class ex:Class ]",
+            "; rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:column \"X\" ]",
+            "; rr:subjectMap [ rr:column \"X\"; rr:class \"Class\" ]"
+    })
+    void malformedSubjectMapsAreRejected(String subjectMap)
+    {
+        String ttl = PREFIXES + "<#TM> rr:logicalTable [ rr:tableName \"T\" ]" + subjectMap + ".";
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:object ex:Object",
+            "rr:predicate ex:p",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:column \"Y\" ]",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:parent \"id\" ] ]",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:child \"id\" ] ]",
+            "rr:predicate ex:p; rr:objectMap [ rr:column \"Y\"; rr:termType ex:Unknown ]",
+            "rr:predicate ex:p; rr:objectMap [ rr:template \"http://ex/{Y}\"; rr:termType rr:IRI; rr:language \"en\" ]"
+    })
+    void malformedPredicateObjectMapsAreRejected(String predicateObjectMap)
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [ %s ].
+                """).formatted(predicateObjectMap);
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void graphOnObjectMapIsReportedAsUnsupported()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [ rr:column "Y"; rr:graph ex:g ];
+                      ].
+                """;
+
+        assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void literalLogicalTableIsRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable "T";
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
     }
 
 

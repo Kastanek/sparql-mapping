@@ -82,6 +82,35 @@ class LiteralClassPickerTest
                 "http://www.w3.org/2001/XMLSchema#decimal", null);
         assertSame(BuiltinClasses.xsdDecimal, decimal.literalClass());
         assertEquals("(\"i4\")::decimal", decimal.columns().get(0).toString());
+
+        LiteralClassPicker.LiteralMapping string = picker.pickMapping(T, "i4",
+                "http://www.w3.org/2001/XMLSchema#string", null);
+        assertSame(BuiltinClasses.xsdString, string.literalClass());
+        assertEquals("(\"i4\")::varchar", string.columns().get(0).toString());
+    }
+
+
+    @Test
+    void explicitDateTimeUsesTheSourceTimezoneSemantics() throws Exception
+    {
+        LiteralClassPicker picker = picker(Map.of("ts", "timestamp", "tstz", "timestamptz"));
+        String dateTime = "http://www.w3.org/2001/XMLSchema#dateTime";
+
+        LiteralClassPicker.LiteralMapping timestamp = picker.pickMapping(T, "ts", dateTime, null);
+        assertSame(DateTimeConstantZoneClass.get(Integer.MIN_VALUE), timestamp.literalClass());
+        assertEquals("(\"ts\" AT TIME ZONE 'UTC')", timestamp.columns().get(0).toString());
+
+        LiteralClassPicker.LiteralMapping timestampWithZone = picker.pickMapping(T, "tstz", dateTime, null);
+        assertSame(DateTimeConstantZoneClass.get(0), timestampWithZone.literalClass());
+        assertEquals("\"tstz\"", timestampWithZone.columns().get(0).toString());
+    }
+
+
+    @Test
+    void timeTypesAreRejectedUntilTheEngineHasAnXsdTimeClass()
+    {
+        assertThrows(R2RMLUnsupportedException.class, () -> LiteralClassPicker.naturalMapping("time"));
+        assertThrows(R2RMLUnsupportedException.class, () -> LiteralClassPicker.naturalMapping("timetz"));
     }
 
 

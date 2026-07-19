@@ -150,4 +150,37 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
         R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("no_such_child"), () -> "message: " + ex.getMessage());
     }
+
+
+    @Test
+    @DisplayName("unknown parent triples map is rejected")
+    void unknownParentTriplesMapRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.emp" ];
+                      rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:department;
+                          rr:objectMap [ rr:parentTriplesMap <#Missing> ];
+                      ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("unknown TriplesMap"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    @DisplayName("unsupported datatype on a constant literal is rejected")
+    void unsupportedConstantLiteralDatatypeRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:year; rr:object "2000"^^xsd:gYear ].
+                """;
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("gYear"), () -> "message: " + ex.getMessage());
+    }
 }
