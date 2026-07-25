@@ -43,8 +43,19 @@ class R2RMLTemplateTest
         R2RMLTemplate template = R2RMLTemplate.parse("{id}-{id}");
 
         assertEquals(java.util.List.of("id"), template.columns());
+        assertEquals(java.util.Optional.empty(), template.singleColumn());
         assertEquals("((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar",
                 template.toSql(TABLE, resolver(Map.of("id", "int4")), false).toString());
+    }
+
+
+    @Test
+    void singleColumnExposesItsFixedPrefixAndSuffix() throws Exception
+    {
+        R2RMLTemplate template = R2RMLTemplate.parse("employee/\\{{id}\\}/profile");
+
+        assertEquals(new R2RMLTemplate.SingleColumn("employee/{", "id", "}/profile"),
+                template.singleColumn().orElseThrow());
     }
 
 

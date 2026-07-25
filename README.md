@@ -58,4 +58,6 @@ R2RML Turtle ──Jena──▶ RDF Model ──R2RMLParser──▶ immutable 
 
 The loader covers base-table R2RML constructs that the current engine can represent, including templates, natural and explicit datatypes, language tags, blank nodes, constant graphs, joins, processor-base resolution, IRI-safe template substitution, and delimited SQL identifiers. The integration suite includes the exact Phase 1 supervisor mappings and targeted checks derived from the W3C Recommendation.
 
+Single-placeholder templates backed by PostgreSQL `int2`, `int4`, or `int8` columns use the engine's `IntegerUserIriClass` and retain the original source column, so bound IRIs can be translated back to typed integer comparisons. String, repeated-placeholder, compound, and other templates keep the complete generated-IRI expression path, which preserves full template and percent-encoding correctness without introducing a separate inverse codec.
+
 The loader rejects constructs that still require engine primitives rather than silently dropping them: `rr:sqlQuery`, `rr:sqlVersion`, `rr:inverseExpression`, non-constant `rr:graphMap`, and catalog-qualified table names. SQL `TIME`/`TIME WITH TIME ZONE` literals are also rejected because the engine has no `xsd:time` literal class. These are explicit engine-deferred limitations, not claims of full W3C processor conformance.

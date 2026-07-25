@@ -18,7 +18,7 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
     @DisplayName("example 1 emits exactly the six baseline triples")
     void example1MatchesBaseline() throws Exception
     {
-        assertRows(rows(loadResource("/supervisor/example1.ttl"), ALL_TRIPLES),
+        assertRows(rows(loadResource("/rdf/example1.ttl"), ALL_TRIPLES),
                 row(iri("employee/7369"), RDF_TYPE, iriNs("Employee")),
                 row(iri("employee/7369"), iriNs("name"), literal("SMITH")),
                 row(iri("employee/7369"), iriNs("department"), iri("department/10")),
@@ -32,7 +32,7 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
     @DisplayName("Phase 1-compatible example 2 emits exactly the fifteen baseline triples")
     void example2MatchesBaseline() throws Exception
     {
-        assertRows(rows(loadResource("/supervisor/example2.ttl"), ALL_TRIPLES),
+        assertRows(rows(loadResource("/rdf/example2.ttl"), ALL_TRIPLES),
                 row(iri("employee/7369"), RDF_TYPE, iriNs("Employee")),
                 row(iri("employee/7369"), iriNs("name"), literal("SMITH")),
                 row(iri("employee/7370"), RDF_TYPE, iriNs("Employee")),
@@ -48,6 +48,21 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
                 row(iri("employee/7369"), iriNs("department"), iri("department/10")),
                 row(iri("employee/7370"), iriNs("department"), iri("department/20")),
                 row(iri("employee/7400"), iriNs("department"), iri("department/10")));
+    }
+
+
+    @Test
+    @DisplayName("a bound supervisor employee IRI is inverted to its integer identifier")
+    void boundEmployeeIriMatchesItsRow() throws Exception
+    {
+        String query = """
+                PREFIX ex: <http://example.com/ns#>
+                SELECT ?name WHERE {
+                    <http://data.example.com/employee/7369> ex:name ?name
+                }
+                """;
+
+        assertRows(rows(loadResource("/rdf/example2.ttl"), query), row(literal("SMITH")));
     }
 
 

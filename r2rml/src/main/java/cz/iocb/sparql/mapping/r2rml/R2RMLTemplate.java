@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.Table;
 
@@ -9,6 +10,11 @@ import cz.iocb.sparql.engine.database.Table;
 /** Parsed rr:template with SQL generation for literal and IRI term maps. */
 final class R2RMLTemplate
 {
+    record SingleColumn(String prefix, String column, String suffix)
+    {
+    }
+
+
     private sealed interface Part permits TextPart, ColumnPart
     {
     }
@@ -109,6 +115,35 @@ final class R2RMLTemplate
     {
         return parts.stream().filter(ColumnPart.class::isInstance).map(ColumnPart.class::cast).map(ColumnPart::name)
                 .distinct().toList();
+    }
+
+
+    /** Returns the fixed text around a template containing exactly one placeholder occurrence. */
+    Optional<SingleColumn> singleColumn()
+    {
+        int placeholder = -1;
+
+        for(int index = 0; index < parts.size(); index++)
+            if(parts.get(index) instanceof ColumnPart)
+            {
+                if(placeholder >= 0)
+                    return Optional.empty();
+                placeholder = index;
+            }
+
+        if(placeholder < 0)
+            return Optional.empty();
+
+        StringBuilder prefix = new StringBuilder();
+        StringBuilder suffix = new StringBuilder();
+
+        for(int index = 0; index < placeholder; index++)
+            prefix.append(((TextPart) parts.get(index)).value());
+        for(int index = placeholder + 1; index < parts.size(); index++)
+            suffix.append(((TextPart) parts.get(index)).value());
+
+        return Optional.of(new SingleColumn(prefix.toString(), ((ColumnPart) parts.get(placeholder)).name(),
+                suffix.toString()));
     }
 
 
