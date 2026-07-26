@@ -8,9 +8,6 @@ import java.util.Map;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.Table;
-import cz.iocb.sparql.engine.database.TableColumn;
-import cz.iocb.sparql.engine.mapping.BlankNodeLiteral;
-import cz.iocb.sparql.engine.mapping.ConstantBlankNodeMapping;
 import cz.iocb.sparql.engine.mapping.ConstantIriMapping;
 import cz.iocb.sparql.engine.mapping.ConstantLiteralMapping;
 import cz.iocb.sparql.engine.mapping.JoinTableQuadMapping.JoinColumns;
@@ -24,7 +21,6 @@ import cz.iocb.sparql.engine.mapping.classes.BuiltinDataTypes;
 import cz.iocb.sparql.engine.mapping.classes.DataType;
 import cz.iocb.sparql.engine.mapping.classes.LangStringConstantTagClass;
 import cz.iocb.sparql.engine.mapping.classes.LiteralClass;
-import cz.iocb.sparql.engine.mapping.classes.UserIriClass;
 import cz.iocb.sparql.engine.parser.model.IRI;
 import cz.iocb.sparql.engine.parser.model.expression.Literal;
 import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
@@ -75,6 +71,7 @@ final class R2RMLTranslator
         for(TriplesMap tm : tms)
         {
             Table table = resolveTable(tm.logicalTable());
+            columnTypes.requireTable(table);
             NodeMapping subject = buildSubject(config, table, tm.subject());
 
             tableByTm.put(tm.id(), table);
@@ -148,15 +145,15 @@ final class R2RMLTranslator
         {
             if(sm.template() != null)
             {
-                UserIriClass iri = iriPicker.pick(table, sm.template());
-                config.addIriClass(iri);
-                return new ParametrisedIriMapping(iri, templateColumns(sm.template()));
+                IriClassPicker.IriMapping mapping = iriPicker.pick(table, sm.template());
+                config.addIriClass(mapping.iriClass());
+                return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
             }
             if(sm.column() != null)
             {
-                UserIriClass iri = iriPicker.pickForColumn(table, sm.column());
-                config.addIriClass(iri);
-                return new ParametrisedIriMapping(iri, List.of(new TableColumn(sm.column())));
+                IriClassPicker.IriMapping mapping = iriPicker.pickForColumn(table, sm.column());
+                config.addIriClass(mapping.iriClass());
+                return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
             }
             // constantIri
             return new ConstantIriMapping(new IRI(sm.constantIri()));
@@ -165,14 +162,16 @@ final class R2RMLTranslator
         // BLANK_NODE
         if(sm.column() != null)
         {
-            BlankNodeClass cls = bnodeClassFor(table, sm.column());
-            return new ParametrisedBlankNodeMapping(cls, List.of(new TableColumn(sm.column())));
+            String column = SqlIdentifiers.parseColumnName(sm.column());
+            BlankNodeClass cls = bnodeClassFor(table, column);
+            return new ParametrisedBlankNodeMapping(cls, List.of(SqlIdentifiers.column(column)));
         }
         if(sm.template() != null)
-            throw new R2RMLUnsupportedException(
-                    "rr:termType rr:BlankNode with rr:template is not supported (table " + table + ")");
-        // constantIri with BLANK_NODE — interpret as a labelled constant blank node.
-        return new ConstantBlankNodeMapping(new BlankNodeLiteral(sm.constantIri(), BuiltinClasses.bnodeStrBlankNode));
+        {
+            Column value = R2RMLTemplate.parse(sm.template()).toSql(table, columnTypes, false);
+            return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
+        }
+        throw new R2RMLSyntaxException("blank-node subject map must use rr:column or rr:template");
     }
 
 
@@ -220,8 +219,12 @@ final class R2RMLTranslator
                     List<Column> parentCols = new ArrayList<>(joins.size());
                     for(JoinCondition j : joins)
                     {
-                        childCols.add(new TableColumn(j.childColumn()));
-                        parentCols.add(new TableColumn(j.parentColumn()));
+                        String childColumn = SqlIdentifiers.parseColumnName(j.childColumn());
+                        String parentColumn = SqlIdentifiers.parseColumnName(j.parentColumn());
+                        columnTypes.typeOf(table, childColumn);
+                        columnTypes.typeOf(parentTable, parentColumn);
+                        childCols.add(SqlIdentifiers.column(childColumn));
+                        parentCols.add(SqlIdentifiers.column(parentColumn));
                     }
                     List<JoinColumns> joinCols = List.of(new JoinColumns(childCols, parentCols));
 
@@ -255,16 +258,16 @@ final class R2RMLTranslator
 
         if(spec.template() != null)
         {
-            UserIriClass iri = iriPicker.pick(table, spec.template());
-            config.addIriClass(iri);
-            return new ParametrisedIriMapping(iri, templateColumns(spec.template()));
+            IriClassPicker.IriMapping mapping = iriPicker.pick(table, spec.template());
+            config.addIriClass(mapping.iriClass());
+            return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
         }
 
         if(spec.column() != null)
         {
-            UserIriClass iri = iriPicker.pickForColumn(table, spec.column());
-            config.addIriClass(iri);
-            return new ParametrisedIriMapping(iri, List.of(new TableColumn(spec.column())));
+            IriClassPicker.IriMapping mapping = iriPicker.pickForColumn(table, spec.column());
+            config.addIriClass(mapping.iriClass());
+            return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
         }
 
         // constantLiteralLex with IRI term type — invalid combination, parser
@@ -277,8 +280,17 @@ final class R2RMLTranslator
     {
         if(spec.column() != null)
         {
-            LiteralClass cls = literalPicker.pick(table, spec.column(), spec.datatypeIri(), spec.language());
-            return new ParametrisedLiteralMapping(cls, List.of(new TableColumn(spec.column())));
+            LiteralClassPicker.LiteralMapping mapping = literalPicker.pickMapping(table, spec.column(),
+                    spec.datatypeIri(), spec.language());
+            return new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
+        }
+
+        if(spec.template() != null)
+        {
+            Column value = R2RMLTemplate.parse(spec.template()).toSql(table, columnTypes, false);
+            LiteralClassPicker.LiteralMapping mapping = literalPicker.pickTemplate(value, spec.datatypeIri(),
+                    spec.language());
+            return new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
         }
 
         if(spec.constantLiteralLex() != null)
@@ -302,7 +314,8 @@ final class R2RMLTranslator
                     new Literal(spec.constantLiteralLex(), BuiltinDataTypes.xsdStringType));
         }
 
-        throw new R2RMLSyntaxException("LITERAL object map must specify rr:column or a literal rr:constant");
+        throw new R2RMLSyntaxException(
+                "LITERAL object map must specify rr:template, rr:column, or a literal rr:constant");
     }
 
 
@@ -310,16 +323,18 @@ final class R2RMLTranslator
     {
         if(spec.column() != null)
         {
-            BlankNodeClass cls = bnodeClassFor(table, spec.column());
-            return new ParametrisedBlankNodeMapping(cls, List.of(new TableColumn(spec.column())));
+            String column = SqlIdentifiers.parseColumnName(spec.column());
+            BlankNodeClass cls = bnodeClassFor(table, column);
+            return new ParametrisedBlankNodeMapping(cls, List.of(SqlIdentifiers.column(column)));
         }
 
-        if(spec.constantIri() != null)
-            return new ConstantBlankNodeMapping(
-                    new BlankNodeLiteral(spec.constantIri(), BuiltinClasses.bnodeStrBlankNode));
+        if(spec.template() != null)
+        {
+            Column value = R2RMLTemplate.parse(spec.template()).toSql(table, columnTypes, false);
+            return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
+        }
 
-        throw new R2RMLUnsupportedException(
-                "rr:termType rr:BlankNode with rr:template is not supported on object maps");
+        throw new R2RMLSyntaxException("blank-node object map must use rr:column or rr:template");
     }
 
 
@@ -342,6 +357,8 @@ final class R2RMLTranslator
             case "http://www.w3.org/2001/XMLSchema#float" -> BuiltinDataTypes.xsdFloatType;
             case "http://www.w3.org/2001/XMLSchema#boolean" -> BuiltinDataTypes.xsdBooleanType;
             case "http://www.w3.org/2001/XMLSchema#string" -> BuiltinDataTypes.xsdStringType;
+            case "http://www.w3.org/2001/XMLSchema#date" -> BuiltinDataTypes.xsdDateType;
+            case "http://www.w3.org/2001/XMLSchema#dateTime" -> BuiltinDataTypes.xsdDateTimeType;
             default -> null;
         };
     }
@@ -353,19 +370,7 @@ final class R2RMLTranslator
     }
 
 
-    private static List<Column> templateColumns(String template) throws R2RMLUnsupportedException
-    {
-        List<String> names = IriClassPicker.extractTemplateColumns(template);
-        List<Column> cols = new ArrayList<>(names.size());
-        for(String n : names)
-            cols.add(new TableColumn(n));
-        return cols;
-    }
-
-
-    /**
-     * Resolves a parsed {@link LogicalTable} to an engine {@link Table}.
-     */
+    /** Resolves a parsed {@link LogicalTable} to an engine {@link Table}. */
     static Table resolveTable(LogicalTable logicalTable) throws R2RMLParseException
     {
         return switch(logicalTable)
@@ -373,26 +378,22 @@ final class R2RMLTranslator
             case LogicalTable.BaseTableName(String tableName) -> parseTableRef(tableName);
             case LogicalTable.SqlQuery sq -> throw new R2RMLUnsupportedException(
                     "rr:sqlQuery-backed logical tables are not yet supported: the engine has no "
-                            + "query-backed table primitive to translate the SQL view into (see PHASE1.md)");
+                            + "query-backed table primitive to translate the SQL view into");
         };
     }
 
 
-    static Table parseTableRef(String tableName) throws R2RMLSyntaxException
+    static Table parseTableRef(String tableName) throws R2RMLParseException
     {
-        if(tableName == null || tableName.isEmpty())
-            throw new R2RMLSyntaxException("rr:tableName is empty");
-
-        int dot = tableName.indexOf('.');
-        if(dot < 0)
-            return new Table(tableName);
-
-        String schema = tableName.substring(0, dot);
-        String table = tableName.substring(dot + 1);
-
-        if(schema.isEmpty() || table.isEmpty())
-            throw new R2RMLSyntaxException("malformed rr:tableName '" + tableName + "'");
-
-        return new Table(schema, table);
+        List<String> parts = SqlIdentifiers.parseQualifiedName(tableName);
+        return switch(parts.size())
+        {
+            case 1 -> new Table(parts.get(0));
+            case 2 -> new Table(parts.get(0), parts.get(1));
+            case 3 -> throw new R2RMLUnsupportedException(
+                    "catalog-qualified rr:tableName is not supported by the engine Table primitive: '" + tableName
+                            + "'");
+            default -> throw new R2RMLSyntaxException("malformed rr:tableName '" + tableName + "'");
+        };
     }
 }

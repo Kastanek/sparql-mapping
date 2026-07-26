@@ -122,3 +122,86 @@ create table "t"."empty"
   "id"   integer primary key,
   "name" varchar
 );
+
+
+-- Values from the R2RML IRI-safe template examples (section 7.3).
+create table "t"."template_values"
+(
+  "id"    integer primary key,
+  "value" varchar
+);
+
+insert into "t"."template_values" values
+  (1, 'Hello World!'),
+  (2, '2011-08-23T22:17:00Z'),
+  (3, '葉篤正'),
+  (4, '~A_17.1-2'),
+  (5, ''),
+  (6, null);
+
+
+-- Delimited identifiers exercise dots, spaces, and escaped double quotes.
+create schema "quoted.schema";
+create table "quoted.schema"."Table.With.Dot"
+(
+  "Identifier ""quoted""" varchar primary key,
+  "Value Column" varchar
+);
+
+insert into "quoted.schema"."Table.With.Dot" values ('row-1', 'quoted value');
+
+
+create schema "example1";
+
+create table "example1"."DEPT"
+(
+  "DEPTNO" integer primary key,
+  "DNAME"  varchar(30),
+  "LOC"    varchar(100)
+);
+
+create table "example1"."EMP"
+(
+  "EMPNO"  integer primary key,
+  "ENAME"  varchar(100),
+  "JOB"    varchar(20),
+  "DEPTNO" integer references "example1"."DEPT"("DEPTNO")
+);
+
+insert into "example1"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
+insert into "example1"."EMP" values (7369, 'SMITH', 'CLERK', 10);
+
+
+create schema "example2";
+
+create table "example2"."EMP"
+(
+  "EMPNO"  integer primary key,
+  "ENAME"  varchar(100),
+  "JOB"    varchar(20)
+);
+
+create table "example2"."DEPT"
+(
+  "DEPTNO" integer primary key,
+  "DNAME"  varchar(30),
+  "LOC"    varchar(100)
+);
+
+create table "example2"."EMP2DEPT"
+(
+  "EMPNO"  integer references "example2"."EMP"("EMPNO"),
+  "DEPTNO" integer references "example2"."DEPT"("DEPTNO"),
+  primary key ("EMPNO", "DEPTNO")
+);
+
+insert into "example2"."EMP" values (7369, 'SMITH', 'CLERK');
+insert into "example2"."EMP" values (7370, 'SMITH', 'NIGHTGUARD');
+insert into "example2"."EMP" values (7400, 'JONES', 'ENGINEER');
+
+insert into "example2"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
+insert into "example2"."DEPT" values (20, 'RESEARCH', 'BOSTON');
+
+insert into "example2"."EMP2DEPT" values (7369, 10);
+insert into "example2"."EMP2DEPT" values (7370, 20);
+insert into "example2"."EMP2DEPT" values (7400, 10);

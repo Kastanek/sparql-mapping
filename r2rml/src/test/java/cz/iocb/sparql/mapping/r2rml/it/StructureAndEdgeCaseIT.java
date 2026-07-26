@@ -11,7 +11,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
 {
     private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
     private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
-    private static final String INT = "^^<http://www.w3.org/2001/XMLSchema#int>";
+    private static final String INTEGER = "^^<http://www.w3.org/2001/XMLSchema#integer>";
 
 
     @Test
@@ -28,7 +28,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
         List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?p ?o WHERE { <http://ex/t/1> ?p ?o }");
 
         assertRows(r,
-                row("<http://example.com/ns#num>", "\"42\"" + INT),
+                row("<http://example.com/ns#num>", "\"42\"" + INTEGER),
                 row("<http://example.com/ns#str>", "\"hello\"" + STRING));
     }
 

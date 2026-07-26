@@ -1,0 +1,38 @@
+@prefix rr: <http://www.w3.org/ns/r2rml#>.
+@prefix ex: <http://example.com/ns#>.
+
+<#TriplesMap1>
+    rr:logicalTable [ rr:tableName "example2.EMP" ];
+    rr:subjectMap [
+        rr:template "http://data.example.com/employee/{EMPNO}";
+        rr:class ex:Employee;
+    ];
+    rr:predicateObjectMap [
+        rr:predicate ex:name;
+        rr:objectMap [ rr:column "ENAME" ];
+    ].
+
+<#TriplesMap2>
+    rr:logicalTable [ rr:tableName "example2.DEPT" ];
+    rr:subjectMap [
+        rr:template "http://data.example.com/department/{DEPTNO}";
+        rr:class ex:Department;
+    ];
+    rr:predicateObjectMap [
+        rr:predicate ex:name;
+        rr:objectMap [ rr:column "DNAME" ];
+    ];
+    rr:predicateObjectMap [
+        rr:predicate ex:location;
+        rr:objectMap [ rr:column "LOC" ];
+    ].
+
+<#TriplesMap3>
+    rr:logicalTable [ rr:tableName "example2.EMP2DEPT" ];
+    rr:subjectMap [
+        rr:template "http://data.example.com/employee/{EMPNO}";
+    ];
+    rr:predicateObjectMap [
+      rr:predicate ex:department;
+      rr:objectMap [ rr:template "http://data.example.com/department/{DEPTNO}" ];
+    ].

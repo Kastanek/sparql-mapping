@@ -1,187 +1,154 @@
 package cz.iocb.sparql.mapping.r2rml;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.Table;
 import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
-import cz.iocb.sparql.engine.mapping.classes.StringUserIriClass;
 import cz.iocb.sparql.engine.mapping.classes.UserIriClass;
 
 
-/**
- * Picks (and memoises) a {@link UserIriClass} for a given table + IRI template.
- *
- * <p>Plan A only handles single-column templates with no trailing text after
- * the placeholder: {@code "http://.../{C}"}. Templates with multiple
- * placeholders or text after {@code "{C}"} fail with
- * {@link R2RMLUnsupportedException}.
- *
- * <p>Class selection: integer columns ({@code int2}/{@code int4}/{@code int8})
- * map to {@link IntegerUserIriClass} with the matching engine SQL type; any
- * other column type falls back to {@link StringUserIriClass} with the engine's
- * default {@code .*} regex.
- */
+/** Uses typed engine mappings for simple integer templates and complete IRI expressions for everything else. */
 final class IriClassPicker
 {
+    record IriMapping(UserIriClass iriClass, List<Column> columns)
+    {
+    }
+
+
+    private record IntegerTemplate(String sqlType, String prefix, String suffix)
+    {
+    }
+
+
+    private static final Pattern ABSOLUTE_IRI = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
+
     private final ColumnTypeResolver columnTypes;
-    private final Map<MemoKey, UserIriClass> memo = new HashMap<>();
+    private final String baseIri;
+    private final Map<IntegerTemplate, IntegerUserIriClass> integerClasses = new HashMap<>();
+    private int nextIntegerClass;
 
 
-    IriClassPicker(ColumnTypeResolver columnTypes)
+    IriClassPicker(ColumnTypeResolver columnTypes, String baseIri)
     {
         this.columnTypes = columnTypes;
+        this.baseIri = baseIri;
     }
 
 
-    UserIriClass pick(Table table, String template) throws R2RMLParseException
+    IriMapping pick(Table table, String template) throws R2RMLParseException
     {
-        MemoKey key = new MemoKey(table, "tpl:" + template);
-        UserIriClass cached = memo.get(key);
-        if(cached != null)
-            return cached;
+        R2RMLTemplate parsed = R2RMLTemplate.parse(template);
+        R2RMLTemplate.SingleColumn single = parsed.singleColumn().orElse(null);
 
-        List<String> columns = extractTemplateColumns(template);
-
-        if(columns.isEmpty())
-            throw new R2RMLUnsupportedException(
-                    "constant IRI template '" + template + "' — Plan A requires at least one {column}");
-
-        if(columns.size() > 1)
-            throw new R2RMLUnsupportedException(
-                    "multi-column IRI template not supported in Plan A: '" + template + "'");
-
-        String column = columns.get(0);
-        int openIdx = template.indexOf("{" + column + "}");
-        String prefix = template.substring(0, openIdx);
-        String suffix = template.substring(openIdx + column.length() + 2);
-
-        if(!suffix.isEmpty())
-            throw new R2RMLUnsupportedException(
-                    "IRI template with trailing text after the column is not supported in Plan A: '" + template + "'");
-
-        String typeName = columnTypes.typeOf(table, column);
-        String name = synthesiseName(table, template);
-
-        UserIriClass cls = switch(typeName)
+        if(single != null)
         {
-            case "int2" -> new IntegerUserIriClass(name, "smallint", prefix);
-            case "int4" -> new IntegerUserIriClass(name, "integer", prefix);
-            case "int8" -> new IntegerUserIriClass(name, "bigint", prefix);
-            default -> new StringUserIriClass(name, prefix);
+            String databaseType = columnTypes.typeOf(table, single.column());
+            String engineType = engineIntegerType(databaseType);
+
+            if(engineType != null)
+            {
+                String sample = single.prefix() + "0" + single.suffix();
+                String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
+                String suffix = single.suffix().isEmpty() ? null : single.suffix();
+                IntegerTemplate descriptor = new IntegerTemplate(databaseType, prefix, suffix);
+                IntegerUserIriClass iriClass = integerClasses.computeIfAbsent(descriptor,
+                        key -> new IntegerUserIriClass("r2rml:integer-template:" + nextIntegerClass++, engineType,
+                                key.prefix(), 0, integerPattern(databaseType), key.suffix()));
+
+                return new IriMapping(iriClass, List.of(SqlIdentifiers.column(single.column())));
+            }
+        }
+
+        ExpressionColumn value = parsed.toSql(table, columnTypes, true);
+        return generated(resolveRelative(value));
+    }
+
+
+    IriMapping pickForColumn(Table table, String column) throws R2RMLParseException
+    {
+        String name = SqlIdentifiers.parseColumnName(column);
+        String type = columnTypes.typeOf(table, name);
+        String value = R2RMLTemplate.naturalLexicalSql(SqlIdentifiers.column(name).toString(), type);
+        return generated(resolveRelative(new ExpressionColumn(value)));
+    }
+
+
+    private IriMapping generated(Column expression)
+    {
+        return new IriMapping(GeneratedIriClass.INSTANCE, List.of(expression));
+    }
+
+
+    private ExpressionColumn resolveRelative(Column value)
+    {
+        String sql = value.toString();
+        String base = R2RMLTemplate.sqlString(baseIri);
+        String expression = "CASE WHEN " + sql + " ~ '^[A-Za-z][A-Za-z0-9+.-]*:' THEN " + sql + " ELSE " + base
+                + " || " + sql + " END";
+        return new ExpressionColumn("(" + expression + ")::varchar");
+    }
+
+
+    private static String engineIntegerType(String databaseType)
+    {
+        return switch(databaseType)
+        {
+            case "int2" -> "smallint";
+            case "int4" -> "integer";
+            case "int8" -> "bigint";
+            default -> null;
         };
-
-        memo.put(key, cls);
-        return cls;
     }
 
 
-    /**
-     * Picks (and memoises) a {@link UserIriClass} for an {@code rr:column}-form
-     * subject or object map. No template prefix is available, so the generated
-     * class accepts the bare column value as the IRI.
-     */
-    UserIriClass pickForColumn(Table table, String column) throws R2RMLParseException
+    private static String integerPattern(String databaseType)
     {
-        MemoKey key = new MemoKey(table, "col:" + column);
-        UserIriClass cached = memo.get(key);
-        if(cached != null)
-            return cached;
-
-        String typeName = columnTypes.typeOf(table, column);
-        String qualified = (table.getSchema() != null ? table.getSchema() + "." : "") + table.getName();
-        String name = "r2rml:" + qualified + ":col:" + column;
-
-        UserIriClass cls = switch(typeName)
+        return switch(databaseType)
         {
-            case "int2" -> new IntegerUserIriClass(name, "smallint", "");
-            case "int4" -> new IntegerUserIriClass(name, "integer", "");
-            case "int8" -> new IntegerUserIriClass(name, "bigint", "");
-            default -> new StringUserIriClass(name, "");
+            case "int2" -> signedIntegerPattern("32767", "32768");
+            case "int4" -> signedIntegerPattern("2147483647", "2147483648");
+            case "int8" -> signedIntegerPattern("9223372036854775807", "9223372036854775808");
+            default -> throw new IllegalArgumentException("unsupported SQL integer type: " + databaseType);
         };
-
-        memo.put(key, cls);
-        return cls;
     }
 
 
-    static List<String> extractTemplateColumns(String template)
+    private static String signedIntegerPattern(String positiveMax, String negativeAbsoluteMax)
     {
-        // R2RML templates allow escaping '{' as '\\{' and '\\' as '\\\\'. Plan A
-        // doesn't aim for full spec parity here — both example mappings use the
-        // simple "{COL}" form — but the basic escape is cheap to honour so
-        // contrived templates don't silently misparse.
-        List<String> cols = new java.util.ArrayList<>();
-        StringBuilder cur = null;
-        boolean escaped = false;
+        return "(?:0|" + positivePattern(positiveMax) + "|-(?:" + positivePattern(negativeAbsoluteMax) + "))";
+    }
 
-        for(int i = 0; i < template.length(); i++)
+
+    /** Pattern for canonical positive decimal integers in the inclusive range 1..max. */
+    private static String positivePattern(String max)
+    {
+        StringBuilder result = new StringBuilder("(?:");
+
+        if(max.length() > 1)
+            result.append("[1-9][0-9]{0,").append(max.length() - 2).append("}|");
+
+        for(int index = 0; index < max.length(); index++)
         {
-            char c = template.charAt(i);
-
-            if(escaped)
+            int digit = max.charAt(index) - '0';
+            int lower = index == 0 ? 1 : 0;
+            if(digit > lower)
             {
-                escaped = false;
-                continue;
-            }
-
-            if(c == '\\')
-            {
-                escaped = true;
-                continue;
-            }
-
-            if(cur == null)
-            {
-                if(c == '{')
-                    cur = new StringBuilder();
-            }
-            else
-            {
-                if(c == '}')
-                {
-                    cols.add(cur.toString());
-                    cur = null;
-                }
+                result.append(max, 0, index);
+                if(digit == lower + 1)
+                    result.append(lower);
                 else
-                {
-                    cur.append(c);
-                }
+                    result.append('[').append(lower).append('-').append(digit - 1).append(']');
+
+                if(index + 1 < max.length())
+                    result.append("[0-9]{").append(max.length() - index - 1).append('}');
+                result.append('|');
             }
         }
 
-        return cols;
-    }
-
-
-    private static String synthesiseName(Table table, String template)
-    {
-        String qualified = (table.getSchema() != null ? table.getSchema() + "." : "") + table.getName();
-        return "r2rml:" + qualified + ":" + sha1Hex(template).substring(0, 8);
-    }
-
-
-    private static String sha1Hex(String s)
-    {
-        try
-        {
-            MessageDigest md = MessageDigest.getInstance("SHA-1");
-            byte[] digest = md.digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(digest.length * 2);
-            for(byte b : digest)
-                sb.append(String.format("%02x", b));
-            return sb.toString();
-        }
-        catch(NoSuchAlgorithmException e)
-        {
-            throw new IllegalStateException("SHA-1 unavailable on this JVM", e);
-        }
-    }
-
-
-    private record MemoKey(Table table, String key)
-    {
+        return result.append(max).append(')').toString();
     }
 }

@@ -118,4 +118,68 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
 
         assertRows(r, row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
     }
+
+
+    @Test
+    @DisplayName("rr:defaultGraph can be combined with a named graph")
+    void explicitDefaultAndNamedGraph() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/book/{isbn}";
+                          rr:graph rr:defaultGraph, ex:books;
+                      ];
+                      rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
+                """;
+        var config = load(ttl);
+
+        assertRows(rows(config, EX + "SELECT ?o WHERE { ?s ex:title ?o }"),
+                row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
+        assertRows(rows(config, EX + "SELECT ?o WHERE { GRAPH ex:books { ?s ex:title ?o } }"),
+                row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
+    }
+
+
+    @Test
+    @DisplayName("rr:class triples inherit subject graphs")
+    void classesUseSubjectGraphs() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [
+                          rr:template "http://ex/book/{isbn}";
+                          rr:class ex:Book, ex:Publication;
+                          rr:graph ex:books;
+                      ].
+                """;
+        var config = load(ttl);
+
+        assertRows(rows(config, EX + "SELECT ?s ?type WHERE { GRAPH ex:books { ?s a ?type } }"),
+                row("<http://ex/book/isbn-1>", "<http://example.com/ns#Book>"),
+                row("<http://ex/book/isbn-1>", "<http://example.com/ns#Publication>"),
+                row("<http://ex/book/isbn-2>", "<http://example.com/ns#Book>"),
+                row("<http://ex/book/isbn-2>", "<http://example.com/ns#Publication>"));
+        assertRows(rows(config, EX + "SELECT ?s WHERE { ?s a ?type }"));
+    }
+
+
+    @Test
+    @DisplayName("the same subject and predicate-object graph is emitted once")
+    void duplicateTargetGraphIsCollapsed() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}"; rr:graph ex:books ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:title;
+                          rr:objectMap [ rr:column "title" ];
+                          rr:graph ex:books;
+                      ].
+                """;
+
+        assertRows(loadAndQuery(ttl,
+                EX + "SELECT ?s WHERE { GRAPH ex:books { ?s ex:title ?title } }"),
+                row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
+    }
 }

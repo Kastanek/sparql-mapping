@@ -1,0 +1,146 @@
+package cz.iocb.sparql.mapping.r2rml.it;
+
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.request.RdfNode;
+
+
+@DisplayName("R2RML normative term-generation behavior")
+class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
+{
+    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
+
+
+    @Test
+    @DisplayName("IRI templates apply the R2RML IRI-safe transformation")
+    void iriSafeTemplateValues() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.template_values" ];
+                      rr:subjectMap [ rr:template "http://example.com/value/{value}"; rr:class ex:Value ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT ?s WHERE { ?s a ex:Value }");
+        assertRows(rows,
+                row("<http://example.com/value/Hello%20World%21>"),
+                row("<http://example.com/value/2011-08-23T22%3A17%3A00Z>"),
+                row("<http://example.com/value/葉篤正>"),
+                row("<http://example.com/value/~A_17.1-2>"),
+                row("<http://example.com/value/>"));
+    }
+
+
+    @Test
+    @DisplayName("relative column-valued IRIs use the processor base")
+    void relativeColumnIriUsesBase() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://example.com/book/{isbn}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:related;
+                          rr:objectMap [ rr:column "isbn"; rr:termType rr:IRI ];
+                      ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl, "http://data.example/book/",
+                EX + "SELECT ?o WHERE { <http://example.com/book/isbn-1> ex:related ?o }");
+        assertRows(rows, row("<http://data.example/book/isbn-1>"));
+    }
+
+
+    @Test
+    @DisplayName("relative template IRIs use the processor base")
+    void relativeTemplateIriUsesBase() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.types" ];
+                      rr:subjectMap [ rr:template "people/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:value; rr:objectMap [ rr:column "c_int" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, "http://base.example/resource/",
+                EX + "SELECT ?s WHERE { ?s ex:value ?value }"),
+                row("<http://base.example/resource/people/1>"),
+                row("<http://base.example/resource/people/2>"));
+    }
+
+
+    @Test
+    @DisplayName("absolute column-valued IRIs are not prefixed with the base")
+    void absoluteColumnIriIsUnchanged() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.iri_vals" ];
+                      rr:subjectMap [ rr:template "http://example.com/row/{id}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:value;
+                          rr:objectMap [ rr:column "uri"; rr:termType rr:IRI ];
+                      ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl, "http://base.example/",
+                EX + "SELECT ?o WHERE { <http://example.com/row/1> ex:value ?o }");
+        assertRows(rows, row("<http://example.com/thing/1>"));
+    }
+
+
+    @Test
+    @DisplayName("compound templates and trailing text are supported")
+    void compoundTemplate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.coord" ];
+                      rr:subjectMap [ rr:template "http://example.com/{r}/column/{c}/cell"; rr:class ex:Cell ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT ?s WHERE { ?s a ex:Cell }");
+        assertRows(rows,
+                row("<http://example.com/1/column/1/cell>"),
+                row("<http://example.com/1/column/2/cell>"));
+    }
+
+
+    @Test
+    @DisplayName("rr:termType has no effect on constant-valued maps")
+    void constantTermTypeIsIgnored() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.empty" ];
+                      rr:subjectMap [ rr:constant ex:Subject; rr:termType rr:BlankNode ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:value;
+                          rr:objectMap [ rr:constant ex:Object; rr:termType rr:BlankNode ];
+                      ].
+                """;
+
+        // Use a non-empty table so the constant mapping emits a row.
+        ttl = ttl.replace("t.empty", "t.book");
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT DISTINCT ?s ?o WHERE { ?s ex:value ?o }");
+        assertRows(rows, row("<http://example.com/ns#Subject>", "<http://example.com/ns#Object>"));
+    }
+
+
+    @Test
+    @DisplayName("delimited table and column identifiers are parsed")
+    void delimitedIdentifiers() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName '\"quoted.schema\".\"Table.With.Dot\"' ];
+                      rr:subjectMap [ rr:template 'http://example.com/{\"Identifier \"\"quoted\"\"\"}' ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:value;
+                          rr:objectMap [ rr:column '\"Value Column\"' ];
+                      ].
+                """;
+
+        List<List<RdfNode>> rows = loadAndQuery(ttl,
+                EX + "SELECT ?o WHERE { <http://example.com/row-1> ex:value ?o }");
+        assertRows(rows,
+                row("\"quoted value\"^^<http://www.w3.org/2001/XMLSchema#string>"));
+    }
+}
