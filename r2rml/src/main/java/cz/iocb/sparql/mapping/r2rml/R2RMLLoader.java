@@ -17,8 +17,6 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  * Loads an R2RML mapping document and produces a {@link SparqlDatabaseConfiguration}
  * usable by the IDSM SPARQL engine.
  *
- * <p>Scope and behaviour are defined in {@code /PHASE1.md} and
- * {@code /plans/let-splan-implementatio-of-typed-naur.md} (Plan A).
  */
 public class R2RMLLoader
 {

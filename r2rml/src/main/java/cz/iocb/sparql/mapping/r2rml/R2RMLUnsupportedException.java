@@ -2,13 +2,13 @@ package cz.iocb.sparql.mapping.r2rml;
 
 /**
  * Thrown when the R2RML Turtle document is well-formed but uses a construct
- * the Phase 1 (Plan A) loader does not yet support — e.g. {@code rr:sqlQuery},
- * {@code rr:datatype}, {@code rr:graphMap}, blank-node term types, multi-column
- * IRI templates.
+ * the loader does not yet support — e.g. {@code rr:sqlQuery},
+ * {@code rr:inverseExpression}, non-constant {@code rr:graphMap}, or
+ * catalog-qualified table names.
  */
 public class R2RMLUnsupportedException extends R2RMLParseException
 {
-    // Throwable is Serializable; pinned so trivial edits don't break serialization compatibility (and to silence the linter).
+    // Throwable is Serializable; pinned so trivial edits don't break serialization compatibility.
     private static final long serialVersionUID = 1L;
 
     public R2RMLUnsupportedException(String message)

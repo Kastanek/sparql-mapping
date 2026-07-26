@@ -378,7 +378,7 @@ final class R2RMLTranslator
             case LogicalTable.BaseTableName(String tableName) -> parseTableRef(tableName);
             case LogicalTable.SqlQuery sq -> throw new R2RMLUnsupportedException(
                     "rr:sqlQuery-backed logical tables are not yet supported: the engine has no "
-                            + "query-backed table primitive to translate the SQL view into (see PHASE1.md)");
+                            + "query-backed table primitive to translate the SQL view into");
         };
     }
 

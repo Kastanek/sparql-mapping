@@ -29,7 +29,7 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("Phase 1-compatible example 2 emits exactly the fifteen baseline triples")
+    @DisplayName("example 2 emits exactly the fifteen baseline triples")
     void example2MatchesBaseline() throws Exception
     {
         assertRows(rows(loadResource("/rdf/example2.ttl"), ALL_TRIPLES),
@@ -52,7 +52,7 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("a bound supervisor employee IRI is inverted to its integer identifier")
+    @DisplayName("a bound employee IRI is inverted to its integer identifier")
     void boundEmployeeIriMatchesItsRow() throws Exception
     {
         String query = """

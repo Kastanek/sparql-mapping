@@ -8,8 +8,7 @@ import cz.iocb.sparql.engine.request.RdfNode;
 
 /**
  * End-to-end coverage for the predicate x object cross product (R2RML §11.1)
- * and the graph union of subject-map and predicate-object-map graphs. These
- * exercise the constructs that used to be silently collapsed to a single value.
+ * and the graph union of subject-map and predicate-object-map graphs.
  */
 @DisplayName("R2RML predicate/object cross product & graph union")
 class CrossProductIT extends AbstractR2RMLIntegrationTest

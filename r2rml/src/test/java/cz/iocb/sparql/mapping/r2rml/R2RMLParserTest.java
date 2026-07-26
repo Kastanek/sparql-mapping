@@ -80,7 +80,7 @@ class R2RMLParserTest
     void sqlQueryTranslationRejected()
     {
         // The engine cannot back a table with a SQL query yet, so translation
-        // rejects it with a clear, sqlQuery-mentioning error (PHASE1.md #41).
+        // rejects it with a clear, sqlQuery-mentioning error.
         R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class,
                 () -> R2RMLTranslator.resolveTable(new LogicalTable.SqlQuery("SELECT 1", null)));
         assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());

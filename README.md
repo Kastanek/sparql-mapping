@@ -1,6 +1,6 @@
 # sparql-mapping
 
-Mapping-language frontends for the [IDSM SPARQL engine](https://github.com/idsm-src). Master's-thesis deliverables: parsing user-authored mapping documents into a `cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration` that the engine can serve.
+Mapping-language frontends for the [IDSM SPARQL engine](https://github.com/idsm-src): they parse user-authored mapping documents into a `cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration` that the engine can serve.
 
 
 
@@ -52,11 +52,10 @@ The four-argument overload applies the processor base to relative IRIs in the ma
 R2RML Turtle ──Jena──▶ RDF Model ──R2RMLParser──▶ immutable model records ──R2RMLTranslator──▶ SparqlDatabaseConfiguration
                                     (model/*)                                (addQuadMapping / addIriClass)
 ```
-> R2RML section numbers above are as cited from the [Recommendation](https://www.w3.org/TR/r2rml/); confirm the exact subsection for predicate-object maps against your copy before quoting in the thesis.
 
 ## Supported boundary
 
-The loader covers base-table R2RML constructs that the current engine can represent, including templates, natural and explicit datatypes, language tags, blank nodes, constant graphs, joins, processor-base resolution, IRI-safe template substitution, and delimited SQL identifiers. The integration suite includes the exact Phase 1 supervisor mappings and targeted checks derived from the W3C Recommendation.
+The loader covers base-table R2RML constructs that the current engine can represent, including templates, natural and explicit datatypes, language tags, blank nodes, constant graphs, joins, processor-base resolution, IRI-safe template substitution, and delimited SQL identifiers. The integration suite includes the R2RML specification's example mappings and targeted checks derived from the W3C Recommendation.
 
 Single-placeholder templates backed by PostgreSQL `int2`, `int4`, or `int8` columns use the engine's `IntegerUserIriClass` and retain the original source column, so bound IRIs can be translated back to typed integer comparisons. String, repeated-placeholder, compound, and other templates keep the complete generated-IRI expression path, which preserves full template and percent-encoding correctness without introducing a separate inverse codec.
 
