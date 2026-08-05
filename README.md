@@ -16,6 +16,17 @@ mvn install             # build + verify + install to ~/.m2
 
 The **integration tests need Docker**: they build a `postgres:16-alpine` + [`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`) via Testcontainers and run real SPARQL through the engine. Unit tests (`*Test`) are pure and Docker-free; integration tests (`*IT`) run only under `verify` — **point CI at `mvn verify`, not `mvn test`**, or the `*IT` suite is skipped. (IDEs run `*IT` classes directly regardless.)
 
+`mvn verify` includes a manifest-driven harness for all 63 official W3C R2RML
+test cases. Known unsupported cases are reported as skipped; strict mode runs
+them as ordinary failures:
+
+```bash
+mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
+```
+
+The current case-level result is documented in
+[`docs/w3c-r2rml-test-suite.md`](docs/w3c-r2rml-test-suite.md).
+
 ## Coordinates
 
 ```xml
