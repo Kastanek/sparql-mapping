@@ -29,12 +29,16 @@ create table "t"."types"
   "c_date"     date,
   "c_ts"       timestamp,
   "c_varchar"  varchar,
-  "c_opt"      varchar
+  "c_opt"      varchar,
+  "c_integer_lex" varchar,
+  "c_bad_hex"  varchar
 );
 
 insert into "t"."types" values
-  (1, 7, 42, 9000000000, 39.99, 1.5, 2.5, true,  date '1999-07-08', timestamp '1999-07-08 10:11:12', 'hello', 'present'),
-  (2, 8, 43, 9000000001, 40.00, 2.5, 3.5, false, date '2001-01-02', timestamp '2001-01-02 03:04:05', 'world', null);
+  (1, 7, 42, 9000000000, 39.99, 1.5, 2.5, true,  date '1999-07-08', timestamp '1999-07-08 10:11:12',
+   'hello', 'present', '01', 'GG'),
+  (2, 8, 43, 9000000001, 40.00, 2.5, 3.5, false, date '2001-01-02', timestamp '2001-01-02 03:04:05',
+   'world', null, '2', '00');
 
 
 -- varchar primary key: varchar template subject, varchar blank-node subject,
@@ -153,55 +157,96 @@ insert into "quoted.schema"."Table.With.Dot" values ('row-1', 'quoted value');
 
 create schema "example1";
 
-create table "example1"."DEPT"
+create table "example1"."dept"
 (
-  "DEPTNO" integer primary key,
-  "DNAME"  varchar(30),
-  "LOC"    varchar(100)
+  "deptno" integer primary key,
+  "dname"  varchar(30),
+  "loc"    varchar(100)
 );
 
-create table "example1"."EMP"
+create table "example1"."emp"
 (
-  "EMPNO"  integer primary key,
-  "ENAME"  varchar(100),
-  "JOB"    varchar(20),
-  "DEPTNO" integer references "example1"."DEPT"("DEPTNO")
+  "empno"  integer primary key,
+  "ename"  varchar(100),
+  "job"    varchar(20),
+  "deptno" integer references "example1"."dept"("deptno")
 );
 
-insert into "example1"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
-insert into "example1"."EMP" values (7369, 'SMITH', 'CLERK', 10);
+insert into "example1"."dept" values (10, 'APPSERVER', 'NEW YORK');
+insert into "example1"."emp" values (7369, 'SMITH', 'CLERK', 10);
 
 
 create schema "example2";
 
-create table "example2"."EMP"
+create table "example2"."emp"
 (
-  "EMPNO"  integer primary key,
-  "ENAME"  varchar(100),
-  "JOB"    varchar(20)
+  "empno"  integer primary key,
+  "ename"  varchar(100),
+  "job"    varchar(20)
 );
 
-create table "example2"."DEPT"
+create table "example2"."dept"
 (
-  "DEPTNO" integer primary key,
-  "DNAME"  varchar(30),
-  "LOC"    varchar(100)
+  "deptno" integer primary key,
+  "dname"  varchar(30),
+  "loc"    varchar(100)
 );
 
-create table "example2"."EMP2DEPT"
+create table "example2"."emp2dept"
 (
-  "EMPNO"  integer references "example2"."EMP"("EMPNO"),
-  "DEPTNO" integer references "example2"."DEPT"("DEPTNO"),
-  primary key ("EMPNO", "DEPTNO")
+  "empno"  integer references "example2"."emp"("empno"),
+  "deptno" integer references "example2"."dept"("deptno"),
+  primary key ("empno", "deptno")
 );
 
-insert into "example2"."EMP" values (7369, 'SMITH', 'CLERK');
-insert into "example2"."EMP" values (7370, 'SMITH', 'NIGHTGUARD');
-insert into "example2"."EMP" values (7400, 'JONES', 'ENGINEER');
+insert into "example2"."emp" values (7369, 'SMITH', 'CLERK');
+insert into "example2"."emp" values (7370, 'SMITH', 'NIGHTGUARD');
+insert into "example2"."emp" values (7400, 'JONES', 'ENGINEER');
 
-insert into "example2"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
-insert into "example2"."DEPT" values (20, 'RESEARCH', 'BOSTON');
+insert into "example2"."dept" values (10, 'APPSERVER', 'NEW YORK');
+insert into "example2"."dept" values (20, 'RESEARCH', 'BOSTON');
 
-insert into "example2"."EMP2DEPT" values (7369, 10);
-insert into "example2"."EMP2DEPT" values (7370, 20);
-insert into "example2"."EMP2DEPT" values (7400, 10);
+insert into "example2"."emp2dept" values (7369, 10);
+insert into "example2"."emp2dept" values (7370, 20);
+insert into "example2"."emp2dept" values (7400, 10);
+
+
+-- Logical-table resolution fixtures (R2RML 5.1).
+create view "t"."book_view" as
+  select "isbn", upper("title") as "title" from "t"."book";
+
+
+-- The same name in two schemas makes default-schema resolution observable.
+create table "public"."unqualified"
+(
+  "id"    integer primary key,
+  "label" varchar
+);
+
+insert into "public"."unqualified" values (1, 'from public');
+
+create table "t"."unqualified"
+(
+  "id"          integer primary key,
+  "only_in_t"   varchar
+);
+
+insert into "t"."unqualified" values (1, 'from t');
+
+
+-- The decoy exposes an unescaped '_' metadata wildcard.
+create table "t"."book_data"
+(
+  "isbn"  varchar primary key,
+  "pages" integer
+);
+
+insert into "t"."book_data" values ('isbn-1', 464);
+
+create table "t"."bookXdata"
+(
+  "isbn"      varchar primary key,
+  "only_in_x" varchar
+);
+
+insert into "t"."bookXdata" values ('isbn-1', 'decoy');

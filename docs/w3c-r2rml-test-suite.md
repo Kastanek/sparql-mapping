@@ -20,19 +20,19 @@ would otherwise hide it.
 
 ## Result
 
-Last verified: 2026-08-04.
+Last verified: 2026-08-05.
 
 | Status | Cases |
 |---|---:|
-| Pass the official expectation | 38 |
-| Known unsupported | 25 |
+| Pass the official expectation | 39 |
+| Known unsupported | 24 |
 | Total official R2RML cases | 63 |
 
-The following 38 cases pass:
+The following 39 cases pass:
 
 `R2RMLTC0000`, `R2RMLTC0001a`, `R2RMLTC0001b`, `R2RMLTC0002a`,
-`R2RMLTC0002b`, `R2RMLTC0002c`, `R2RMLTC0002e`, `R2RMLTC0002g`,
-`R2RMLTC0002h`, `R2RMLTC0003a`, `R2RMLTC0003c`,
+`R2RMLTC0002b`, `R2RMLTC0002c`, `R2RMLTC0002e`, `R2RMLTC0002f`,
+`R2RMLTC0002g`, `R2RMLTC0002h`, `R2RMLTC0003a`, `R2RMLTC0003c`,
 `R2RMLTC0004a`, `R2RMLTC0004b`, `R2RMLTC0006a`, `R2RMLTC0007a`,
 `R2RMLTC0007b`, `R2RMLTC0007c`, `R2RMLTC0007d`, `R2RMLTC0007e`,
 `R2RMLTC0007f`, `R2RMLTC0007g`, `R2RMLTC0007h`, `R2RMLTC0008b`,
@@ -49,7 +49,6 @@ valid construct.
 
 | Limitation | Official cases |
 |---|---|
-| Regular SQL identifier normalization | `R2RMLTC0002f` |
 | Query-backed logical tables (`rr:sqlQuery`) | `R2RMLTC0002d`, `R2RMLTC0002i`, `R2RMLTC0002j`, `R2RMLTC0003b`, `R2RMLTC0009c`, `R2RMLTC0009d`, `R2RMLTC0011a`, `R2RMLTC0014a`, `R2RMLTC0014b`, `R2RMLTC0014c`, `R2RMLTC0014d`, `R2RMLTC0015a`, `R2RMLTC0019a` |
 | Duplicate source rows remain visible as duplicate triples | `R2RMLTC0005a`, `R2RMLTC0005b`, `R2RMLTC0012a`, `R2RMLTC0012b`, `R2RMLTC0012e` |
 | Template-valued `rr:graphMap` | `R2RMLTC0008a` |
@@ -70,7 +69,7 @@ The regular build treats known unsupported cases as skipped:
 mvn -pl r2rml verify
 ```
 
-Strict mode executes all 63 cases, making the 25 unsupported cases ordinary
+Strict mode executes all 63 cases, making the 24 unsupported cases ordinary
 test failures:
 
 ```sh
@@ -84,6 +83,7 @@ PostgreSQL `bytea` and `decode(..., 'hex')`. The remaining PostgreSQL-specific
 differences are reported as unsupported rather than silently rewriting expected
 RDF terms.
 
-This suite is standardized end-to-end evidence, but it is not exhaustive. It
-covers the scenarios in the official snapshot rather than every R2RML
-requirement or engine limitation.
+This suite is standardized end-to-end evidence, but it is not exhaustive. For
+example, it does not cover every open limitation in
+`docs/r2rml-conformance.md`, such as dynamic predicate maps, blank-node scope
+across target graphs, or catalog-qualified table names.

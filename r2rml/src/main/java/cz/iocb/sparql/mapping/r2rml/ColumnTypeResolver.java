@@ -24,6 +24,10 @@ class ColumnTypeResolver
     private final DataSource datasource;
     private final Map<Table, Map<String, String>> cache = new HashMap<>();
 
+    private boolean metadataLoaded;
+    private String currentSchema;
+    private String searchStringEscape;
+
 
     ColumnTypeResolver(DataSource datasource)
     {
@@ -42,25 +46,38 @@ class ColumnTypeResolver
     }
 
 
-    /**
-     * Forces introspection of {@code table}, raising a schema error if it does
-     * not exist. Used to validate tables reachable only through constant term
-     * maps, which never trigger a column-type lookup.
-     */
-    void requireTable(Table table)
+    /** Resolves an unqualified table in the connection's default schema. */
+    Table resolve(Table table)
     {
-        cache.computeIfAbsent(table, this::loadColumns);
+        if(table.getSchema() != null)
+        {
+            cache.computeIfAbsent(table, this::loadColumns);
+            return table;
+        }
+
+        loadDatabaseMetadata();
+        if(currentSchema == null || currentSchema.isBlank())
+            throw new R2RMLSchemaRuntimeException(
+                    "the JDBC connection did not report a default schema for unqualified rr:tableName \""
+                            + table.getName() + "\"");
+
+        Table resolved = new Table(currentSchema, table.getName());
+        cache.computeIfAbsent(resolved, this::loadColumns);
+        return resolved;
     }
 
 
     private Map<String, String> loadColumns(Table table)
     {
+        loadDatabaseMetadata();
+
         try(Connection c = datasource.getConnection())
         {
             DatabaseMetaData md = c.getMetaData();
             Map<String, String> cols = new HashMap<>();
 
-            try(ResultSet rs = md.getColumns(null, table.getSchema(), table.getName(), null))
+            try(ResultSet rs = md.getColumns(null, escapePattern(table.getSchema()), escapePattern(table.getName()),
+                    null))
             {
                 while(rs.next())
                     cols.put(rs.getString("COLUMN_NAME"), rs.getString("TYPE_NAME").toLowerCase());
@@ -75,6 +92,44 @@ class ColumnTypeResolver
         {
             throw new R2RMLSchemaRuntimeException("failed to introspect table " + table + ": " + e.getMessage(), e);
         }
+    }
+
+
+    private void loadDatabaseMetadata()
+    {
+        if(metadataLoaded)
+            return;
+
+        try(Connection c = datasource.getConnection())
+        {
+            currentSchema = c.getSchema();
+            searchStringEscape = c.getMetaData().getSearchStringEscape();
+            metadataLoaded = true;
+        }
+        catch(SQLException e)
+        {
+            throw new R2RMLSchemaRuntimeException("failed to read database metadata: " + e.getMessage(), e);
+        }
+    }
+
+
+    /** Escapes JDBC metadata wildcard characters in identifiers. */
+    private String escapePattern(String value)
+    {
+        if(value == null || searchStringEscape == null || searchStringEscape.isEmpty())
+            return value;
+
+        StringBuilder pattern = new StringBuilder(value.length());
+
+        for(int index = 0; index < value.length(); index++)
+        {
+            char c = value.charAt(index);
+            if(c == '_' || c == '%' || searchStringEscape.indexOf(c) >= 0)
+                pattern.append(searchStringEscape);
+            pattern.append(c);
+        }
+
+        return pattern.toString();
     }
 
 

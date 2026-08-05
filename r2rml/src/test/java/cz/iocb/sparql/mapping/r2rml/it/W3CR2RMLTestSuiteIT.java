@@ -162,7 +162,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
     {
         try(InputStream mapping = stream(testCase.path(testCase.mappingDocument())))
         {
-            return new R2RMLLoader().load(null, database.datasource(), mapping, BASE_IRI);
+            return new R2RMLLoader().load(null, database.datasource(), mapping, BASE_IRI, BASE_IRI);
         }
     }
 

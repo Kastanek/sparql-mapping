@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.TableColumn;
@@ -67,7 +68,8 @@ final class SqlIdentifiers
                 String identifier = value.substring(start, index);
                 if(!isRegularIdentifier(identifier))
                     throw malformed(value);
-                part.append(identifier);
+                // PostgreSQL folds regular identifiers to lowercase.
+                part.append(identifier.toLowerCase(Locale.ROOT));
             }
 
             parts.add(part.toString());
@@ -103,18 +105,38 @@ final class SqlIdentifiers
 
     private static boolean isRegularIdentifier(String value)
     {
-        if(value.isEmpty() || !(Character.isLetter(value.codePointAt(0)) || value.charAt(0) == '_'))
+        if(value.isEmpty() || !isIdentifierStart(value.codePointAt(0)))
             return false;
 
         for(int offset = Character.charCount(value.codePointAt(0)); offset < value.length();)
         {
             int codePoint = value.codePointAt(offset);
-            if(!(Character.isLetterOrDigit(codePoint) || codePoint == '_'))
+            if(!isIdentifierPart(codePoint))
                 return false;
             offset += Character.charCount(codePoint);
         }
 
         return true;
+    }
+
+
+    private static boolean isIdentifierStart(int codePoint)
+    {
+        return Character.isLetter(codePoint) || Character.getType(codePoint) == Character.LETTER_NUMBER
+                || codePoint == '_';
+    }
+
+
+    private static boolean isIdentifierPart(int codePoint)
+    {
+        if(isIdentifierStart(codePoint))
+            return true;
+
+        int type = Character.getType(codePoint);
+
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                || type == Character.DECIMAL_DIGIT_NUMBER || type == Character.CONNECTOR_PUNCTUATION
+                || type == Character.FORMAT;
     }
 
 

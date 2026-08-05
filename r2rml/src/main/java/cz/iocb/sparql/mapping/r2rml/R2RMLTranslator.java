@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.Table;
 import cz.iocb.sparql.engine.mapping.ConstantIriMapping;
 import cz.iocb.sparql.engine.mapping.ConstantLiteralMapping;
@@ -15,7 +16,6 @@ import cz.iocb.sparql.engine.mapping.NodeMapping;
 import cz.iocb.sparql.engine.mapping.ParametrisedBlankNodeMapping;
 import cz.iocb.sparql.engine.mapping.ParametrisedIriMapping;
 import cz.iocb.sparql.engine.mapping.ParametrisedLiteralMapping;
-import cz.iocb.sparql.engine.mapping.classes.BlankNodeClass;
 import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
 import cz.iocb.sparql.engine.mapping.classes.BuiltinDataTypes;
 import cz.iocb.sparql.engine.mapping.classes.DataType;
@@ -70,8 +70,7 @@ final class R2RMLTranslator
         // subjects don't have a UserIriClass to share.
         for(TriplesMap tm : tms)
         {
-            Table table = resolveTable(tm.logicalTable());
-            columnTypes.requireTable(table);
+            Table table = columnTypes.resolve(resolveTable(tm.logicalTable()));
             NodeMapping subject = buildSubject(config, table, tm.subject());
 
             tableByTm.put(tm.id(), table);
@@ -108,6 +107,9 @@ final class R2RMLTranslator
                 }
             }
         }
+
+        for(DataType dataType : literalPicker.userDataTypes())
+            config.addDataType(dataType);
     }
 
 
@@ -161,11 +163,8 @@ final class R2RMLTranslator
 
         // BLANK_NODE
         if(sm.column() != null)
-        {
-            String column = SqlIdentifiers.parseColumnName(sm.column());
-            BlankNodeClass cls = bnodeClassFor(table, column);
-            return new ParametrisedBlankNodeMapping(cls, List.of(SqlIdentifiers.column(column)));
-        }
+            return blankNodeForColumn(table, sm.column());
+
         if(sm.template() != null)
         {
             Column value = R2RMLTemplate.parse(sm.template()).toSql(table, columnTypes, false);
@@ -175,14 +174,15 @@ final class R2RMLTranslator
     }
 
 
-    private BlankNodeClass bnodeClassFor(Table table, String column) throws R2RMLParseException
+    /** Uses the natural lexical form to identify column-valued blank nodes. */
+    private NodeMapping blankNodeForColumn(Table table, String column) throws R2RMLParseException
     {
-        String typeName = columnTypes.typeOf(table, column);
-        return switch(typeName)
-        {
-            case "int2", "int4", "int8" -> BuiltinClasses.bnodeIntBlankNode;
-            default -> BuiltinClasses.bnodeStrBlankNode;
-        };
+        String name = SqlIdentifiers.parseColumnName(column);
+        String sqlType = columnTypes.typeOf(table, name);
+        String lexical = R2RMLTemplate.naturalLexicalSql(SqlIdentifiers.column(name).toString(), sqlType);
+
+        return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode,
+                List.of(new ExpressionColumn("(" + lexical + ")::varchar")));
     }
 
 
@@ -301,10 +301,7 @@ final class R2RMLTranslator
 
             if(spec.datatypeIri() != null)
             {
-                DataType dataType = dataTypeFor(spec.datatypeIri());
-                if(dataType == null)
-                    throw new R2RMLUnsupportedException(
-                            "rr:datatype <" + spec.datatypeIri() + "> is not supported on a literal constant");
+                DataType dataType = literalPicker.dataTypeFor(spec.datatypeIri());
                 LiteralClass cls = (LiteralClass) dataType.getResourceClass(
                         new Literal(spec.constantLiteralLex(), dataType));
                 return new ConstantLiteralMapping(cls, new Literal(spec.constantLiteralLex(), dataType));
@@ -322,11 +319,7 @@ final class R2RMLTranslator
     private NodeMapping buildBlankNodeObject(Table table, ObjectMapSpec.TermObject spec) throws R2RMLParseException
     {
         if(spec.column() != null)
-        {
-            String column = SqlIdentifiers.parseColumnName(spec.column());
-            BlankNodeClass cls = bnodeClassFor(table, column);
-            return new ParametrisedBlankNodeMapping(cls, List.of(SqlIdentifiers.column(column)));
-        }
+            return blankNodeForColumn(table, spec.column());
 
         if(spec.template() != null)
         {
@@ -335,32 +328,6 @@ final class R2RMLTranslator
         }
 
         throw new R2RMLSyntaxException("blank-node object map must use rr:column or rr:template");
-    }
-
-
-    /**
-     * Maps an xsd datatype IRI to the engine's parallel {@link DataType}
-     * constant, or {@code null} for IRIs the engine doesn't have a builtin
-     * for. The set is the same xsd literal datatypes
-     * {@link LiteralClassPicker} recognises.
-     */
-    private static DataType dataTypeFor(String iri)
-    {
-        return switch(iri)
-        {
-            case "http://www.w3.org/2001/XMLSchema#integer" -> BuiltinDataTypes.xsdIntegerType;
-            case "http://www.w3.org/2001/XMLSchema#int" -> BuiltinDataTypes.xsdIntType;
-            case "http://www.w3.org/2001/XMLSchema#long" -> BuiltinDataTypes.xsdLongType;
-            case "http://www.w3.org/2001/XMLSchema#short" -> BuiltinDataTypes.xsdShortType;
-            case "http://www.w3.org/2001/XMLSchema#decimal" -> BuiltinDataTypes.xsdDecimalType;
-            case "http://www.w3.org/2001/XMLSchema#double" -> BuiltinDataTypes.xsdDoubleType;
-            case "http://www.w3.org/2001/XMLSchema#float" -> BuiltinDataTypes.xsdFloatType;
-            case "http://www.w3.org/2001/XMLSchema#boolean" -> BuiltinDataTypes.xsdBooleanType;
-            case "http://www.w3.org/2001/XMLSchema#string" -> BuiltinDataTypes.xsdStringType;
-            case "http://www.w3.org/2001/XMLSchema#date" -> BuiltinDataTypes.xsdDateType;
-            case "http://www.w3.org/2001/XMLSchema#dateTime" -> BuiltinDataTypes.xsdDateTimeType;
-            default -> null;
-        };
     }
 
 
