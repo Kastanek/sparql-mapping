@@ -28,6 +28,23 @@ class SqlIdentifiersTest
 
 
     @Test
+    void foldsRegularIdentifiersButPreservesDelimitedIdentifiers() throws Exception
+    {
+        assertEquals(List.of("book"), SqlIdentifiers.parseQualifiedName("BOOK"));
+        assertEquals(List.of("BOOK"), SqlIdentifiers.parseQualifiedName("\"BOOK\""));
+        assertEquals(new Table("t", "book"), R2RMLTranslator.parseTableRef("T.BOOK"));
+        assertEquals(new Table("T", "BOOK"), R2RMLTranslator.parseTableRef("\"T\".\"BOOK\""));
+    }
+
+
+    @Test
+    void acceptsCoreSqlUnicodeIdentifierParts() throws Exception
+    {
+        assertEquals(List.of("a\u0301\u203Fb"), SqlIdentifiers.parseQualifiedName("A\u0301\u203FB"));
+    }
+
+
+    @Test
     void rejectsCatalogBecauseEngineCannotRepresentIt()
     {
         assertThrows(R2RMLUnsupportedException.class, () -> R2RMLTranslator.parseTableRef("cat.schema.table"));

@@ -55,7 +55,7 @@ SparqlDatabaseConfiguration configWithBase =
 
 `dataSource` is a live JDBC pool: the loader introspects the database schema (column SQL types) to pick engine IRI/literal classes, so it must be reachable at load time.
 
-The four-argument overload applies the processor base to relative IRIs in the mapping graph and to generated column/template IRIs. R2RML's required simple-concatenation rule is used for generated terms. The three-argument overload retains the default base `http://iocb.cz/r2rml/` for callers whose mappings generate only absolute IRIs.
+Two bases take part in a load. The *document base* resolves relative IRIs written in the mapping document; the *processor base* resolves relative IRIs the mapping generates from database values, using R2RML's required simple-concatenation rule. The four-argument overload applies one value to both, the five-argument overload takes them separately, and a further overload accepts an already parsed Jena `Model` alongside the processor base. The three-argument overload retains the default base `http://iocb.cz/r2rml/` for callers whose mappings generate only absolute IRIs.
 
 ## Pipeline
 
@@ -70,4 +70,6 @@ The loader covers base-table R2RML constructs that the current engine can repres
 
 Single-placeholder templates backed by PostgreSQL `int2`, `int4`, or `int8` columns use the engine's `IntegerUserIriClass` and retain the original source column, so bound IRIs can be translated back to typed integer comparisons. String, repeated-placeholder, compound, and other templates keep the complete generated-IRI expression path, which preserves full template and percent-encoding correctness without introducing a separate inverse codec.
 
-The loader rejects constructs that still require engine primitives rather than silently dropping them: `rr:sqlQuery`, `rr:sqlVersion`, `rr:inverseExpression`, non-constant `rr:graphMap`, and catalog-qualified table names. SQL `TIME`/`TIME WITH TIME ZONE` literals are also rejected because the engine has no `xsd:time` literal class. These are explicit engine-deferred limitations, not claims of full W3C processor conformance.
+An `rr:datatype` may name any datatype IRI. Built-in overrides retain the exact natural lexical form for result serialization alongside the parsed native value used for SPARQL comparisons and arithmetic; recognised XSD lexical spaces, including `xsd:time` and `xsd:hexBinary`, are validated and invalid values abort the query. Other datatype IRIs use a varchar-backed `UserLiteralClass`. `rr:inverseExpression` is validated and then ignored, which is conformant because it is an optimization hint that cannot change the generated dataset.
+
+The loader rejects constructs that still require engine primitives rather than silently dropping them: `rr:sqlQuery` (and therefore `rr:sqlVersion`), non-constant `rr:graphMap`, non-constant `rr:predicateMap`, and catalog-qualified table names. SQL `TIME`/`TIME WITH TIME ZONE` columns are also rejected because the engine has no native `xsd:time` class. These are explicit engine-deferred limitations, not claims of full W3C processor conformance; `docs/r2rml-conformance.md` audits every section of the Recommendation and gives a reason for each one that remains open.

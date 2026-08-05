@@ -1,5 +1,7 @@
 package cz.iocb.sparql.mapping.r2rml.model;
 
+import java.util.List;
+
 
 /**
  * The source relation of an R2RML TriplesMap ({@code rr:logicalTable}): either
@@ -25,15 +27,16 @@ public sealed interface LogicalTable
 
     /**
      * {@code rr:logicalTable [ rr:sqlQuery "SELECT ..." ; rr:sqlVersion <...> ]}.
-     * {@code sqlVersion} is the optional {@code rr:sqlVersion} identifier (IRI
-     * or literal lexical form); {@code null} when absent.
+     * {@code rr:sqlVersion} may occur multiple times; the list is empty when absent.
      */
-    record SqlQuery(String query, String sqlVersion) implements LogicalTable
+    record SqlQuery(String query, List<String> sqlVersions) implements LogicalTable
     {
         public SqlQuery
         {
             if(query == null || query.isEmpty())
                 throw new IllegalArgumentException("rr:sqlQuery must be non-empty");
+
+            sqlVersions = List.copyOf(sqlVersions);
         }
     }
 }

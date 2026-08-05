@@ -24,12 +24,12 @@ class IriClassPickerTest
     @Test
     void integerTemplateUsesTypedClassAndOriginalColumn() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("EMPNO", "int4"));
+        IriClassPicker picker = picker(Map.of("empno", "int4"));
         IriClassPicker.IriMapping mapping = picker.pick(T, "http://data.example.com/employee/{EMPNO}");
         IntegerUserIriClass iriClass = assertInstanceOf(IntegerUserIriClass.class, mapping.iriClass());
 
         assertInstanceOf(TableColumn.class, mapping.columns().get(0));
-        assertEquals("\"EMPNO\"", mapping.columns().get(0).toString());
+        assertEquals("\"empno\"", mapping.columns().get(0).toString());
         assertEquals(List.of("integer"), iriClass.getSqlTypes());
         assertTrue(iriClass.match(null, new IRI("http://data.example.com/employee/7369")));
         assertEquals("'7369'::integer",
@@ -40,7 +40,7 @@ class IriClassPickerTest
     @Test
     void integerTemplateSupportsRelativePrefixSuffixAndSignedTypeLimits() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("ID", "int2"));
+        IriClassPicker picker = picker(Map.of("id", "int2"));
         IntegerUserIriClass iriClass = assertInstanceOf(IntegerUserIriClass.class,
                 picker.pick(T, "people/{ID}/profile").iriClass());
 
@@ -57,7 +57,7 @@ class IriClassPickerTest
     @Test
     void identicalIntegerShapesShareOneClass() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("A", "int8", "B", "int8"));
+        IriClassPicker picker = picker(Map.of("a", "int8", "b", "int8"));
 
         assertSame(picker.pick(T, "http://example/{A}").iriClass(),
                 picker.pick(T, "http://example/{B}").iriClass());
@@ -67,12 +67,12 @@ class IriClassPickerTest
     @Test
     void templateIsPercentEncodedAndResolved() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("NAME", "varchar"));
+        IriClassPicker picker = picker(Map.of("name", "varchar"));
         IriClassPicker.IriMapping mapping = picker.pick(T, "people/{NAME}/profile");
         String sql = mapping.columns().get(0).toString();
 
         assertSame(GeneratedIriClass.INSTANCE, mapping.iriClass());
-        assertTrue(sql.contains("regexp_split_to_table((\"NAME\")::varchar, '')"), sql);
+        assertTrue(sql.contains("regexp_split_to_table((\"name\")::varchar, '')"), sql);
         assertTrue(sql.contains("sparql.encode_for_uri_string(r2rml_char)"), sql);
         assertTrue(sql.contains("'http://base.example/'::varchar"), sql);
         assertTrue(sql.contains("'/profile'::varchar"), sql);
@@ -82,31 +82,31 @@ class IriClassPickerTest
     @Test
     void compoundTemplateIsSupported() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("A", "int4", "B", "varchar"));
+        IriClassPicker picker = picker(Map.of("a", "int4", "b", "varchar"));
         String sql = picker.pick(T, "http://example/{A}/x/{B}").columns().get(0).toString();
 
-        assertTrue(sql.contains("regexp_split_to_table((\"A\")::varchar, '')"), sql);
-        assertTrue(sql.contains("regexp_split_to_table((\"B\")::varchar, '')"), sql);
+        assertTrue(sql.contains("regexp_split_to_table((\"a\")::varchar, '')"), sql);
+        assertTrue(sql.contains("regexp_split_to_table((\"b\")::varchar, '')"), sql);
     }
 
 
     @Test
     void repeatedIntegerPlaceholderUsesCompleteIriFallback() throws Exception
     {
-        IriClassPicker.IriMapping mapping = picker(Map.of("A", "int4")).pick(T, "http://example/{A}/{A}");
+        IriClassPicker.IriMapping mapping = picker(Map.of("a", "int4")).pick(T, "http://example/{A}/{A}");
 
         assertSame(GeneratedIriClass.INSTANCE, mapping.iriClass());
-        assertTrue(mapping.columns().get(0).toString().contains("\"A\""));
+        assertTrue(mapping.columns().get(0).toString().contains("\"a\""));
     }
 
 
     @Test
     void columnIriUsesBaseWithoutPercentEncoding() throws Exception
     {
-        IriClassPicker picker = picker(Map.of("ISBN", "varchar"));
+        IriClassPicker picker = picker(Map.of("isbn", "varchar"));
         String sql = picker.pickForColumn(T, "ISBN").columns().get(0).toString();
 
-        assertTrue(sql.contains("'http://base.example/'::varchar || (\"ISBN\")::varchar"), sql);
+        assertTrue(sql.contains("'http://base.example/'::varchar || (\"isbn\")::varchar"), sql);
         assertTrue(!sql.contains("encode_for_uri"), sql);
     }
 

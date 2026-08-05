@@ -24,6 +24,7 @@ class R2RMLParserTest
 {
     private static final String PREFIXES = """
             @prefix rr: <http://www.w3.org/ns/r2rml#>.
+            @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>.
             @prefix ex: <http://example.com/ns#>.
             @prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
             """;
@@ -43,7 +44,7 @@ class R2RMLParserTest
         TriplesMap tm = assertParses(ttl).get(0);
         LogicalTable.SqlQuery sq = assertInstanceOf(LogicalTable.SqlQuery.class, tm.logicalTable());
         assertEquals("SELECT 1", sq.query());
-        assertNull(sq.sqlVersion());
+        assertEquals(List.of(), sq.sqlVersions());
     }
 
 
@@ -66,13 +67,29 @@ class R2RMLParserTest
     void sqlVersionCapturedOnSqlQuery()
     {
         String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1";
+                                        rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008>,
+                                                      <http://example.com/sql/dialect> ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
                 """;
 
         TriplesMap tm = assertParses(ttl).get(0);
         LogicalTable.SqlQuery sq = assertInstanceOf(LogicalTable.SqlQuery.class, tm.logicalTable());
-        assertEquals("http://www.w3.org/ns/r2rml#SQL2008", sq.sqlVersion());
+        assertEquals(Set.of("http://www.w3.org/ns/r2rml#SQL2008", "http://example.com/sql/dialect"),
+                Set.copyOf(sq.sqlVersions()));
+    }
+
+
+    @Test
+    void literalSqlVersionRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1"; rr:sqlVersion "SQL2008" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("rr:sqlVersion"), () -> "message: " + ex.getMessage());
     }
 
 
@@ -82,7 +99,7 @@ class R2RMLParserTest
         // The engine cannot back a table with a SQL query yet, so translation
         // rejects it with a clear, sqlQuery-mentioning error.
         R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class,
-                () -> R2RMLTranslator.resolveTable(new LogicalTable.SqlQuery("SELECT 1", null)));
+                () -> R2RMLTranslator.resolveTable(new LogicalTable.SqlQuery("SELECT 1", List.of())));
         assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());
     }
 
@@ -201,12 +218,32 @@ class R2RMLParserTest
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "rr:predicateMap [ rr:template \"http://ex/{X}\" ]",
-            "rr:predicate \"literal\""
+            "rr:predicate \"literal\"",
+            "rr:predicateMap [ rr:constant \"literal\" ]",
+            "rr:predicateMap [ ]"
     })
     void invalidPredicateMapsAreRejected(String predicate)
     {
-        String ttl = PREFIXES + ("""
+        assertThrows(R2RMLSyntaxException.class, () -> parse(predicateObjectMapping(predicate)));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:predicateMap [ rr:template \"http://ex/{X}\" ]",
+            "rr:predicateMap [ rr:column \"X\" ]"
+    })
+    void nonConstantPredicateMapsAreReportedAsUnsupported(String predicate)
+    {
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class,
+                () -> parse(predicateObjectMapping(predicate)));
+        assertTrue(ex.getMessage().contains("rr:predicateMap"), () -> "message: " + ex.getMessage());
+    }
+
+
+    private static String predicateObjectMapping(String predicate)
+    {
+        return PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ];
                       rr:predicateObjectMap [
@@ -214,8 +251,6 @@ class R2RMLParserTest
                           rr:objectMap [ rr:column "Y" ];
                       ].
                 """).formatted(predicate);
-
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
     }
 
 
@@ -270,7 +305,7 @@ class R2RMLParserTest
 
 
     @Test
-    void inverseExpressionRejected()
+    void inverseExpressionIsAcceptedAndIgnored() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -280,7 +315,25 @@ class R2RMLParserTest
                       ].
                 """;
 
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        TriplesMap tm = parse(ttl).get(0);
+        assertEquals("X", tm.subject().column());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:subjectMap [ rr:constant ex:s; rr:inverseExpression \"{X} = value\" ]",
+            "rr:subjectMap [ rr:column \"X\"; rr:inverseExpression ex:notALiteral ]",
+            "rr:subjectMap [ rr:column \"X\"; rr:inverseExpression \"  \" ]"
+    })
+    void malformedInverseExpressionsAreRejected(String subjectMap)
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      %s.
+                """).formatted(subjectMap);
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
         assertTrue(ex.getMessage().contains("inverseExpression"), () -> "message: " + ex.getMessage());
     }
 
@@ -711,7 +764,7 @@ class R2RMLParserTest
 
 
     @Test
-    void graphOnObjectMapIsReportedAsUnsupported()
+    void graphOnObjectMapIsReportedAsMalformed()
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -722,7 +775,40 @@ class R2RMLParserTest
                       ].
                 """;
 
-        assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void dynamicGraphMapOnObjectMapIsReportedAsMalformed()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [
+                          rr:predicate ex:p;
+                          rr:objectMap [
+                              rr:column "Y";
+                              rr:graphMap [ rr:template "http://ex/graph/{G}" ];
+                          ];
+                      ].
+                """;
+
+        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+    }
+
+
+    @Test
+    void rdfTypeTriplesMapHasNoEffect()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ].
+
+                <#AnnotationOnly> rdf:type rr:TriplesMap.
+                """;
+
+        assertEquals(1, assertParses(ttl).size());
     }
 
 

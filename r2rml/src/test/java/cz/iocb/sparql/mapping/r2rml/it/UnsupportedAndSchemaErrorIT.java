@@ -1,9 +1,14 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.request.RdfNode;
+import cz.iocb.sparql.engine.request.TypedLiteral;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
@@ -171,8 +176,8 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("unsupported datatype on a constant literal is rejected")
-    void unsupportedConstantLiteralDatatypeRejected()
+    @DisplayName("a constant literal keeps a datatype the engine has no class for")
+    void constantLiteralWithAnEngineUnknownDatatypeIsReturnedUnchanged() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.book" ];
@@ -180,7 +185,10 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:year; rr:object "2000"^^xsd:gYear ].
                 """;
 
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("gYear"), () -> "message: " + ex.getMessage());
+        List<List<RdfNode>> r = loadAndQuery(ttl, "SELECT ?y WHERE { ?s <http://example.com/ns#year> ?y } LIMIT 1");
+
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, r.get(0).get(0));
+        assertEquals("2000", lit.getValue());
+        assertEquals("http://www.w3.org/2001/XMLSchema#gYear", lit.getDatatype().getValue());
     }
 }

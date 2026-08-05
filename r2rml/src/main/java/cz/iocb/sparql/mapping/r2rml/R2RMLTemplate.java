@@ -170,11 +170,19 @@ final class R2RMLTemplate
     }
 
 
+    /** Returns SQL for the value's natural RDF lexical form (R2RML 10.2). */
     static String naturalLexicalSql(String columnSql, String sqlType)
     {
         return switch(sqlType)
         {
             case "timestamp" -> "replace((" + columnSql + ")::varchar, ' ', 'T')";
+            case "timestamptz" ->
+                "(replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, ' ', 'T') || 'Z')";
+            case "bool" -> "(CASE WHEN " + columnSql + " THEN 'true' WHEN NOT " + columnSql + " THEN 'false' END)";
+            case "float4", "float8" -> "(CASE WHEN " + columnSql + " = 'Infinity'::float8 THEN 'INF' WHEN " + columnSql
+                    + " = '-Infinity'::float8 THEN '-INF' WHEN " + columnSql + " = 'NaN'::float8 THEN 'NaN' ELSE ("
+                    + columnSql + ")::varchar END)";
+
             default -> "(" + columnSql + ")::varchar";
         };
     }

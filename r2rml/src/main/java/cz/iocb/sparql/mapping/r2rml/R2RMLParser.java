@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.jena.langtagx.LangTagX;
 import org.apache.jena.rdf.model.Literal;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
@@ -39,19 +40,27 @@ final class R2RMLParser
     }
 
 
-    List<TriplesMap> parse(InputStream r2rmlTurtle, String baseIri) throws R2RMLParseException
+    /** Parses Turtle using {@code documentBaseIri} for relative IRIs. */
+    List<TriplesMap> parse(InputStream r2rmlTurtle, String documentBaseIri) throws R2RMLParseException
     {
         Model model = ModelFactory.createDefaultModel();
 
         try
         {
-            RDFDataMgr.read(model, r2rmlTurtle, baseIri, Lang.TURTLE);
+            RDFDataMgr.read(model, r2rmlTurtle, documentBaseIri, Lang.TURTLE);
         }
         catch(RiotException e)
         {
             throw new R2RMLSyntaxException("invalid R2RML Turtle: " + e.getMessage(), e);
         }
 
+        return parse(model);
+    }
+
+
+    List<TriplesMap> parse(Model model) throws R2RMLParseException
+    {
+        scanInverseExpressions(model);
         scanForUnsupported(model);
         scanForMalformedLogicalTable(model);
 
@@ -59,20 +68,42 @@ final class R2RMLParser
     }
 
 
-    private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
+    /** Validates and ignores optional {@code rr:inverseExpression} hints. */
+    private void scanInverseExpressions(Model model) throws R2RMLSyntaxException
     {
-        StmtIterator inv = model.listStatements(null, R2RMLVocab.inverseExpression, (RDFNode) null);
+        StmtIterator it = model.listStatements(null, R2RMLVocab.inverseExpression, (RDFNode) null);
         try
         {
-            if(inv.hasNext())
-                throw new R2RMLUnsupportedException(
-                        "rr:inverseExpression is not supported (subject: " + inv.next().getSubject() + ")");
+            while(it.hasNext())
+            {
+                Statement s = it.next();
+                Resource owner = s.getSubject();
+
+                if(!s.getObject().isLiteral())
+                    throw new R2RMLSyntaxException(
+                            "rr:inverseExpression must be a literal (subject: " + owner + ")");
+
+                if(s.getObject().asLiteral().getLexicalForm().isBlank())
+                    throw new R2RMLSyntaxException(
+                            "rr:inverseExpression must not be empty (subject: " + owner + ")");
+
+                // R2RML 7.7 permits it only on column- or template-valued term maps.
+                if(!owner.hasProperty(R2RMLVocab.column) && !owner.hasProperty(R2RMLVocab.template))
+                    throw new R2RMLSyntaxException("rr:inverseExpression requires a column-valued or "
+                            + "template-valued term map (subject: " + owner + ")");
+
+                singleStatement(owner, R2RMLVocab.inverseExpression);
+            }
         }
         finally
         {
-            inv.close();
+            it.close();
         }
+    }
 
+
+    private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
+    {
         // Non-constant graph maps — engine QuadMapping only supports constant
         // graphs. A graphMap node with rr:template or rr:column instead of
         // rr:constant is a non-constant graph map.
@@ -88,7 +119,8 @@ final class R2RMLParser
                     continue;
 
                 Resource g = v.asResource();
-                if(g.hasProperty(R2RMLVocab.template) || g.hasProperty(R2RMLVocab.column))
+                if((g.hasProperty(R2RMLVocab.template) || g.hasProperty(R2RMLVocab.column))
+                        && !model.contains(null, R2RMLVocab.objectMap, s.getSubject()))
                     throw new R2RMLUnsupportedException(
                             "non-constant rr:graphMap (rr:template / rr:column) is not supported (subject: "
                                     + s.getSubject() + ")");
@@ -136,20 +168,14 @@ final class R2RMLParser
     }
 
 
+    /** Finds triples maps from all defining properties, including malformed maps without a logical table. */
     private List<TriplesMap> collectTriplesMaps(Model model) throws R2RMLParseException
     {
-        // The set of TriplesMap subjects = anything with an rr:logicalTable property.
         Set<Resource> tmSubjects = new HashSet<>();
-        StmtIterator it = model.listStatements(null, R2RMLVocab.logicalTable, (RDFNode) null);
-        try
-        {
-            while(it.hasNext())
-                tmSubjects.add(it.next().getSubject());
-        }
-        finally
-        {
-            it.close();
-        }
+
+        for(Property defining : List.of(R2RMLVocab.logicalTable, R2RMLVocab.subjectMap, R2RMLVocab.subject,
+                R2RMLVocab.predicateObjectMap))
+            collectSubjects(model, defining, null, tmSubjects);
 
         List<TriplesMap> tms = new ArrayList<>();
         for(Resource tm : tmSubjects)
@@ -158,8 +184,26 @@ final class R2RMLParser
     }
 
 
+    private static void collectSubjects(Model model, Property property, RDFNode value, Set<Resource> into)
+    {
+        StmtIterator it = model.listStatements(null, property, value);
+        try
+        {
+            while(it.hasNext())
+                into.add(it.next().getSubject());
+        }
+        finally
+        {
+            it.close();
+        }
+    }
+
+
     private TriplesMap parseTriplesMap(Resource tm) throws R2RMLParseException
     {
+        if(!tm.hasProperty(R2RMLVocab.logicalTable))
+            throw new R2RMLSyntaxException("triples map is missing rr:logicalTable (subject: " + tm + ")");
+
         Resource logicalTable = requiredResource(tm, R2RMLVocab.logicalTable, "rr:logicalTable");
         LogicalTable table = parseLogicalTable(logicalTable);
 
@@ -206,13 +250,24 @@ final class R2RMLParser
 
         String query = requiredString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
 
-        RDFNode ver = firstNode(lt, R2RMLVocab.sqlVersion);
-        String sqlVersion = null;
-        if(ver != null)
-            sqlVersion = ver.isURIResource() ? ver.asResource().getURI()
-                    : ver.isLiteral() ? ver.asLiteral().getLexicalForm() : null;
+        List<String> sqlVersions = new ArrayList<>();
+        StmtIterator vit = lt.listProperties(R2RMLVocab.sqlVersion);
+        try
+        {
+            while(vit.hasNext())
+            {
+                RDFNode ver = vit.next().getObject();
+                if(!ver.isURIResource())
+                    throw new R2RMLSyntaxException("rr:sqlVersion must be an IRI (subject: " + lt + ")");
+                sqlVersions.add(ver.asResource().getURI());
+            }
+        }
+        finally
+        {
+            vit.close();
+        }
 
-        return new LogicalTable.SqlQuery(query, sqlVersion);
+        return new LogicalTable.SqlQuery(query, sqlVersions);
     }
 
 
@@ -285,10 +340,12 @@ final class R2RMLParser
     /**
      * Collects every predicate IRI on {@code pom}, accepting both the shortcut
      * {@code rr:predicate <IRI>} and the verbose {@code rr:predicateMap [ rr:constant <IRI> ]}.
-     * Non-constant predicate maps (column/template-valued) are rejected: the
-     * engine's predicate position is a constant IRI.
+     * A predicate map is a general term map, so {@code rr:column} and
+     * {@code rr:template} are valid R2RML — but the engine's predicate position
+     * is a {@code ConstantIriMapping}, so they are reported as unsupported
+     * rather than as malformed.
      */
-    private List<String> parsePredicates(Resource pom) throws R2RMLSyntaxException
+    private List<String> parsePredicates(Resource pom) throws R2RMLParseException
     {
         List<String> predicates = new ArrayList<>();
 
@@ -314,9 +371,17 @@ final class R2RMLParser
             while(pmit.hasNext())
             {
                 Resource pm = resourceOf(pmit.next().getObject(), "rr:predicateMap", pom);
+
+                if(pm.hasProperty(R2RMLVocab.column) || pm.hasProperty(R2RMLVocab.template))
+                    throw new R2RMLUnsupportedException("non-constant rr:predicateMap (rr:column / rr:template) is "
+                            + "not supported: the engine's predicate position is a constant IRI (subject: " + pm + ")");
+
                 RDFNode cn = optionalNode(pm, R2RMLVocab.constant);
-                if(cn == null || !cn.isURIResource())
-                    throw new R2RMLSyntaxException("rr:predicateMap requires rr:constant <IRI> (subject: " + pm + ")");
+                if(cn == null)
+                    throw new R2RMLSyntaxException("rr:predicateMap must specify exactly one of rr:constant, "
+                            + "rr:column, rr:template (subject: " + pm + ")");
+                if(!cn.isURIResource())
+                    throw new R2RMLSyntaxException("rr:predicateMap rr:constant must be an IRI (subject: " + pm + ")");
                 predicates.add(cn.asResource().getURI());
             }
         }
@@ -335,8 +400,9 @@ final class R2RMLParser
 
     /**
      * Parses every object map on {@code pom} (verbose {@code rr:objectMap} and
-     * shortcut {@code rr:object}). Object-map-level {@code rr:graph} /
-     * {@code rr:graphMap} is not supported.
+     * shortcut {@code rr:object}). R2RML associates graph maps with subject maps
+     * and predicate-object maps only, so an object-map-level {@code rr:graph} /
+     * {@code rr:graphMap} is malformed rather than unsupported.
      */
     private List<ObjectMapSpec> parseObjectMaps(Resource pom) throws R2RMLParseException
     {
@@ -349,8 +415,9 @@ final class R2RMLParser
         for(Resource om : omResources)
         {
             if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
-                throw new R2RMLUnsupportedException(
-                        "rr:graph / rr:graphMap on rr:objectMap is not supported (subject: " + om + ")");
+                throw new R2RMLSyntaxException("rr:graph / rr:graphMap is not allowed on an object map; R2RML "
+                        + "associates graph maps with subject maps and predicate-object maps only (subject: " + om
+                        + ")");
             objects.add(parseObjectMap(om));
         }
 
@@ -450,6 +517,10 @@ final class R2RMLParser
         }
 
         String language = optionalString(om, R2RMLVocab.language);
+
+        if(language != null && !LangTagX.checkLanguageTag(language))
+            throw new R2RMLSyntaxException(
+                    "rr:language \"" + language + "\" is not a well-formed language tag (subject: " + om + ")");
 
         // Mutual exclusion + term-type compatibility (also enforced by TermObject's
         // canonical constructor — checking here lets us throw R2RMLSyntaxException
@@ -704,18 +775,6 @@ final class R2RMLParser
         {
             it.close();
         }
-    }
-
-
-    /**
-     * Returns one value of a property that R2RML permits to be multi-valued
-     * (e.g. {@code rr:sqlVersion}), or {@code null} if absent. Unlike
-     * {@link #optionalNode} it does not enforce single cardinality.
-     */
-    private static RDFNode firstNode(Resource r, Property p)
-    {
-        Statement s = r.getProperty(p);
-        return s == null ? null : s.getObject();
     }
 
 
