@@ -111,9 +111,9 @@ use one value for both, and a further overload accepts an already parsed Jena
 ### 4.3 Data Errors — ❌ Non-conformant
 
 The Recommendation requires an operation that inspects or returns an invalid
-generated RDF term to abort and report an error. Datatype overrides now do this
-for the recognised datatype lexical spaces, but generated IRIs are still
-returned unchecked.
+generated RDF term to abort and report an error. The loader avoids row-time
+datatype parsing by rejecting overrides that are not natively compatible with
+the source SQL type, but generated IRIs are still returned unchecked.
 
 **Open — invalid generated IRIs are returned without validation.**
 *Engine-blocked.* Column- and template-valued IRI maps can pass arbitrary
@@ -126,15 +126,13 @@ hottest path. Note that this is reachable only through `rr:column` with term
 type `rr:IRI` and through the fixed text of a template: template substitutions
 are already percent-encoded to be IRI-safe under Section 7.3.
 
-**Addressed — ill-typed literals from datatype overrides.** A datatype override
-is now built from the value's natural lexical form and validates the recognised
-XSD lexical spaces before returning it. This includes exact boolean validation
-(`true`, `false`, `1`, `0` only), the engine-native integer types, decimal and
-floating-point forms, date/dateTime/time, and `hexBinary`. A value outside the
-lexical or value space aborts the query with a propagated database error, which
-is the operation-abort-and-report behavior this section requires. The mapping
-keeps the validated lexical form for result serialization and a parsed native
-value for SPARQL comparisons and arithmetic.
+**Deliberately unsupported — lexical datatype conversion.** Column- and
+template-valued overrides are accepted only for the natural datatype,
+`xsd:string`, or a built-in datatype whose native PostgreSQL storage matches the
+source. Cases such as varchar/`xsd:integer`, numeric/`xsd:integer`, and
+timestamp/`xsd:date` fail while the mapping is loaded. This prevents corrupt
+literals but does not implement the Recommendation's required per-row data-error
+behavior for those otherwise valid mappings.
 
 ### 4.4 Default Mappings — ℹ️ Not applicable
 
@@ -301,18 +299,14 @@ cardinality and mutual exclusion with `rr:datatype`, validates the value as a
 well-formed BCP 47 language tag through Jena's `LangTagX`, and the result path
 emits language-tagged literals.
 
-### 7.6 Typed Literals (`rr:datatype`) — ✅ Conformant
+### 7.6 Typed Literals (`rr:datatype`) — ⚠️ Partial
 
 The parser permits at most one IRI-valued `rr:datatype` and restricts it to
-literal term maps without a language tag. Any datatype IRI is now accepted: the
-engine's built-in class is used where one exists, and every other IRI — the
-Recommendation's `xsd:positiveInteger` example included — is served by a
-varchar-backed `UserLiteralClass` over the value's natural lexical form, which
-is exactly the term Section 10.3 prescribes. For built-in datatypes, an
-additional lexical-backed class preserves that exact form in results while
-exposing the parsed engine class for normal SPARQL semantics. Recognised XSD
-lexical and value spaces are validated, including `xsd:time` and
-`xsd:hexBinary`, and invalid values abort the operation.
+literal term maps without a language tag. Typed constant literals accept any
+datatype IRI. Dynamic column and template maps are narrower: natural datatypes,
+`xsd:string`, and built-in datatypes with matching native PostgreSQL storage are
+accepted; conversions and custom datatype IRIs are rejected. Thus the syntax is
+covered but the full dynamic semantics required by Section 10.3 are not.
 
 ### 7.7 Inverse Expressions (`rr:inverseExpression`) — ✅ Conformant
 
@@ -408,24 +402,20 @@ under Section 10.3.
 **Open — SQL time values are unsupported.** *Engine-blocked.* R2RML maps SQL
 `TIME` to `xsd:time`, but the engine has no native `xsd:time` literal class.
 The loader therefore rejects PostgreSQL `time` and `timetz` columns instead of
-exposing a wrong natural mapping. An explicit `xsd:time` override on a
-string-valued term map remains supported and validated.
+exposing a wrong natural mapping. An explicit `xsd:time` override on a dynamic
+string-valued term map is also rejected because the engine has no native class.
 
-### 10.3 Datatype-override Mapping of SQL Values — ✅ Conformant
+### 10.3 Datatype-override Mapping of SQL Values — ⚠️ Partial
 
-Overrides now behave as specified: the loader takes the SQL value's natural RDF
-lexical form and applies the requested datatype IRI to it, instead of casting
-the value to the datatype's preferred SQL type. A timestamp overridden to
-`xsd:string` therefore keeps its `xsd:dateTime` lexical form with the `T`
-separator, and any datatype IRI is accepted, using the engine's built-in class
-where one exists and a `UserLiteralClass` otherwise. Conversions that do reach a
-built-in SQL type retain both representations: the exact lexical form is used
-for the result term, while a parsed native value preserves comparison,
-ordering and arithmetic behavior. Exact lexical guards cover boolean, numeric,
-date/time and hexadecimal forms; incompatible values abort and report a data
-error instead of being coerced. Thus a timestamp overridden to `xsd:date`
-raises rather than silently dropping its time, while `"01"` overridden to
-`xsd:integer` is returned unchanged and still compares numerically as one.
+The natural datatype and `xsd:string` paths behave as specified; for example, a
+timestamp overridden to `xsd:string` keeps the natural `T` separator. Native
+storage pairs such as `int4`/`xsd:int`, `int8`/`xsd:long`,
+`numeric`/`xsd:decimal`, and `float4`/`xsd:float` are also supported directly.
+All overrides requiring lexical conversion or validation are rejected while
+loading the mapping. Consequently varchar/`xsd:integer`,
+numeric/`xsd:integer`, timestamp/`xsd:date`, custom dynamic datatypes, and typed
+literal templates are valid R2RML constructs outside this implementation's
+supported subset.
 
 ### 10.4 Non-String Columns in String Contexts — ⚠️ Partial
 
@@ -533,10 +523,9 @@ cases supporting this audit's conclusions are:
 | a one-part name resolves only in the default schema | `LogicalTableIT` |
 | `_` in a table name is not a metadata wildcard | `LogicalTableIT` |
 | an `xsd:string` override keeps the natural lexical form | `ObjectLiteralIT` |
-| an `xsd:integer` override on a fractional value raises a data error | `ObjectLiteralIT` |
-| a built-in override preserves lexical spelling and native SPARQL semantics | `ObjectLiteralIT` |
-| invalid `xsd:boolean`, `xsd:date` and `xsd:hexBinary` overrides abort | `ObjectLiteralIT` |
-| a datatype outside the engine's built-in set is generated | `ObjectLiteralIT` |
+| incompatible datatype overrides fail while loading the mapping | `LiteralClassPickerTest`, `ObjectLiteralIT` |
+| native SQL/datatype pairs use the engine's dedicated built-in classes | `LiteralClassPickerTest`, `ObjectLiteralIT` |
+| dynamic custom datatypes and typed numeric templates are rejected | `ObjectLiteralIT` |
 | a constant literal keeps such a datatype unchanged | `UnsupportedAndSchemaErrorIT` |
 | explicit `rdf:type rr:TriplesMap` has no processing effect | `R2RMLParserTest` |
 | an object-map graph map is reported as malformed | `R2RMLParserTest` |

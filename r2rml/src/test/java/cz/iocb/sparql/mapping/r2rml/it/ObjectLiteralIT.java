@@ -117,12 +117,13 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("rr:datatype xsd:integer on a fractional column raises a data error")
-    void datatypeIntegerOnFractionalColumnRaisesADataError()
+    @DisplayName("rr:datatype xsd:integer is rejected on a numeric column")
+    void datatypeIntegerOnFractionalColumnIsRejected()
     {
         Exception ex = assertThrows(Exception.class, () -> objectFor("c_numeric", "; rr:datatype xsd:integer"));
 
-        assertTrue(rootMessage(ex).contains("R2RML data error"), () -> "message: " + rootMessage(ex));
+        assertTrue(rootMessage(ex).contains("incompatible with SQL type 'numeric'"),
+                () -> "message: " + rootMessage(ex));
     }
 
 
@@ -148,32 +149,24 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("a datatype the engine has no class for is still generated")
-    void datatypeOutsideTheBuiltinSetIsGenerated() throws Exception
+    @DisplayName("a datatype without native SQL storage is rejected for a column map")
+    void datatypeOutsideTheBuiltinSetIsRejected()
     {
-        RdfNode node = objectFor("c_int", "; rr:datatype xsd:positiveInteger");
-
-        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "positiveInteger", lit.getDatatype().getValue());
-        assertEquals("42", lit.getValue());
+        assertThrows(Exception.class, () -> objectFor("c_int", "; rr:datatype xsd:positiveInteger"));
     }
 
 
     @Test
-    @DisplayName("rr:datatype xsd:decimal casts an integer column")
-    void datatypeDecimalOnIntegerColumn() throws Exception
+    @DisplayName("rr:datatype xsd:decimal is rejected on an integer column")
+    void datatypeDecimalOnIntegerColumnIsRejected()
     {
-        RdfNode node = objectFor("c_int", "; rr:datatype xsd:decimal");
-
-        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "decimal", lit.getDatatype().getValue());
-        assertEquals("42", lit.getValue());
+        assertThrows(Exception.class, () -> objectFor("c_int", "; rr:datatype xsd:decimal"));
     }
 
 
     @Test
-    @DisplayName("a built-in override preserves lexical spelling and numeric semantics")
-    void datatypeIntegerPreservesLexicalSpellingAndNumericSemantics() throws Exception
+    @DisplayName("a built-in numeric override is rejected on character storage")
+    void datatypeIntegerOnCharacterStorageIsRejected()
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
@@ -184,42 +177,39 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        assertRows(loadAndQuery(ttl, EX + """
-                SELECT ?v WHERE {
-                    <http://ex/t/1> ex:v ?v .
-                    FILTER(?v = 1)
-                }
-                """), row("\"01\"^^<" + XSD + "integer>"));
+        assertThrows(Exception.class, () -> loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"));
     }
 
 
     @Test
-    @DisplayName("an incompatible timestamp-to-date override raises a data error")
-    void datatypeDateOnTimestampRaisesADataError()
+    @DisplayName("an incompatible timestamp-to-date override is rejected")
+    void datatypeDateOnTimestampIsRejected()
     {
         assertThrows(Exception.class, () -> objectFor("c_ts", "; rr:datatype xsd:date"));
     }
 
 
     @Test
-    @DisplayName("xsd:hexBinary rejects a value outside its lexical space")
-    void datatypeHexBinaryRejectsInvalidLexicalForm()
+    @DisplayName("xsd:hexBinary is rejected without native SQL storage")
+    void datatypeHexBinaryIsRejected()
     {
         Exception ex = assertThrows(Exception.class,
                 () -> objectFor("c_bad_hex", "; rr:datatype xsd:hexBinary"));
 
-        assertTrue(rootMessage(ex).contains("R2RML data error"), () -> "message: " + rootMessage(ex));
+        assertTrue(rootMessage(ex).contains("datatype conversion is not supported"),
+                () -> "message: " + rootMessage(ex));
     }
 
 
     @Test
-    @DisplayName("xsd:boolean rejects PostgreSQL-only boolean spellings")
-    void datatypeBooleanRejectsNonXsdLexicalForm()
+    @DisplayName("xsd:boolean is rejected on character storage")
+    void datatypeBooleanOnCharacterStorageIsRejected()
     {
         Exception ex = assertThrows(Exception.class,
                 () -> objectFor("c_varchar", "; rr:datatype xsd:boolean"));
 
-        assertTrue(rootMessage(ex).contains("R2RML data error"), () -> "message: " + rootMessage(ex));
+        assertTrue(rootMessage(ex).contains("incompatible with SQL type 'varchar'"),
+                () -> "message: " + rootMessage(ex));
     }
 
 
@@ -243,8 +233,8 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("a literal template can be overridden to a numeric datatype")
-    void typedLiteralTemplate() throws Exception
+    @DisplayName("a literal template cannot be overridden to a numeric datatype")
+    void typedLiteralTemplateIsRejected()
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
@@ -255,9 +245,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        assertRows(loadAndQuery(ttl, EX
-                + "SELECT ?v WHERE { <http://ex/t/1> ex:v ?v . FILTER(?v = 42) }"),
-                row("\"042\"^^<" + XSD + "integer>"));
+        assertThrows(Exception.class, () -> loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"));
     }
 
 
