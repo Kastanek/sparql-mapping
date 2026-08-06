@@ -9,9 +9,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("R2RML blank-node objects")
 class BlankNodeObjectIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-
-
     @ParameterizedTest(name = "blank-node identity from {0}")
     @ValueSource(strings = { "id", "name" })
     void columnBlankNodeMatchesSubject(String column) throws Exception

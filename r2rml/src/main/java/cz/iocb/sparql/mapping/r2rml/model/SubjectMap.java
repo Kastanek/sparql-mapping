@@ -1,38 +1,37 @@
 package cz.iocb.sparql.mapping.r2rml.model;
 
 import java.util.List;
+import java.util.Objects;
 
 
 /**
  * Parsed {@code rr:subjectMap}.
  *
- * <p>Exactly one of {@code template}, {@code column}, {@code constantIri} is set
- * (enforced by {@link #of}); the others are {@code null}. {@code termType} is
- * either {@link TermType#IRI} (default) or {@link TermType#BLANK_NODE}.
+ * <p>{@code source} is a template, column, or constant IRI. Literal constants
+ * are valid only in object maps. {@code termType} is either
+ * {@link TermType#IRI} (default) or {@link TermType#BLANK_NODE}.
  *
  * @param termType    {@link TermType#IRI} or {@link TermType#BLANK_NODE}
- * @param template    {@code rr:template} string; nullable
- * @param column      {@code rr:column} name; nullable
- * @param constantIri {@code rr:constant} IRI value (subject maps cannot have
- *                    constant literals); nullable
+ * @param source      the subject term's template, column, or constant IRI source
  * @param classes     IRIs from any {@code rr:class} statements
  * @param graphIris   IRIs from any {@code rr:graph} / {@code rr:graphMap[rr:constant]}
  *                    statements; a {@code null} element denotes
  *                    {@code rr:defaultGraph}, and an empty list means no graph
  *                    map was given (also the default graph)
  */
-public record SubjectMap(TermType termType, String template, String column, String constantIri,
-        List<String> classes, List<String> graphIris)
+public record SubjectMap(TermType termType, TermSource source, List<String> classes, List<String> graphIris)
 {
     public SubjectMap
     {
-        int sources = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constantIri != null ? 1 : 0);
-
-        if(sources != 1)
-            throw new IllegalArgumentException(
-                    "SubjectMap requires exactly one of template/column/constantIri");
+        Objects.requireNonNull(source, "subject term source");
 
         if(termType != TermType.IRI && termType != TermType.BLANK_NODE)
             throw new IllegalArgumentException("SubjectMap termType must be IRI or BLANK_NODE, got " + termType);
+
+        if(source instanceof TermSource.ConstantLiteral)
+            throw new IllegalArgumentException("SubjectMap cannot use a literal constant");
+
+        if(source instanceof TermSource.ConstantIri && termType != TermType.IRI)
+            throw new IllegalArgumentException("a subject IRI constant requires IRI term type");
     }
 }

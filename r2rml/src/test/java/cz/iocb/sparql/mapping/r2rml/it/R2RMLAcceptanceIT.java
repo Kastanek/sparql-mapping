@@ -10,7 +10,6 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
     private static final String RDF_TYPE = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
     private static final String NS = "http://example.com/ns#";
     private static final String DATA = "http://data.example.com/";
-    private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
     private static final String ALL_TRIPLES = "SELECT ?s ?p ?o WHERE { ?s ?p ?o }";
 
 
@@ -75,11 +74,5 @@ class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
     private static String iriNs(String suffix)
     {
         return "<" + NS + suffix + ">";
-    }
-
-
-    private static String literal(String value)
-    {
-        return "\"" + value + "\"" + STRING;
     }
 }

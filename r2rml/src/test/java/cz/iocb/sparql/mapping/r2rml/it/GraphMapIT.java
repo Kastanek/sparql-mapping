@@ -9,10 +9,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML graph maps")
 class GraphMapIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-    private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
-
-
     @Test
     @DisplayName("rr:graph on the subject map routes triples into a named graph")
     void constantGraphViaRrGraph() throws Exception

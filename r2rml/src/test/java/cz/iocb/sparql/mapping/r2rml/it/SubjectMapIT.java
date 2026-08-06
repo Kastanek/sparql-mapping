@@ -9,9 +9,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML subject maps")
 class SubjectMapIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-
-
     @Test
     @DisplayName("rr:template subject over an integer column")
     void templateSubjectIntColumn() throws Exception

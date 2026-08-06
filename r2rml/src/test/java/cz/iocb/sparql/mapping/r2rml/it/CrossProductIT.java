@@ -13,10 +13,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML predicate/object cross product & graph union")
 class CrossProductIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-    private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
-
-
     @Test
     @DisplayName("multiple rr:predicate emit one triple per predicate")
     void multiplePredicates() throws Exception

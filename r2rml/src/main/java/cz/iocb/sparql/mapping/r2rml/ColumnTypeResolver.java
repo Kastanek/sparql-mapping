@@ -37,7 +37,7 @@ class ColumnTypeResolver
 
     String typeOf(Table table, String column) throws R2RMLSchemaException
     {
-        Map<String, String> cols = cache.computeIfAbsent(table, this::loadColumns);
+        Map<String, String> cols = columnsOf(table);
 
         String type = cols.get(column);
         if(type == null)
@@ -47,27 +47,39 @@ class ColumnTypeResolver
 
 
     /** Resolves an unqualified table in the connection's default schema. */
-    Table resolve(Table table)
+    Table resolve(Table table) throws R2RMLSchemaException
     {
         if(table.getSchema() != null)
         {
-            cache.computeIfAbsent(table, this::loadColumns);
+            columnsOf(table);
             return table;
         }
 
         loadDatabaseMetadata();
         if(currentSchema == null || currentSchema.isBlank())
-            throw new R2RMLSchemaRuntimeException(
+            throw new R2RMLSchemaException(
                     "the JDBC connection did not report a default schema for unqualified rr:tableName \""
                             + table.getName() + "\"");
 
         Table resolved = new Table(currentSchema, table.getName());
-        cache.computeIfAbsent(resolved, this::loadColumns);
+        columnsOf(resolved);
         return resolved;
     }
 
 
-    private Map<String, String> loadColumns(Table table)
+    private Map<String, String> columnsOf(Table table) throws R2RMLSchemaException
+    {
+        Map<String, String> columns = cache.get(table);
+        if(columns == null)
+        {
+            columns = loadColumns(table);
+            cache.put(table, columns);
+        }
+        return columns;
+    }
+
+
+    private Map<String, String> loadColumns(Table table) throws R2RMLSchemaException
     {
         loadDatabaseMetadata();
 
@@ -84,18 +96,18 @@ class ColumnTypeResolver
             }
 
             if(cols.isEmpty())
-                throw new R2RMLSchemaRuntimeException("table " + table + " has no columns or does not exist");
+                throw new R2RMLSchemaException("table " + table + " has no columns or does not exist");
 
             return cols;
         }
         catch(SQLException e)
         {
-            throw new R2RMLSchemaRuntimeException("failed to introspect table " + table + ": " + e.getMessage(), e);
+            throw new R2RMLSchemaException("failed to introspect table " + table + ": " + e.getMessage(), e);
         }
     }
 
 
-    private void loadDatabaseMetadata()
+    private void loadDatabaseMetadata() throws R2RMLSchemaException
     {
         if(metadataLoaded)
             return;
@@ -108,7 +120,7 @@ class ColumnTypeResolver
         }
         catch(SQLException e)
         {
-            throw new R2RMLSchemaRuntimeException("failed to read database metadata: " + e.getMessage(), e);
+            throw new R2RMLSchemaException("failed to read database metadata: " + e.getMessage(), e);
         }
     }
 
@@ -130,26 +142,5 @@ class ColumnTypeResolver
         }
 
         return pattern.toString();
-    }
-
-
-    /**
-     * Internal wrapper that lets {@link #loadColumns} surface failures through
-     * {@code computeIfAbsent}; unwrapped by {@link #typeOf}'s caller paths.
-     */
-    static final class R2RMLSchemaRuntimeException extends RuntimeException
-    {
-        // Throwable is Serializable; pinned so trivial edits don't break serialization compatibility.
-        private static final long serialVersionUID = 1L;
-
-        R2RMLSchemaRuntimeException(String message)
-        {
-            super(message);
-        }
-
-        R2RMLSchemaRuntimeException(String message, Throwable cause)
-        {
-            super(message, cause);
-        }
     }
 }

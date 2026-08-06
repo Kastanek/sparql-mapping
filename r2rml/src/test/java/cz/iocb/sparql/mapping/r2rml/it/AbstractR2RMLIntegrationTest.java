@@ -28,7 +28,7 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
  *
  * <p>Uses the Testcontainers <em>singleton container</em> pattern: a single
  * PostgreSQL + pgsparql container (built from {@code src/test/resources/docker})
- * is started once in a static initializer and shared by every {@code *IT} class
+ * is started once in a static initializer and shared by every {@code *IT} class.
  *
  * <p>Subclasses describe a scenario as an inline R2RML Turtle string, load it
  * with {@link #load(String)}, run a SPARQL query with {@link #rows}, and assert
@@ -42,6 +42,9 @@ abstract class AbstractR2RMLIntegrationTest
             @prefix ex:  <http://example.com/ns#>.
             @prefix xsd: <http://www.w3.org/2001/XMLSchema#>.
             """;
+    protected static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
+    protected static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
+    protected static final String INTEGER = "^^<http://www.w3.org/2001/XMLSchema#integer>";
 
     protected static final PostgreSQLContainer<?> CONTAINER;
     protected static final org.apache.tomcat.jdbc.pool.DataSource DATASOURCE;
@@ -111,7 +114,7 @@ abstract class AbstractR2RMLIntegrationTest
     }
 
 
-    /** load the mapping and run the query in one step. */
+    /** Load the mapping and run the query in one step. */
     protected static List<List<RdfNode>> loadAndQuery(String turtle, String sparql) throws Exception
     {
         return rows(load(turtle), sparql);
@@ -159,6 +162,12 @@ abstract class AbstractR2RMLIntegrationTest
     protected static List<String> row(String... cells)
     {
         return List.of(cells);
+    }
+
+
+    protected static String literal(String value)
+    {
+        return "\"" + value + "\"" + STRING;
     }
 
 

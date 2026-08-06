@@ -11,21 +11,25 @@ import java.util.List;
 public sealed interface ObjectMapSpec
 {
     /**
-     * Term map in the object position: the object term comes from
-     * exactly one of a template, column, or constant. {@link TermType} says whether it's an IRI, literal, or blank node; {@code datatypeIri}
-     * and {@code language} refine literals and are mutually exclusive.
+     * Term map in the object position. {@link #source()} makes the R2RML
+     * exactly-one-source rule explicit instead of representing it as four
+     * nullable fields. {@link TermType} says whether the source generates an IRI,
+     * literal, or blank node; {@code datatypeIri} and {@code language} refine
+     * literals and are mutually exclusive.
      */
-    record TermObject(TermType termType, String template, String column, String constantIri,
-            String constantLiteralLex, String datatypeIri, String language) implements ObjectMapSpec
+    record TermObject(TermType termType, TermSource source, String datatypeIri, String language)
+            implements ObjectMapSpec
     {
         public TermObject
         {
-            int sources = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constantIri != null ? 1 : 0)
-                    + (constantLiteralLex != null ? 1 : 0);
+            if(termType == null || source == null)
+                throw new IllegalArgumentException("TermObject requires a term type and source");
 
-            if(sources != 1)
-                throw new IllegalArgumentException(
-                        "TermObject requires exactly one of template/column/constantIri/constantLiteralLex");
+            if(source instanceof TermSource.ConstantIri && termType != TermType.IRI)
+                throw new IllegalArgumentException("an IRI constant requires IRI term type");
+
+            if(source instanceof TermSource.ConstantLiteral && termType != TermType.LITERAL)
+                throw new IllegalArgumentException("a literal constant requires Literal term type");
 
             if(language != null && termType != TermType.LITERAL)
                 throw new IllegalArgumentException("rr:language requires Literal term type");

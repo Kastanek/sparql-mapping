@@ -10,10 +10,6 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 @DisplayName("R2RML logical tables — name resolution")
 class LogicalTableIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-    private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
-
-
     @Test
     @DisplayName("a database view backs a logical table like a base table")
     void databaseViewIsAValidLogicalTable() throws Exception

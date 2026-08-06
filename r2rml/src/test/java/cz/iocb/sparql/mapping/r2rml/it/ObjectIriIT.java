@@ -9,9 +9,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML object maps — IRIs")
 class ObjectIriIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-
-
     @Test
     @DisplayName("rr:constant IRI object")
     void constantIriObject() throws Exception

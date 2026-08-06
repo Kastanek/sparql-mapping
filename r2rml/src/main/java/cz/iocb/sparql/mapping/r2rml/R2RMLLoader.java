@@ -9,7 +9,6 @@ import org.apache.jena.irix.IRIx;
 import org.apache.jena.rdf.model.Model;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
-import cz.iocb.sparql.mapping.r2rml.ColumnTypeResolver.R2RMLSchemaRuntimeException;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
@@ -103,14 +102,7 @@ public class R2RMLLoader
         LiteralClassPicker literalPicker = new LiteralClassPicker(columnTypes);
         R2RMLTranslator translator = new R2RMLTranslator(iriPicker, literalPicker, columnTypes);
 
-        try
-        {
-            translator.translate(tms, config);
-        }
-        catch(R2RMLSchemaRuntimeException e)
-        {
-            throw new R2RMLSchemaException(e.getMessage(), e.getCause());
-        }
+        translator.translate(tms, config);
 
         return config;
     }

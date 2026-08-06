@@ -12,9 +12,6 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 @DisplayName("R2RML referencing object maps (joins)")
 class RefObjectMapIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-
-
     @Test
     @DisplayName("single-column join; non-matching (NULL) child row is filtered out")
     void singleColumnJoin() throws Exception

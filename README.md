@@ -59,10 +59,18 @@ Two bases take part in a load. The *document base* resolves relative IRIs writte
 
 ## Pipeline
 
+```mermaid
+flowchart LR
+    ttl["R2RML Turtle"] -- "Jena" --> parser["R2RMLParser<br/>validation scans"]
+    parser --> records["immutable model records<br/>(model/*)"]
+    records --> translator["R2RMLTranslator<br/>IriClassPicker · LiteralClassPicker"]
+    db[("live database<br/>JDBC metadata")] -. "column types,<br/>default schema" .-> translator
+    translator --> config["SparqlDatabaseConfiguration<br/>addIriClass · addQuadMapping · addDataType"]
 ```
-R2RML Turtle ──Jena──▶ RDF Model ──R2RMLParser──▶ immutable model records ──R2RMLTranslator──▶ SparqlDatabaseConfiguration
-                                    (model/*)                                (addQuadMapping / addIriClass)
-```
+
+Component-level diagrams — where the loader sits relative to the engine, the
+term-map decision flows, and the error model — are in
+[`docs/architecture.md`](docs/architecture.md).
 
 ## Supported boundary
 

@@ -18,7 +18,6 @@ import cz.iocb.sparql.engine.request.TypedLiteral;
 @DisplayName("R2RML object maps — literals")
 class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
 
 

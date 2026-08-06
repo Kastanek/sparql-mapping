@@ -2,7 +2,9 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,7 +24,7 @@ class R2RMLTemplateTest
 
         assertEquals(0, template.columns().size());
         assertEquals("('literal{brace}\\tail'::varchar)::varchar",
-                template.toSql(TABLE, resolver(Map.of()), false).toString());
+                template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
 
@@ -33,7 +35,7 @@ class R2RMLTemplateTest
 
         assertEquals(0, template.columns().size());
         assertEquals("('constant'::varchar)::varchar",
-                template.toSql(TABLE, resolver(Map.of()), false).toString());
+                template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
 
@@ -42,10 +44,10 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{id}-{id}");
 
-        assertEquals(java.util.List.of("id"), template.columns());
-        assertEquals(java.util.Optional.empty(), template.singleColumn());
+        assertEquals(List.of("id"), template.columns());
+        assertEquals(Optional.empty(), template.singleColumn());
         assertEquals("((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar",
-                template.toSql(TABLE, resolver(Map.of("id", "int4")), false).toString());
+                template.toLiteralSql(TABLE, resolver(Map.of("id", "int4"))).toString());
     }
 
 
@@ -65,7 +67,7 @@ class R2RMLTemplateTest
         R2RMLTemplate template = R2RMLTemplate.parse("{created}");
 
         assertEquals("(replace((\"created\")::varchar, ' ', 'T'))::varchar",
-                template.toSql(TABLE, resolver(Map.of("created", "timestamp")), false).toString());
+                template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString());
     }
 
 

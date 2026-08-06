@@ -9,9 +9,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML normative term-generation behavior")
 class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-
-
     @Test
     @DisplayName("IRI templates apply the R2RML IRI-safe transformation")
     void iriSafeTemplateValues() throws Exception
@@ -108,8 +105,9 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:termType has no effect on constant-valued maps")
     void constantTermTypeIsIgnored() throws Exception
     {
+        // t.book is only there to give the constant mapping a non-empty row source.
         String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.empty" ];
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
                       rr:subjectMap [ rr:constant ex:Subject; rr:termType rr:BlankNode ];
                       rr:predicateObjectMap [
                           rr:predicate ex:value;
@@ -117,8 +115,6 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        // Use a non-empty table so the constant mapping emits a row.
-        ttl = ttl.replace("t.empty", "t.book");
         List<List<RdfNode>> rows = loadAndQuery(ttl,
                 EX + "SELECT DISTINCT ?s ?o WHERE { ?s ex:value ?o }");
         assertRows(rows, row("<http://example.com/ns#Subject>", "<http://example.com/ns#Object>"));

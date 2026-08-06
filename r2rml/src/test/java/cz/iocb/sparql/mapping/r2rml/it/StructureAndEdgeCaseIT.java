@@ -9,11 +9,6 @@ import cz.iocb.sparql.engine.request.RdfNode;
 @DisplayName("R2RML structure & edge cases")
 class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
 {
-    private static final String EX = "PREFIX ex: <http://example.com/ns#>\n";
-    private static final String STRING = "^^<http://www.w3.org/2001/XMLSchema#string>";
-    private static final String INTEGER = "^^<http://www.w3.org/2001/XMLSchema#integer>";
-
-
     @Test
     @DisplayName("multiple predicate-object maps on one subject")
     void multiplePredicateObjectMaps() throws Exception

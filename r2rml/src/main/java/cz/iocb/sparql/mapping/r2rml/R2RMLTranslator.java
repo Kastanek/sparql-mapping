@@ -28,7 +28,7 @@ import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.PredicateObjectMap;
 import cz.iocb.sparql.mapping.r2rml.model.SubjectMap;
-import cz.iocb.sparql.mapping.r2rml.model.TermType;
+import cz.iocb.sparql.mapping.r2rml.model.TermSource;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
@@ -42,6 +42,11 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  */
 final class R2RMLTranslator
 {
+    private record Resolved(TriplesMap triplesMap, Table table, NodeMapping subject)
+    {
+    }
+
+
     private final IriClassPicker iriPicker;
     private final LiteralClassPicker literalPicker;
     private final ColumnTypeResolver columnTypes;
@@ -57,66 +62,105 @@ final class R2RMLTranslator
 
     void translate(List<TriplesMap> tms, SparqlDatabaseConfiguration config) throws R2RMLParseException
     {
-        Map<String, NodeMapping> subjectByTm = new HashMap<>();
-        Map<String, Table> tableByTm = new HashMap<>();
-        Map<String, TriplesMap> tmsById = new HashMap<>();
+        Map<String, Resolved> resolvedById = resolveTriplesMaps(tms, config);
 
         for(TriplesMap tm : tms)
-            tmsById.put(tm.id(), tm);
-
-        // Pass 1: resolve the subject NodeMapping + table for every TM. We need
-        // the full NodeMapping (not just its IriClass) because ref-object maps
-        // reuse the parent's subject mapping as-is, and bnode / column / constant
-        // subjects don't have a UserIriClass to share.
-        for(TriplesMap tm : tms)
-        {
-            Table table = columnTypes.resolve(resolveTable(tm.logicalTable()));
-            NodeMapping subject = buildSubject(config, table, tm.subject());
-
-            tableByTm.put(tm.id(), table);
-            subjectByTm.put(tm.id(), subject);
-        }
-
-        // Pass 2: emit quads.
-        for(TriplesMap tm : tms)
-        {
-            Table table = tableByTm.get(tm.id());
-            NodeMapping subject = subjectByTm.get(tm.id());
-            List<String> subjectGraphs = tm.subject().graphIris();
-
-            List<ConstantIriMapping> classGraphs = targetGraphs(subjectGraphs);
-            for(String cls : tm.subject().classes())
-            {
-                ConstantIriMapping rdfType = new ConstantIriMapping(new IRI(R2RMLVocab.RDF_TYPE));
-                ConstantIriMapping classIri = new ConstantIriMapping(new IRI(cls));
-                for(ConstantIriMapping graph : classGraphs)
-                    config.addQuadMapping(table, graph, subject, rdfType, classIri);
-            }
-
-            for(PredicateObjectMap pom : tm.predicateObjectMaps())
-            {
-                List<ConstantIriMapping> graphs = targetGraphs(concat(subjectGraphs, pom.graphIris()));
-
-                for(String predicateIri : pom.predicates())
-                {
-                    ConstantIriMapping predicate = new ConstantIriMapping(new IRI(predicateIri));
-                    for(ObjectMapSpec object : pom.objects())
-                        for(ConstantIriMapping graph : graphs)
-                            emitObject(config, tm, table, subject, predicate, object, graph, subjectByTm, tableByTm,
-                                    tmsById);
-                }
-            }
-        }
+            emitTriplesMap(config, resolvedById.get(tm.id()), resolvedById);
 
         for(DataType dataType : literalPicker.userDataTypes())
             config.addDataType(dataType);
     }
 
 
+    /** First pass: resolve every table and subject so references are independent of document order. */
+    private Map<String, Resolved> resolveTriplesMaps(List<TriplesMap> triplesMaps,
+            SparqlDatabaseConfiguration config) throws R2RMLParseException
+    {
+        Map<String, Resolved> resolvedById = new HashMap<>();
+
+        // We need the full NodeMapping (not just its IriClass) because ref-object maps
+        // reuse the parent's subject mapping as-is, and bnode / column / constant
+        // subjects don't have a UserIriClass to share.
+        for(TriplesMap tm : triplesMaps)
+        {
+            Table table = columnTypes.resolve(resolveTable(tm.logicalTable()));
+            NodeMapping subject = buildSubject(config, table, tm.subject());
+
+            resolvedById.put(tm.id(), new Resolved(tm, table, subject));
+        }
+
+        return resolvedById;
+    }
+
+
+    /** Second pass: emit all class and predicate-object quads for one triples map. */
+    private void emitTriplesMap(SparqlDatabaseConfiguration config, Resolved resolved,
+            Map<String, Resolved> resolvedById) throws R2RMLParseException
+    {
+        TriplesMap tm = resolved.triplesMap();
+        List<String> subjectGraphs = tm.subject().graphIris();
+
+        emitSubjectClasses(config, resolved, targetGraphs(subjectGraphs));
+
+        for(PredicateObjectMap pom : tm.predicateObjectMaps())
+        {
+            List<ConstantIriMapping> graphs = targetGraphs(concat(subjectGraphs, pom.graphIris()));
+            emitPredicateObjectMap(config, resolved, pom, graphs, resolvedById);
+        }
+    }
+
+
+    private static void emitSubjectClasses(SparqlDatabaseConfiguration config, Resolved resolved,
+            List<ConstantIriMapping> graphs)
+    {
+        ConstantIriMapping rdfType = constantIri(R2RMLVocab.RDF_TYPE);
+
+        for(String classIri : resolved.triplesMap().subject().classes())
+        {
+            ConstantIriMapping classMapping = constantIri(classIri);
+            for(ConstantIriMapping graph : graphs)
+                config.addQuadMapping(resolved.table(), graph, resolved.subject(), rdfType, classMapping);
+        }
+    }
+
+
+    private void emitPredicateObjectMap(SparqlDatabaseConfiguration config, Resolved resolved,
+            PredicateObjectMap pom, List<ConstantIriMapping> graphs, Map<String, Resolved> resolvedById)
+            throws R2RMLParseException
+    {
+        // Object mappings and reference-join columns are currently built inside this
+        // predicate x object x graph expansion. If translation becomes a bottleneck,
+        // prepare each object once (NodeMapping or resolved parent + JoinColumns) and
+        // reuse it here; addQuadMapping must still run for every combination.
+        for(String predicateIri : pom.predicates())
+        {
+            ConstantIriMapping predicate = constantIri(predicateIri);
+
+            for(ObjectMapSpec object : pom.objects())
+                for(ConstantIriMapping graph : graphs)
+                    emitObjectMap(config, resolved, predicate, object, graph, resolvedById);
+        }
+    }
+
+
+    private void emitObjectMap(SparqlDatabaseConfiguration config, Resolved resolved,
+            ConstantIriMapping predicate, ObjectMapSpec object, ConstantIriMapping graph,
+            Map<String, Resolved> resolvedById) throws R2RMLParseException
+    {
+        switch(object)
+        {
+            case ObjectMapSpec.TermObject term ->
+                emitTermObject(config, resolved.table(), resolved.subject(), predicate, term, graph);
+            case ObjectMapSpec.RefObject ref ->
+                emitRefObject(config, resolved, predicate, ref, graph, resolvedById);
+        }
+    }
+
+
     /**
      * Maps a list of parsed graph IRIs (with {@code null} denoting
      * {@code rr:defaultGraph}) to distinct engine graph mappings. Duplicates are
-     * collapsed, and an empty input yields a single default-graph mapping
+     * collapsed, and an empty input yields a single default-graph mapping.
      */
     private static List<ConstantIriMapping> targetGraphs(List<String> graphIris)
     {
@@ -143,34 +187,34 @@ final class R2RMLTranslator
     private NodeMapping buildSubject(SparqlDatabaseConfiguration config, Table table, SubjectMap sm)
             throws R2RMLParseException
     {
-        if(sm.termType() == TermType.IRI)
+        return switch(sm.termType())
         {
-            if(sm.template() != null)
-            {
-                IriClassPicker.IriMapping mapping = iriPicker.pick(table, sm.template());
-                config.addIriClass(mapping.iriClass());
-                return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
-            }
-            if(sm.column() != null)
-            {
-                IriClassPicker.IriMapping mapping = iriPicker.pickForColumn(table, sm.column());
-                config.addIriClass(mapping.iriClass());
-                return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
-            }
-            // constantIri
-            return new ConstantIriMapping(new IRI(sm.constantIri()));
-        }
+            case IRI -> buildIriTerm(config, table, sm.source());
+            case BLANK_NODE -> buildBlankNode(table, sm.source(),
+                    "blank-node subject map must use rr:column or rr:template");
+            case LITERAL -> throw new R2RMLSyntaxException("subject map cannot have rr:termType rr:Literal");
+        };
+    }
 
-        // BLANK_NODE
-        if(sm.column() != null)
-            return blankNodeForColumn(table, sm.column());
 
-        if(sm.template() != null)
-        {
-            Column value = R2RMLTemplate.parse(sm.template()).toSql(table, columnTypes, false);
-            return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
-        }
-        throw new R2RMLSyntaxException("blank-node subject map must use rr:column or rr:template");
+    private NodeMapping buildTemplateIri(SparqlDatabaseConfiguration config, Table table, String template)
+            throws R2RMLParseException
+    {
+        return registerIri(config, iriPicker.pick(table, template));
+    }
+
+
+    private NodeMapping buildColumnIri(SparqlDatabaseConfiguration config, Table table, String column)
+            throws R2RMLParseException
+    {
+        return registerIri(config, iriPicker.pickForColumn(table, column));
+    }
+
+
+    private static NodeMapping registerIri(SparqlDatabaseConfiguration config, IriClassPicker.IriMapping mapping)
+    {
+        config.addIriClass(mapping.iriClass());
+        return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
     }
 
 
@@ -179,59 +223,60 @@ final class R2RMLTranslator
     {
         String name = SqlIdentifiers.parseColumnName(column);
         String sqlType = columnTypes.typeOf(table, name);
-        String lexical = R2RMLTemplate.naturalLexicalSql(SqlIdentifiers.column(name).toString(), sqlType);
+        String lexical = R2RMLSql.naturalLexical(SqlIdentifiers.column(name).toString(), sqlType);
 
         return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode,
                 List.of(new ExpressionColumn("(" + lexical + ")::varchar")));
     }
 
 
-    private void emitObject(SparqlDatabaseConfiguration config, TriplesMap tm, Table table, NodeMapping subject,
-            ConstantIriMapping predicate, ObjectMapSpec spec, ConstantIriMapping graph,
-            Map<String, NodeMapping> subjectByTm, Map<String, Table> tableByTm,
-            Map<String, TriplesMap> tmsById) throws R2RMLParseException
+    private NodeMapping blankNodeForTemplate(Table table, String template) throws R2RMLParseException
     {
-        switch(spec)
+        Column value = R2RMLTemplate.parse(template).toLiteralSql(table, columnTypes);
+        return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
+    }
+
+
+    private void emitRefObject(SparqlDatabaseConfiguration config, Resolved child, ConstantIriMapping predicate,
+            ObjectMapSpec.RefObject spec, ConstantIriMapping graph, Map<String, Resolved> resolvedById)
+            throws R2RMLParseException
+    {
+        String parentId = spec.parentTriplesMapId();
+        Resolved parent = resolvedById.get(parentId);
+        if(parent == null)
+            throw new R2RMLSyntaxException("rr:parentTriplesMap references unknown TriplesMap " + parentId
+                    + " (from " + child.triplesMap().id() + ")");
+
+        Table childTable = child.table();
+        Table parentTable = parent.table();
+        List<JoinCondition> joins = spec.joins();
+
+        if(joins.isEmpty())
         {
-            case ObjectMapSpec.TermObject t -> emitTermObject(config, table, subject, predicate, t, graph);
-            case ObjectMapSpec.RefObject(String parentId, List<JoinCondition> joins) ->
-            {
-                TriplesMap parentTm = tmsById.get(parentId);
-                if(parentTm == null)
-                    throw new R2RMLSyntaxException("rr:parentTriplesMap references unknown TriplesMap " + parentId
-                            + " (from " + tm.id() + ")");
+            if(!childTable.equals(parentTable))
+                throw new R2RMLSyntaxException("rr:parentTriplesMap without rr:joinCondition requires the "
+                        + "child and parent triples maps to share the same logical table (child table " + childTable
+                        + ", parent table " + parentTable + ", from " + child.triplesMap().id() + ")");
 
-                Table parentTable = tableByTm.get(parentId);
-                NodeMapping object = subjectByTm.get(parentId);
-
-                if(joins.isEmpty())
-                {
-                    if(!table.equals(parentTable))
-                        throw new R2RMLSyntaxException("rr:parentTriplesMap without rr:joinCondition requires the "
-                                + "child and parent triples maps to share the same logical table (child table " + table
-                                + ", parent table " + parentTable + ", from " + tm.id() + ")");
-
-                    config.addQuadMapping(table, graph, subject, predicate, object);
-                }
-                else
-                {
-                    List<Column> childCols = new ArrayList<>(joins.size());
-                    List<Column> parentCols = new ArrayList<>(joins.size());
-                    for(JoinCondition j : joins)
-                    {
-                        String childColumn = SqlIdentifiers.parseColumnName(j.childColumn());
-                        String parentColumn = SqlIdentifiers.parseColumnName(j.parentColumn());
-                        columnTypes.typeOf(table, childColumn);
-                        columnTypes.typeOf(parentTable, parentColumn);
-                        childCols.add(SqlIdentifiers.column(childColumn));
-                        parentCols.add(SqlIdentifiers.column(parentColumn));
-                    }
-                    List<JoinColumns> joinCols = List.of(new JoinColumns(childCols, parentCols));
-
-                    config.addQuadMapping(List.of(table, parentTable), joinCols, graph, subject, predicate, object);
-                }
-            }
+            config.addQuadMapping(childTable, graph, child.subject(), predicate, parent.subject());
+            return;
         }
+
+        List<Column> childCols = new ArrayList<>(joins.size());
+        List<Column> parentCols = new ArrayList<>(joins.size());
+        for(JoinCondition join : joins)
+        {
+            String childColumn = SqlIdentifiers.parseColumnName(join.childColumn());
+            String parentColumn = SqlIdentifiers.parseColumnName(join.parentColumn());
+            columnTypes.typeOf(childTable, childColumn);
+            columnTypes.typeOf(parentTable, parentColumn);
+            childCols.add(SqlIdentifiers.column(childColumn));
+            parentCols.add(SqlIdentifiers.column(parentColumn));
+        }
+
+        List<JoinColumns> joinColumns = List.of(new JoinColumns(childCols, parentCols));
+        config.addQuadMapping(List.of(childTable, parentTable), joinColumns, graph, child.subject(), predicate,
+                parent.subject());
     }
 
 
@@ -241,99 +286,96 @@ final class R2RMLTranslator
     {
         NodeMapping object = switch(spec.termType())
         {
-            case IRI -> buildIriObject(config, table, spec);
+            case IRI -> buildIriTerm(config, table, spec.source());
             case LITERAL -> buildLiteralObject(table, spec);
-            case BLANK_NODE -> buildBlankNodeObject(table, spec);
+            case BLANK_NODE -> buildBlankNode(table, spec.source(),
+                    "blank-node object map must use rr:column or rr:template");
         };
 
         config.addQuadMapping(table, graph, subject, predicate, object);
     }
 
 
-    private NodeMapping buildIriObject(SparqlDatabaseConfiguration config, Table table, ObjectMapSpec.TermObject spec)
+    private NodeMapping buildIriTerm(SparqlDatabaseConfiguration config, Table table, TermSource source)
             throws R2RMLParseException
     {
-        if(spec.constantIri() != null)
-            return new ConstantIriMapping(new IRI(spec.constantIri()));
-
-        if(spec.template() != null)
+        return switch(source)
         {
-            IriClassPicker.IriMapping mapping = iriPicker.pick(table, spec.template());
-            config.addIriClass(mapping.iriClass());
-            return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
-        }
-
-        if(spec.column() != null)
-        {
-            IriClassPicker.IriMapping mapping = iriPicker.pickForColumn(table, spec.column());
-            config.addIriClass(mapping.iriClass());
-            return new ParametrisedIriMapping(mapping.iriClass(), mapping.columns());
-        }
-
-        // constantLiteralLex with IRI term type — invalid combination, parser
-        // should already have rejected this.
-        throw new R2RMLSyntaxException("IRI term type cannot be combined with a literal constant");
+            case TermSource.ConstantIri constant -> constantIri(constant.iri());
+            case TermSource.Template template -> buildTemplateIri(config, table, template.value());
+            case TermSource.Column column -> buildColumnIri(config, table, column.name());
+            case TermSource.ConstantLiteral ignored ->
+                throw new R2RMLSyntaxException("IRI term type cannot be combined with a literal constant");
+        };
     }
 
 
     private NodeMapping buildLiteralObject(Table table, ObjectMapSpec.TermObject spec) throws R2RMLParseException
     {
-        if(spec.column() != null)
+        return switch(spec.source())
         {
-            LiteralClassPicker.LiteralMapping mapping = literalPicker.pickMapping(table, spec.column(),
-                    spec.datatypeIri(), spec.language());
-            return new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
-        }
-
-        if(spec.template() != null)
-        {
-            Column value = R2RMLTemplate.parse(spec.template()).toSql(table, columnTypes, false);
-            LiteralClassPicker.LiteralMapping mapping = literalPicker.pickTemplate(value, spec.datatypeIri(),
-                    spec.language());
-            return new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
-        }
-
-        if(spec.constantLiteralLex() != null)
-        {
-            if(spec.language() != null)
-                return new ConstantLiteralMapping(LangStringConstantTagClass.get(spec.language()),
-                        new Literal(spec.constantLiteralLex(), spec.language()));
-
-            if(spec.datatypeIri() != null)
+            case TermSource.Column column ->
             {
-                DataType dataType = literalPicker.dataTypeFor(spec.datatypeIri());
-                LiteralClass cls = (LiteralClass) dataType.getResourceClass(
-                        new Literal(spec.constantLiteralLex(), dataType));
-                return new ConstantLiteralMapping(cls, new Literal(spec.constantLiteralLex(), dataType));
+                LiteralClassPicker.LiteralMapping mapping = literalPicker.pickMapping(table, column.name(),
+                        spec.datatypeIri(), spec.language());
+                yield new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
             }
-
-            return new ConstantLiteralMapping(BuiltinClasses.xsdString,
-                    new Literal(spec.constantLiteralLex(), BuiltinDataTypes.xsdStringType));
-        }
-
-        throw new R2RMLSyntaxException(
-                "LITERAL object map must specify rr:template, rr:column, or a literal rr:constant");
+            case TermSource.Template template ->
+            {
+                Column value = R2RMLTemplate.parse(template.value()).toLiteralSql(table, columnTypes);
+                LiteralClassPicker.LiteralMapping mapping = literalPicker.pickTemplate(value, spec.datatypeIri(),
+                        spec.language());
+                yield new ParametrisedLiteralMapping(mapping.literalClass(), mapping.columns());
+            }
+            case TermSource.ConstantLiteral constant -> buildConstantLiteral(spec, constant.lexicalForm());
+            case TermSource.ConstantIri ignored -> throw new R2RMLSyntaxException(
+                    "LITERAL object map must specify rr:template, rr:column, or a literal rr:constant");
+        };
     }
 
 
-    private NodeMapping buildBlankNodeObject(Table table, ObjectMapSpec.TermObject spec) throws R2RMLParseException
+    private NodeMapping buildConstantLiteral(ObjectMapSpec.TermObject spec, String lexicalForm)
     {
-        if(spec.column() != null)
-            return blankNodeForColumn(table, spec.column());
+        if(spec.language() != null)
+            return new ConstantLiteralMapping(LangStringConstantTagClass.get(spec.language()),
+                    new Literal(lexicalForm, spec.language()));
 
-        if(spec.template() != null)
+        if(spec.datatypeIri() != null)
         {
-            Column value = R2RMLTemplate.parse(spec.template()).toSql(table, columnTypes, false);
-            return new ParametrisedBlankNodeMapping(BuiltinClasses.bnodeStrBlankNode, List.of(value));
+            DataType dataType = literalPicker.dataTypeFor(spec.datatypeIri());
+            LiteralClass literalClass = (LiteralClass) dataType.getResourceClass(new Literal(lexicalForm, dataType));
+            return new ConstantLiteralMapping(literalClass, new Literal(lexicalForm, dataType));
         }
 
-        throw new R2RMLSyntaxException("blank-node object map must use rr:column or rr:template");
+        return new ConstantLiteralMapping(BuiltinClasses.xsdString,
+                new Literal(lexicalForm, BuiltinDataTypes.xsdStringType));
+    }
+
+
+    private NodeMapping buildBlankNode(Table table, TermSource source, String invalidSourceMessage)
+            throws R2RMLParseException
+    {
+        return switch(source)
+        {
+            case TermSource.Column column -> blankNodeForColumn(table, column.name());
+            case TermSource.Template template -> blankNodeForTemplate(table, template.value());
+            case TermSource.ConstantIri ignored ->
+                throw new R2RMLSyntaxException(invalidSourceMessage);
+            case TermSource.ConstantLiteral ignored ->
+                throw new R2RMLSyntaxException(invalidSourceMessage);
+        };
     }
 
 
     private static ConstantIriMapping graphMapping(String iri)
     {
-        return iri == null ? null : new ConstantIriMapping(new IRI(iri));
+        return iri == null ? null : constantIri(iri);
+    }
+
+
+    private static ConstantIriMapping constantIri(String iri)
+    {
+        return new ConstantIriMapping(new IRI(iri));
     }
 
 

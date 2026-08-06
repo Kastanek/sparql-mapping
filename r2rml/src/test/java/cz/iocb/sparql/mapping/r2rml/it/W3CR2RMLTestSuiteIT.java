@@ -41,6 +41,7 @@ import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.util.IsoMatcher;
+import org.apache.tomcat.jdbc.pool.DataSource;
 import org.apache.tomcat.jdbc.pool.PoolProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
@@ -274,7 +275,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
         properties.setMaxActive(4);
         properties.setDefaultAutoCommit(true);
 
-        org.apache.tomcat.jdbc.pool.DataSource datasource = new org.apache.tomcat.jdbc.pool.DataSource();
+        DataSource datasource = new DataSource();
         datasource.setPoolProperties(properties);
 
         String sql = text(testCase.path(testCase.sqlScript()));
@@ -484,7 +485,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
     }
 
 
-    private record TestDatabase(String schema, org.apache.tomcat.jdbc.pool.DataSource datasource)
+    private record TestDatabase(String schema, DataSource datasource)
     {
     }
 }

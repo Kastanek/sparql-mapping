@@ -63,7 +63,7 @@ final class IriClassPicker
             }
         }
 
-        ExpressionColumn value = parsed.toSql(table, columnTypes, true);
+        ExpressionColumn value = parsed.toIriSql(table, columnTypes);
         return generated(resolveRelative(value));
     }
 
@@ -72,7 +72,7 @@ final class IriClassPicker
     {
         String name = SqlIdentifiers.parseColumnName(column);
         String type = columnTypes.typeOf(table, name);
-        String value = R2RMLTemplate.naturalLexicalSql(SqlIdentifiers.column(name).toString(), type);
+        String value = R2RMLSql.naturalLexical(SqlIdentifiers.column(name).toString(), type);
         return generated(resolveRelative(new ExpressionColumn(value)));
     }
 
@@ -86,7 +86,7 @@ final class IriClassPicker
     private ExpressionColumn resolveRelative(Column value)
     {
         String sql = value.toString();
-        String base = R2RMLTemplate.sqlString(baseIri);
+        String base = R2RMLSql.stringLiteral(baseIri);
         String expression = "CASE WHEN " + sql + " ~ '^[A-Za-z][A-Za-z0-9+.-]*:' THEN " + sql + " ELSE " + base
                 + " || " + sql + " END";
         return new ExpressionColumn("(" + expression + ")::varchar");

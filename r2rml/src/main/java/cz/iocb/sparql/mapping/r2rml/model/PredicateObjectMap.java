@@ -6,7 +6,6 @@ import java.util.List;
 /**
  * Parsed representation of {@code rr:predicateObjectMap [ rr:predicate <P>; rr:objectMap ... ]}.
  *
- *
  * @param predicates predicate IRIs (one per {@code rr:predicate} /
  *                   {@code rr:predicateMap[rr:constant]}); at least one
  * @param objects    parsed object maps (one per {@code rr:objectMap} /

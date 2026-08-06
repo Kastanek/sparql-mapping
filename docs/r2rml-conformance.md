@@ -543,7 +543,7 @@ cases supporting this audit's conclusions are:
 | unsupported constructs fail with the right exception type | `UnsupportedAndSchemaErrorIT` |
 
 The project also runs all 63 R2RML cases from the official W3C RDB2RDF test
-corpus through a manifest-driven PostgreSQL harness. As of 2026-07-28, 39 cases
+corpus through a manifest-driven PostgreSQL harness. As of 2026-08-06, 39 cases
 pass their official expectation and 24 are classified as known unsupported:
 13 require `rr:sqlQuery`, five expose duplicate RDF triples, one requires a
 template-valued graph map, three require natural lexical forms the PostgreSQL

@@ -2,7 +2,6 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
@@ -16,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
+import cz.iocb.sparql.mapping.r2rml.model.TermSource;
 import cz.iocb.sparql.mapping.r2rml.model.TermType;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
@@ -119,7 +119,7 @@ class R2RMLParserTest
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
         assertEquals(TermType.LITERAL, t.termType());
-        assertEquals("Y", t.column());
+        assertEquals("Y", assertInstanceOf(TermSource.Column.class, t.source()).name());
     }
 
 
@@ -316,7 +316,7 @@ class R2RMLParserTest
                 """;
 
         TriplesMap tm = parse(ttl).get(0);
-        assertEquals("X", tm.subject().column());
+        assertEquals("X", assertInstanceOf(TermSource.Column.class, tm.subject().source()).name());
     }
 
 
@@ -348,7 +348,7 @@ class R2RMLParserTest
 
         TriplesMap tm = parse(ttl).get(0);
         assertEquals(TermType.BLANK_NODE, tm.subject().termType());
-        assertEquals("X", tm.subject().column());
+        assertEquals("X", assertInstanceOf(TermSource.Column.class, tm.subject().source()).name());
     }
 
 
@@ -361,8 +361,7 @@ class R2RMLParserTest
                 """;
 
         TriplesMap tm = parse(ttl).get(0);
-        assertEquals("X", tm.subject().column());
-        assertNull(tm.subject().template());
+        assertEquals("X", assertInstanceOf(TermSource.Column.class, tm.subject().source()).name());
         assertEquals(TermType.IRI, tm.subject().termType());
     }
 
@@ -433,7 +432,8 @@ class R2RMLParserTest
 
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.IRI, t.termType());
-        assertEquals("http://example.com/ns#Foo", t.constantIri());
+        assertEquals("http://example.com/ns#Foo",
+                assertInstanceOf(TermSource.ConstantIri.class, t.source()).iri());
     }
 
 
@@ -451,7 +451,8 @@ class R2RMLParserTest
 
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.LITERAL, t.termType());
-        assertEquals("hardcover", t.constantLiteralLex());
+        assertEquals("hardcover",
+                assertInstanceOf(TermSource.ConstantLiteral.class, t.source()).lexicalForm());
     }
 
 
@@ -465,7 +466,8 @@ class R2RMLParserTest
 
         TriplesMap tm = parse(ttl).get(0);
         assertEquals(TermType.IRI, tm.subject().termType());
-        assertEquals("http://example.com/ns#Foo", tm.subject().constantIri());
+        assertEquals("http://example.com/ns#Foo",
+                assertInstanceOf(TermSource.ConstantIri.class, tm.subject().source()).iri());
     }
 
 
@@ -503,7 +505,8 @@ class R2RMLParserTest
         ObjectMapSpec.TermObject object = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0)
                 .objects().get(0);
         assertEquals(TermType.LITERAL, object.termType());
-        assertEquals("literal", object.constantLiteralLex());
+        assertEquals("literal",
+                assertInstanceOf(TermSource.ConstantLiteral.class, object.source()).lexicalForm());
     }
 
 
@@ -521,7 +524,7 @@ class R2RMLParserTest
 
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.IRI, t.termType());
-        assertEquals("Y", t.column());
+        assertEquals("Y", assertInstanceOf(TermSource.Column.class, t.source()).name());
     }
 
 
@@ -680,7 +683,7 @@ class R2RMLParserTest
 
         ObjectMapSpec.TermObject t = (ObjectMapSpec.TermObject) parse(ttl).get(0).predicateObjectMaps().get(0).objects().get(0);
         assertEquals(TermType.LITERAL, t.termType());
-        assertEquals("http://ex/{Y}", t.template());
+        assertEquals("http://ex/{Y}", assertInstanceOf(TermSource.Template.class, t.source()).value());
         assertEquals("http://www.w3.org/2001/XMLSchema#integer", t.datatypeIri());
     }
 
@@ -868,7 +871,8 @@ class R2RMLParserTest
         TriplesMap tm1 = tms.stream().filter(t -> "example1.EMP".equals(baseTableName(t))).findFirst().orElseThrow();
         TriplesMap tm2 = tms.stream().filter(t -> "example1.DEPT".equals(baseTableName(t))).findFirst().orElseThrow();
 
-        assertEquals("http://data.example.com/employee/{EMPNO}", tm1.subject().template());
+        assertEquals("http://data.example.com/employee/{EMPNO}",
+                assertInstanceOf(TermSource.Template.class, tm1.subject().source()).value());
         assertEquals(List.of("http://example.com/ns#Employee"), tm1.subject().classes());
 
         Set<String> tm1Preds = new HashSet<>();
