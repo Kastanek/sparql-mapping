@@ -12,7 +12,12 @@ final class R2RMLSql
     }
 
 
-    /** Unicode ranges accepted by the existing R2RML IRI encoder without percent encoding. */
+    /**
+     * Unicode ranges accepted by the existing R2RML IRI encoder without percent encoding.
+     *
+     * <p>These are the {@code ucschar} production of RFC 3987 section 2.2
+     * (https://www.rfc-editor.org/rfc/rfc3987#section-2.2).
+     */
     private static final List<CodePointRange> UNENCODED_UNICODE_RANGES = List.of(
             new CodePointRange(0xA0, 0xD7FF),
             new CodePointRange(0xF900, 0xFDCF),
@@ -30,7 +35,7 @@ final class R2RMLSql
             new CodePointRange(0xB0000, 0xBFFFD),
             new CodePointRange(0xC0000, 0xCFFFD),
             new CodePointRange(0xD0000, 0xDFFFD),
-            new CodePointRange(0xE0000, 0xEFFFD));
+            new CodePointRange(0xE1000, 0xEFFFD));
 
     private static final String UNENCODED_UNICODE_SQL = unencodedUnicodeSql();
 
