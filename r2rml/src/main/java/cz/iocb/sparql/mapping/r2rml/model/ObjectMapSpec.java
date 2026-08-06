@@ -6,14 +6,12 @@ import java.util.List;
 /**
  * The two forms an R2RML object map can take: a {@link TermObject}
  * that generates a value, or a {@link RefObject} that reuses another triples
- * map's subjects. Kept as separate records because the shapes share no fields.
+ * map's subjects.
  */
 public sealed interface ObjectMapSpec
 {
     /**
-     * Term map in the object position. {@link #source()} makes the R2RML
-     * exactly-one-source rule explicit instead of representing it as four
-     * nullable fields. {@link TermType} says whether the source generates an IRI,
+     * {@link TermType} says whether the source generates an IRI,
      * literal, or blank node; {@code datatypeIri} and {@code language} refine
      * literals and are mutually exclusive.
      */

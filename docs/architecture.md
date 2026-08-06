@@ -132,6 +132,32 @@ whose SQL value *is* the finished IRI, with the processor base applied when the
 result is relative. That preserves R2RML's template and encoding semantics
 exactly, at the cost of matching those IRIs as opaque strings.
 
+#### Future specialized IRI classes
+
+The engine provides additional `UserIriClass` implementations, but selecting one
+is correct only when its forward and inverse transformations are exactly the
+ones required by the R2RML term map. Standard R2RML normally does not state the
+data constraints or database functions needed to prove that equivalence, so a
+SQL type alone is not sufficient. In the absence of such proof, the complete
+`GeneratedIriClass` expression remains the correctness-preserving fallback.
+
+| Engine class | Potential R2RML use | Information or implementation still needed |
+| --- | --- | --- |
+| `StringUserIriClass` | A template with one string placeholder | An explicit guarantee that every value needs no R2RML placeholder encoding. A conservative initial contract could allow only `[A-Za-z0-9._~-]*`; merely knowing that a column is `varchar` is insufficient. |
+| `EnumUserIriClass` | A template over a PostgreSQL enum column | Schema introspection must enumerate every label and calculate its correctly encoded resulting IRI. |
+| `ListUserIriClass` | An `rr:column` whose values are already complete IRIs | A guarantee that every stored value is a valid absolute IRI; otherwise processor-base resolution and invalid-value handling still require the generated path. |
+| `MapUserIriClass` | A narrow lookup-table or referencing-object-map shape | Recognition of a compatible join and proof that replacing the general `JoinTableQuadMapping` with a lookup preserves its semantics. |
+| `GeneralUserIriClass` | A complex or multi-column IRI transformation | Suitable forward and inverse database functions. Ordinary R2RML does not name these functions, so this requires an extension, external configuration, or generated database functions. |
+
+`StringUserIriClass` is the most direct next optimization: for a declared-safe,
+single-placeholder string template it can retain the source column, concatenate
+the fixed prefix and suffix, and turn a bound IRI back into an indexable string
+comparison. Automatic selection must not infer the safety guarantee from the
+column's character SQL type, because spaces, `%`, `/`, `?`, `#`, `:` and other
+placeholder characters would have to be percent-encoded. A future implementation
+should therefore require an explicit constraint (or prove one from database
+metadata) and otherwise continue to use `GeneratedIriClass`.
+
 ### Literal object maps
 
 ```mermaid

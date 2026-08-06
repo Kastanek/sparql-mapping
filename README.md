@@ -1,33 +1,14 @@
 # sparql-mapping
 
-Mapping-language frontends for the [IDSM SPARQL engine](https://github.com/idsm-src): they parse user-authored mapping documents into a `cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration` that the engine can serve.
+Mapping-language frontends for the [IDSM SPARQL engine](https://github.com/idsm-src).
+They parse a user-authored mapping document into a
+`cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration`, which the engine then
+serves as a virtual RDF graph — no triples are materialized, every SPARQL query is
+translated to SQL against the live database.
 
-
-
-## Build
-
-Requires **JDK 21**. Depends on a local install of `cz.iocb.sparql:sparql-engine:0.9.0-SNAPSHOT` — publish it once with `mvn -f ../sparql install -DskipTests`.
-
-```bash
-mvn -pl r2rml test      # fast: unit tests only, no Docker (Surefire)
-mvn -pl r2rml verify    # full: unit + DB-backed integration tests (Failsafe)
-mvn install             # build + verify + install to ~/.m2
-```
-
-The **integration tests need Docker**: they build a `postgres:16-alpine` + [`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`) via Testcontainers and run real SPARQL through the engine. Unit tests (`*Test`) are pure and Docker-free; integration tests (`*IT`) run only under `verify` — **point CI at `mvn verify`, not `mvn test`**, or the `*IT` suite is skipped. (IDEs run `*IT` classes directly regardless.)
-
-`mvn verify` includes a manifest-driven harness for all 63 official W3C R2RML
-test cases. Known unsupported cases are reported as skipped; strict mode runs
-them as ordinary failures:
-
-```bash
-mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
-```
-
-The current case-level result is documented in
-[`docs/w3c-r2rml-test-suite.md`](docs/w3c-r2rml-test-suite.md).
-
-## Coordinates
+| Module  | Artifact       | What it does                                                            |
+| ------- | -------------- | ----------------------------------------------------------------------- |
+| `r2rml` | `sparql-r2rml` | Loads an [R2RML](https://www.w3.org/TR/r2rml/) mapping (Turtle) into the engine |
 
 ```xml
 <dependency>
@@ -37,47 +18,165 @@ The current case-level result is documented in
 </dependency>
 ```
 
----
+## Documentation
 
-# `r2rml/` — R2RML loader
+| Document | Contents |
+| -------- | -------- |
+| [`docs/architecture.md`](docs/architecture.md) | Load pipeline, term-map decision flows, error model |
+| [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) | Section-by-section audit of the R2RML Recommendation |
+| [`docs/w3c-r2rml-test-suite.md`](docs/w3c-r2rml-test-suite.md) | Case-level result for the 63 official W3C test cases |
 
-Loads an [R2RML](https://www.w3.org/TR/r2rml/) mapping (Turtle) and produces a configured engine `SparqlDatabaseConfiguration`.
+## Example
+
+Given this database:
+
+```sql
+create table "example1"."DEPT" ("DEPTNO" integer primary key, "DNAME" varchar, "LOC" varchar);
+create table "example1"."EMP"  ("EMPNO" integer primary key, "ENAME" varchar,
+                                "DEPTNO" integer references "example1"."DEPT"("DEPTNO"));
+
+insert into "example1"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
+insert into "example1"."EMP"  values (7369, 'SMITH', 10);
+```
+
+and this mapping:
+
+```turtle
+@prefix rr: <http://www.w3.org/ns/r2rml#>.
+@prefix ex: <http://example.com/ns#>.
+
+<#TriplesMap1>
+    rr:logicalTable [ rr:tableName "example1.EMP" ];
+    rr:subjectMap [ rr:template "http://data.example.com/employee/{EMPNO}"; rr:class ex:Employee ];
+    rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "ENAME" ] ];
+    rr:predicateObjectMap [
+        rr:predicate ex:department;
+        rr:objectMap [
+            rr:parentTriplesMap <#TriplesMap2>;
+            rr:joinCondition [ rr:child "DEPTNO"; rr:parent "DEPTNO" ];
+        ];
+    ].
+
+<#TriplesMap2>
+    rr:logicalTable [ rr:tableName "example1.DEPT" ];
+    rr:subjectMap [ rr:template "http://data.example.com/department/{DEPTNO}"; rr:class ex:Department ];
+    rr:predicateObjectMap [ rr:predicate ex:name;     rr:objectMap [ rr:column "DNAME" ] ];
+    rr:predicateObjectMap [ rr:predicate ex:location; rr:objectMap [ rr:column "LOC" ] ].
+```
+
+loading and querying:
 
 ```java
-SparqlDatabaseConfiguration config =
-    new R2RMLLoader().load(serviceIri /* or null */, dataSource, r2rmlTurtleInputStream);
+SparqlDatabaseConfiguration config;
 
-// Use the processor base required by R2RML when generated IRIs can be relative.
-SparqlDatabaseConfiguration configWithBase =
-    new R2RMLLoader().load(serviceIri, dataSource, r2rmlTurtleInputStream,
-            "https://data.example/base/");
+try(InputStream mapping = Files.newInputStream(Path.of("example1.ttl")))
+{
+    // service IRI (may be null), live JDBC pool, mapping document
+    config = new R2RMLLoader().load(null, datasource, mapping);
+}
+
+try(Request request = new Engine(config).getRequest())
+{
+    Result result = request.execute("""
+            PREFIX ex: <http://example.com/ns#>
+            SELECT ?name ?location WHERE {
+                ?e a ex:Employee; ex:department [ ex:location ?location ] .
+                ?e ex:name ?name .
+            }""");
+
+    while(result.next())
+        System.out.println(Arrays.toString(result.getRow()));   // "SMITH", "NEW YORK"
+}
 ```
 
-`dataSource` is a live JDBC pool: the loader introspects the database schema (column SQL types) to pick engine IRI/literal classes, so it must be reachable at load time.
+`datasource` must be reachable at load time: the loader introspects column SQL
+types to pick engine IRI and literal classes, so a mapping referencing a missing
+table or column fails immediately with `R2RMLSchemaException`.
 
-Two bases take part in a load. The *document base* resolves relative IRIs written in the mapping document; the *processor base* resolves relative IRIs the mapping generates from database values, using R2RML's required simple-concatenation rule. The four-argument overload applies one value to both, the five-argument overload takes them separately, and a further overload accepts an already parsed Jena `Model` alongside the processor base. The three-argument overload retains the default base `http://iocb.cz/r2rml/` for callers whose mappings generate only absolute IRIs.
+### Base IRIs
 
-## Pipeline
+Two bases take part in a load. The **document base** resolves relative IRIs
+written in the mapping document; the **processor base** resolves relative IRIs the
+mapping *generates* from database values, using R2RML's simple-concatenation rule.
 
-```mermaid
-flowchart LR
-    ttl["R2RML Turtle"] -- "Jena" --> parser["R2RMLParser<br/>validation scans"]
-    parser --> records["immutable model records<br/>(model/*)"]
-    records --> translator["R2RMLTranslator<br/>IriClassPicker · LiteralClassPicker"]
-    db[("live database<br/>JDBC metadata")] -. "column types,<br/>default schema" .-> translator
-    translator --> config["SparqlDatabaseConfiguration<br/>addIriClass · addQuadMapping · addDataType"]
+```java
+new R2RMLLoader().load(service, ds, ttl);                       // both default to http://iocb.cz/r2rml/
+new R2RMLLoader().load(service, ds, ttl, base);                 // one value for both
+new R2RMLLoader().load(service, ds, ttl, docBase, procBase);    // separately
+new R2RMLLoader().load(service, ds, jenaModel, procBase);       // already parsed mapping graph
 ```
 
-Component-level diagrams — where the loader sits relative to the engine, the
-term-map decision flows, and the error model — are in
-[`docs/architecture.md`](docs/architecture.md).
+## Commands
 
-## Supported boundary
+Requires **JDK 21** and a local install of `cz.iocb.sparql:sparql-engine:0.9.0-SNAPSHOT`
 
-The loader covers base-table R2RML constructs that the current engine can represent, including templates, natural and explicit datatypes, language tags, blank nodes, constant graphs, joins, processor-base resolution, IRI-safe template substitution, and delimited SQL identifiers. The integration suite includes the R2RML specification's example mappings and targeted checks derived from the W3C Recommendation.
+```bash
+mvn -pl r2rml test        # unit tests only — fast, no Docker (Surefire)
+mvn -pl r2rml verify      # unit + DB-backed integration tests (Failsafe)
+mvn install               # build + verify + install into ~/.m2
 
-Single-placeholder templates backed by PostgreSQL `int2`, `int4`, or `int8` columns use the engine's `IntegerUserIriClass` and retain the original source column, so bound IRIs can be translated back to typed integer comparisons. String, repeated-placeholder, compound, and other templates keep the complete generated-IRI expression path, which preserves full template and percent-encoding correctness without introducing a separate inverse codec.
+mvn -pl r2rml test -Dtest=R2RMLTemplateTest        # one unit test class
+mvn -pl r2rml verify -Dit.test=RefObjectMapIT      # one integration test class
 
-An `rr:datatype` may name any datatype IRI. Built-in overrides retain the exact natural lexical form for result serialization alongside the parsed native value used for SPARQL comparisons and arithmetic; recognised XSD lexical spaces, including `xsd:time` and `xsd:hexBinary`, are validated and invalid values abort the query. Other datatype IRIs use a varchar-backed `UserLiteralClass`. `rr:inverseExpression` is validated and then ignored, which is conformant because it is an optimization hint that cannot change the generated dataset.
+# W3C R2RML suite; strict mode turns the known-unsupported cases into failures
+mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
+```
 
-The loader rejects constructs that still require engine primitives rather than silently dropping them: `rr:sqlQuery` (and therefore `rr:sqlVersion`), non-constant `rr:graphMap`, non-constant `rr:predicateMap`, and catalog-qualified table names. SQL `TIME`/`TIME WITH TIME ZONE` columns are also rejected because the engine has no native `xsd:time` class. These are explicit engine-deferred limitations, not claims of full W3C processor conformance; `docs/r2rml-conformance.md` audits every section of the Recommendation and gives a reason for each one that remains open.
+**Integration tests need Docker.** They build a `postgres:16-alpine` +
+[`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`)
+via Testcontainers and run real SPARQL through the engine. Only `*Test` classes run
+under `test`; `*IT` classes run under `verify`
+
+## Serving a mapping over HTTP
+
+The loader plugs into the engine's `EndpointServlet` through a JNDI `ObjectFactory`
+that reads the mapping at startup — see
+[`r2rml-mapping-example`](https://github.com/Kastanek/r2rml-mapping-example), which
+starts a PostgreSQL Testcontainer and an embedded Tomcat with three mappings loaded:
+
+```bash
+cd ../r2rml-mapping-example
+mvn compile exec:java          # must run from the project dir — the Dockerfile path is relative
+```
+
+Then query the endpoint over the SPARQL 1.1 protocol:
+
+```bash
+curl http://localhost:8080/example1 \
+  -H 'Accept: application/sparql-results+json' \
+  --data-urlencode 'query=PREFIX ex: <http://example.com/ns#>
+                          SELECT * WHERE { ?s ex:name ?name }'
+```
+
+## Supported constructs
+
+Base-table R2RML that the current engine can represent: templates, natural and
+explicit datatypes, language tags, blank nodes, constant graphs, joins,
+processor-base resolution, IRI-safe template substitution, and delimited SQL
+identifiers.
+
+Two translation decisions are worth knowing about:
+
+- **IRI templates.** A single-placeholder template over an `int2`/`int4`/`int8`
+  column becomes an `IntegerUserIriClass` that retains the source column, so bound
+  IRIs translate back into typed integer comparisons. All other templates (string,
+  repeated-placeholder, compound) keep the full generated-IRI expression, which
+  preserves template and percent-encoding correctness without a separate inverse codec.
+  Possible safe uses of the engine's other IRI classes are discussed under
+  [Future specialized IRI classes](docs/architecture.md#future-specialized-iri-classes).
+- **Datatypes.** `rr:datatype` accepts any IRI. Built-in overrides keep the exact
+  natural lexical form for serialization alongside the parsed native value used for
+  comparisons and arithmetic; recognised XSD lexical spaces (including `xsd:time` and
+  `xsd:hexBinary`) are validated, and invalid values abort the query. Other datatype
+  IRIs get a varchar-backed `UserLiteralClass`. `rr:inverseExpression` is validated
+  then ignored — conformant, since it is an optimization hint that cannot change the
+  generated dataset.
+
+Constructs that still need engine primitives are **rejected**, not silently dropped:
+`rr:sqlQuery` (hence `rr:sqlVersion`), non-constant `rr:graphMap`, non-constant
+`rr:predicateMap`, catalog-qualified table names, and SQL `TIME` / `TIME WITH TIME ZONE`
+columns (the engine has no native `xsd:time` class).
+
+These are explicit engine-deferred limitations, not a claim of full W3C processor
+conformance; [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) audits every
+section of the Recommendation and gives a reason for each one that remains open.
