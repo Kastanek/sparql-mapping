@@ -58,6 +58,7 @@ flowchart TD
         litpick["LiteralClassPicker"]
         tmpl["R2RMLTemplate"]
         sql["R2RMLSql"]
+        xsd["XsdLexicalConverter"]
         ident["SqlIdentifiers"]
     end
 
@@ -65,6 +66,7 @@ flowchart TD
     iripick --> ctr
     litpick --> ctr
     tmpl --> sql
+    litpick --> xsd
     db[("live database")] -.-> ctr
 ```
 
@@ -78,6 +80,7 @@ non-constant `rr:graphMap` and malformed `rr:logicalTable`. The collaborators:
 - `IriClassPicker` / `LiteralClassPicker` — choose the engine class for a term map
 - `R2RMLTemplate` — parse template syntax and render literal or IRI templates
 - `R2RMLSql` — natural lexical forms, IRI percent encoding, and SQL string literals
+- `XsdLexicalConverter` — validate and parse overridden XSD lexical forms
 - `SqlIdentifiers` — delimited/regular identifier parsing, lowercase folding
 
 Two bases are in play: the **document base** resolves relative IRIs written in
@@ -163,8 +166,8 @@ flowchart TD
     om -- "rr:language" --> lang["LangStringConstantTagClass"]
     om -- "no rr:datatype, or<br/>rr:datatype = natural datatype" --> nat["natural mapping (§10.2)<br/>built-in class from the SQL type"]
     om -- "rr:datatype xsd:string" --> str["xsd:string"]
-    om -- "built-in datatype with<br/>matching native SQL type" --> native["matching built-in class"]
-    om -- "incompatible or custom<br/>dynamic datatype" --> reject["R2RMLUnsupportedException"]
+    om -- "other built-in xsd datatype" --> lex["LexicalLiteralClass<br/>lexical form + parsed value"]
+    om -- "any other datatype IRI" --> user["UserLiteralClass (varchar)<br/>via addDataType"]
 ```
 
 Everything but the override paths uses the column's natural lexical form. The
@@ -172,15 +175,15 @@ natural mapping follows the SQL type — int → `xsd:integer`, numeric →
 `xsd:decimal`, float → `xsd:double`, likewise bool, date, timestamp — and falls
 back to `xsd:string`.
 
-Dynamic datatype overrides are intentionally restricted to combinations that do
-not require lexical parsing. An override is accepted when it is the SQL type's
-natural R2RML datatype, when it is `xsd:string`, or when the source uses the
-built-in class's native PostgreSQL storage (`int2`/`xsd:short`, `int4`/`xsd:int`,
-`int8`/`xsd:long`, `numeric`/`xsd:decimal`, `float4`/`xsd:float`,
-`float8`/`xsd:double`, `bool`/`xsd:boolean`, and matching date/time types).
-Other column- and template-valued overrides fail while loading the mapping.
-Typed constant literals remain supported because their value is parsed from the
-mapping document rather than converted from database rows.
+The datatype override is the subtle path. R2RML keeps the value's exact lexical
+form under the overridden datatype: `"01"` in a varchar column with
+`rr:datatype xsd:integer` must serialize as `"01"^^xsd:integer` yet still equal
+`1` in a SPARQL filter. `LexicalLiteralClass` carries both — the validated
+lexical form for serialization, the parsed native value for the engine's
+operators. Values outside the lexical space are R2RML *data errors*: the
+generated SQL raises at query time instead of emitting a corrupt literal. Custom
+datatype IRIs get a varchar-backed `UserLiteralClass` instead, though known XSD
+lexical spaces (including `xsd:time` and `xsd:hexBinary`) are still validated.
 
 ### Blank nodes
 
@@ -205,12 +208,12 @@ classDiagram
   an object map.
 - **`R2RMLUnsupportedException`** — valid R2RML needing an engine primitive that
   does not exist yet: `rr:sqlQuery` logical tables, non-constant graph or
-  predicate maps, catalog-qualified table names, SQL `TIME` columns, or a
-  datatype override requiring lexical conversion. Failing loudly is deliberate
-  — dropping a construct silently would mask a broken mapping as a working one.
+  predicate maps, catalog-qualified table names, SQL `TIME` columns. Failing
+  loudly is deliberate — dropping a construct silently would mask a broken
+  mapping as a working one.
 - **`R2RMLSchemaException`** — the mapping is fine, the database it was loaded
   against is not: a referenced table or column is missing.
 
-The loader performs no row-time datatype conversion. Incompatible datatype
-overrides fail during configuration; runtime validation of generated IRIs
-remains an engine limitation.
+Supported datatype-conversion **data errors** are per-row conditions, so the
+generated SQL detects them and aborts the query that touches the offending row.
+Runtime validation of generated IRIs remains an engine limitation.

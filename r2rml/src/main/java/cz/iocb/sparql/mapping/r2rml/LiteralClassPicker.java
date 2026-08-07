@@ -1,5 +1,6 @@
 package cz.iocb.sparql.mapping.r2rml;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -102,14 +103,17 @@ final class LiteralClassPicker
         if(explicitClass.getTypeIri().equals(naturalClass.getTypeIri()))
             return new LiteralMapping(naturalClass, List.of(adaptNaturalColumn(source, sqlType, naturalClass)));
 
-        if(explicitClass == BuiltinClasses.xsdString)
-            return new LiteralMapping(explicitClass, List.of(naturalLexicalColumn(source, sqlType)));
+        Column naturalLexical = naturalLexicalColumn(source, sqlType);
+        Column lexical = XsdLexicalConverter.validate(naturalLexical, datatypeIri);
 
-        if(!hasCompatibleSqlType(sqlType, datatypeIri))
-            throw new R2RMLUnsupportedException("rr:datatype <" + datatypeIri + "> is incompatible with SQL type '"
-                    + sqlType + "'; datatype conversion is not supported");
+        if(explicitClass == BuiltinClasses.xsdString || explicitClass instanceof UserLiteralClass)
+            return new LiteralMapping(explicitClass, List.of(lexical));
 
-        return new LiteralMapping(explicitClass, List.of(adaptNaturalColumn(source, sqlType, explicitClass)));
+        LiteralClass generalClass = (LiteralClass) explicitClass.getGeneralClass();
+        List<Column> columns = new ArrayList<>(generalClass.getColumnCount() + 1);
+        columns.add(lexical);
+        columns.addAll(XsdLexicalConverter.parse(lexical, datatypeIri, generalClass));
+        return new LiteralMapping(LexicalLiteralClass.get(generalClass), List.copyOf(columns));
     }
 
 
@@ -217,27 +221,6 @@ final class LiteralClassPicker
     {
         return sqlType.equals("varchar") || sqlType.equals("text") || sqlType.equals("bpchar")
                 || sqlType.equals("char") || sqlType.equals("name");
-    }
-
-
-    private static boolean hasCompatibleSqlType(String sqlType, String datatypeIri)
-    {
-        if(!datatypeIri.startsWith(XSD))
-            return false;
-
-        return switch(datatypeIri.substring(XSD.length()))
-        {
-            case "short" -> sqlType.equals("int2");
-            case "int" -> sqlType.equals("int4");
-            case "long" -> sqlType.equals("int8");
-            case "decimal" -> sqlType.equals("numeric") || sqlType.equals("decimal");
-            case "float" -> sqlType.equals("float4");
-            case "double" -> sqlType.equals("float8");
-            case "boolean" -> sqlType.equals("bool");
-            case "date" -> sqlType.equals("date");
-            case "dateTime" -> sqlType.equals("timestamp") || sqlType.equals("timestamptz");
-            default -> false;
-        };
     }
 
 
