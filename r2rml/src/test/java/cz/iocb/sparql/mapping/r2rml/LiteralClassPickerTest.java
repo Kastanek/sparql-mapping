@@ -1,6 +1,7 @@
 package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +15,7 @@ import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
 import cz.iocb.sparql.engine.mapping.classes.DateConstantZoneClass;
 import cz.iocb.sparql.engine.mapping.classes.DateTimeConstantZoneClass;
 import cz.iocb.sparql.engine.mapping.classes.LangStringConstantTagClass;
+import cz.iocb.sparql.engine.mapping.classes.UserLiteralClass;
 
 
 class LiteralClassPickerTest
@@ -71,7 +73,7 @@ class LiteralClassPickerTest
 
 
     @Test
-    void explicitDatatypeRequiresCompatibleSqlStorage() throws Exception
+    void explicitDatatypeIsPreservedWithCast() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("i4", "int4"));
 
@@ -80,9 +82,14 @@ class LiteralClassPickerTest
         assertSame(BuiltinClasses.xsdInteger, integer.literalClass());
         assertEquals("(\"i4\")::decimal", integer.columns().get(0).toString());
 
-        R2RMLUnsupportedException exception = assertThrows(R2RMLUnsupportedException.class,
-                () -> picker.pickMapping(T, "i4", "http://www.w3.org/2001/XMLSchema#decimal", null));
-        assertTrue(exception.getMessage().contains("incompatible with SQL type 'int4'"));
+        LiteralClassPicker.LiteralMapping decimal = picker.pickMapping(T, "i4",
+                "http://www.w3.org/2001/XMLSchema#decimal", null);
+        assertInstanceOf(LexicalLiteralClass.class, decimal.literalClass());
+        assertSame(BuiltinClasses.xsdDecimal, decimal.literalClass().getGeneralClass());
+        assertEquals(2, decimal.columns().size());
+        assertTrue(decimal.columns().get(0).toString().contains("R2RML data error"));
+        assertTrue(decimal.columns().get(0).toString().contains("\"i4\""));
+        assertTrue(decimal.columns().get(1).toString().contains("::decimal"));
 
         LiteralClassPicker.LiteralMapping string = picker.pickMapping(T, "i4",
                 "http://www.w3.org/2001/XMLSchema#string", null);
@@ -105,42 +112,33 @@ class LiteralClassPickerTest
 
 
     @Test
-    void integerOverrideOnAFractionalSourceIsRejectedAtLoadTime()
+    void integerOverrideOnAFractionalSourceRaisesADataError() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("num", "numeric"));
 
-        R2RMLUnsupportedException exception = assertThrows(R2RMLUnsupportedException.class,
-                () -> picker.pickMapping(T, "num", "http://www.w3.org/2001/XMLSchema#integer", null));
-        assertTrue(exception.getMessage().contains("incompatible with SQL type 'numeric'"));
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "num",
+                "http://www.w3.org/2001/XMLSchema#integer", null);
+
+        assertInstanceOf(LexicalLiteralClass.class, mapping.literalClass());
+        assertSame(BuiltinClasses.xsdInteger, mapping.literalClass().getGeneralClass());
+        assertTrue(mapping.columns().get(0).toString().contains("R2RML data error"));
+        assertEquals(2, mapping.columns().size());
     }
 
 
     @Test
-    void datatypesOutsideTheBuiltinSetAreRejectedForDynamicValues()
+    void datatypesOutsideTheBuiltinSetUseAUserLiteralClass() throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("v", "varchar", "i4", "int4"));
+        LiteralClassPicker picker = picker(Map.of("i4", "int4"));
 
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                "http://www.w3.org/2001/XMLSchema#positiveInteger", null));
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "i4",
-                "http://www.w3.org/2001/XMLSchema#positiveInteger", null));
-    }
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "i4",
+                "http://www.w3.org/2001/XMLSchema#positiveInteger", null);
 
-
-    @Test
-    void matchingNativeSqlTypesUseDedicatedBuiltinClasses() throws Exception
-    {
-        LiteralClassPicker picker = picker(Map.of("i2", "int2", "i4", "int4", "i8", "int8", "num", "numeric",
-                "f4", "float4", "f8", "float8", "b", "bool"));
-        String xsd = "http://www.w3.org/2001/XMLSchema#";
-
-        assertSame(BuiltinClasses.xsdShort, picker.pick(T, "i2", xsd + "short", null));
-        assertSame(BuiltinClasses.xsdInt, picker.pick(T, "i4", xsd + "int", null));
-        assertSame(BuiltinClasses.xsdLong, picker.pick(T, "i8", xsd + "long", null));
-        assertSame(BuiltinClasses.xsdDecimal, picker.pick(T, "num", xsd + "decimal", null));
-        assertSame(BuiltinClasses.xsdFloat, picker.pick(T, "f4", xsd + "float", null));
-        assertSame(BuiltinClasses.xsdDouble, picker.pick(T, "f8", xsd + "double", null));
-        assertSame(BuiltinClasses.xsdBoolean, picker.pick(T, "b", xsd + "boolean", null));
+        assertInstanceOf(UserLiteralClass.class, mapping.literalClass());
+        assertEquals("http://www.w3.org/2001/XMLSchema#positiveInteger",
+                mapping.literalClass().getTypeIri().getValue());
+        assertEquals("((\"i4\")::varchar)::varchar", mapping.columns().get(0).toString());
+        assertEquals(1, picker.userDataTypes().size());
     }
 
 
@@ -180,33 +178,60 @@ class LiteralClassPickerTest
 
 
     @Test
-    void builtInOverrideOnCharacterStorageIsRejected()
+    void aDatatypeTheEngineDoesNotKnowIsStillUsable() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("v", "varchar"));
 
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                "http://www.w3.org/2001/XMLSchema#integer", null));
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "v",
+                "http://www.w3.org/2001/XMLSchema#gYear", null);
+
+        assertInstanceOf(UserLiteralClass.class, mapping.literalClass());
+        assertEquals("http://www.w3.org/2001/XMLSchema#gYear", mapping.literalClass().getTypeIri().getValue());
+        assertEquals("\"v\"", mapping.columns().get(0).toString());
     }
 
 
     @Test
-    void incompatibleTimestampToDateOverrideIsRejected()
+    void builtInOverridePreservesLexicalFormAndNativeQuerySemantics() throws Exception
+    {
+        LiteralClassPicker picker = picker(Map.of("v", "varchar"));
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "v",
+                "http://www.w3.org/2001/XMLSchema#integer", null);
+
+        assertInstanceOf(LexicalLiteralClass.class, mapping.literalClass());
+        assertSame(BuiltinClasses.xsdInteger, mapping.literalClass().getGeneralClass());
+        assertEquals(2, mapping.columns().size());
+        assertTrue(mapping.columns().get(0).toString().contains("\"v\""));
+        assertTrue(mapping.columns().get(0).toString().contains("R2RML data error"));
+        assertTrue(mapping.columns().get(1).toString().contains("::decimal"));
+    }
+
+
+    @Test
+    void incompatibleTimestampToDateOverrideRaisesInsteadOfDroppingTime() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("ts", "timestamp"));
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "ts",
+                "http://www.w3.org/2001/XMLSchema#date", null);
 
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "ts",
-                "http://www.w3.org/2001/XMLSchema#date", null));
+        assertInstanceOf(LexicalLiteralClass.class, mapping.literalClass());
+        assertSame(BuiltinClasses.xsdDate, mapping.literalClass().getGeneralClass());
+        assertTrue(mapping.columns().get(0).toString().contains("R2RML data error"));
+        assertTrue(mapping.columns().stream().noneMatch(c -> c.toString().equals("(\"ts\")::date")));
     }
 
 
     @Test
-    void datatypesWithoutNativeEngineStorageAreRejected()
+    void timeHexBinaryAndBooleanOverridesValidateTheirExactLexicalSpaces() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("v", "varchar"));
 
         for(String datatype : List.of("time", "hexBinary", "boolean"))
-            assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                    "http://www.w3.org/2001/XMLSchema#" + datatype, null));
+        {
+            LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "v",
+                    "http://www.w3.org/2001/XMLSchema#" + datatype, null);
+            assertTrue(mapping.columns().get(0).toString().contains("R2RML data error"), datatype);
+        }
     }
 
 

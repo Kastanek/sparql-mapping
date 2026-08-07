@@ -164,13 +164,12 @@ Two translation decisions are worth knowing about:
   preserves template and percent-encoding correctness without a separate inverse codec.
   Possible safe uses of the engine's other IRI classes are discussed under
   [Future specialized IRI classes](docs/architecture.md#future-specialized-iri-classes).
-- **Datatypes.** Natural mappings follow the SQL column type. A dynamic
-  `rr:datatype` override is accepted only when it needs no lexical conversion:
-  the natural datatype, `xsd:string`, or a built-in datatype backed by its native
-  PostgreSQL type (for example `int4`/`xsd:int` or `numeric`/`xsd:decimal`).
-  Incompatible and custom column/template overrides fail at load time. Typed
-  constant literals remain supported. `rr:inverseExpression` is validated then
-  ignored — conformant, since it is an optimization hint that cannot change the
+- **Datatypes.** `rr:datatype` accepts any IRI. Built-in overrides keep the exact
+  natural lexical form for serialization alongside the parsed native value used for
+  comparisons and arithmetic; recognised XSD lexical spaces (including `xsd:time` and
+  `xsd:hexBinary`) are validated, and invalid values abort the query. Other datatype
+  IRIs get a varchar-backed `UserLiteralClass`. `rr:inverseExpression` is validated
+  then ignored — conformant, since it is an optimization hint that cannot change the
   generated dataset.
 
 Constructs that still need engine primitives are **rejected**, not silently dropped:
