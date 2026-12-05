@@ -254,6 +254,34 @@ insert into "t"."bookXdata" values ('isbn-1', 'decoy');
 
 -- Engine-next features ---------------------------------------------------------
 
+-- RDF set semantics (R2RML 11.1): a keyless table with duplicate rows, and a
+-- keyless parent whose duplicate rows make a non-1:1 referencing join.
+create table "t"."dup"
+(
+  "name" varchar,
+  "city" varchar
+);
+insert into "t"."dup" values
+  ('Bob', 'London'),
+  ('Bob', 'London'),
+  ('Ann', 'Paris');
+
+create table "t"."dup_parent"
+(
+  "code"  varchar,
+  "label" varchar
+);
+insert into "t"."dup_parent" values
+  ('L', 'London'),
+  ('L', 'London');
+
+create table "t"."dup_child"
+(
+  "id"   integer primary key,
+  "code" varchar
+);
+insert into "t"."dup_child" values (1, 'L');
+
 -- A character column ordered by a locale collation, which SPARQL's code-point
 -- order differs from: the root ICU collation orders 'a' before 'B'.
 create table "t"."collated"
@@ -275,3 +303,35 @@ create table "t"."natural_more"
 );
 insert into "t"."natural_more" values (1, 'ab', time '10:11:12.5', time with time zone '10:11:12+02',
   '\x0aff'::bytea, 90.31);
+
+-- Row-dependent predicates and graphs (R2RML 6.3, 9).
+create table "t"."facts"
+(
+  "id"       integer primary key,
+  "property" varchar,
+  "value"    varchar,
+  "graph"    varchar
+);
+insert into "t"."facts" values
+  (1, 'color', 'red',   'g1'),
+  (2, 'size',  'large', 'g2'),
+  (3, 'color', 'blue',  'g2');
+
+-- An IRI-valued column holding a string that is not an IRI (R2RML 4.3, 7.4).
+create table "t"."bad_iri"
+(
+  "id"  integer primary key,
+  "uri" varchar
+);
+insert into "t"."bad_iri" values (1, 'http://example.com/ok'), (2, 'http://example.com/not ok');
+
+-- A row-dependent graph map that generates rr:defaultGraph names the default graph (R2RML 9).
+create table "t"."graph_rows"
+(
+  "id" integer primary key,
+  "g"  varchar
+);
+insert into "t"."graph_rows" values
+  (1, 'http://example.com/graph/a'),
+  (2, 'http://www.w3.org/ns/r2rml#defaultGraph'),
+  (3, null);

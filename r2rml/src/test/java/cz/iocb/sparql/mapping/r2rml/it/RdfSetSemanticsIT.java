@@ -1,0 +1,82 @@
+package cz.iocb.sparql.mapping.r2rml.it;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+
+/**
+ * The output dataset is a set of quads (R2RML section 11), and blank nodes are scoped to their graph (section 9.1).
+ */
+class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
+{
+    @Test
+    @DisplayName("duplicate rows of a keyless table generate each triple once")
+    void duplicateRowsGenerateOneTriple() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.dup" ];
+                      rr:subjectMap [ rr:template "http://ex/person/{name}"; rr:class ex:Person ];
+                      rr:predicateObjectMap [ rr:predicate ex:city; rr:objectMap [ rr:column "city" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?c WHERE { ?s ex:city ?c }"),
+                row("<http://ex/person/Bob>", literal("London")),
+                row("<http://ex/person/Ann>", literal("Paris")));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Person }"),
+                row("<http://ex/person/Bob>"), row("<http://ex/person/Ann>"));
+    }
+
+
+    @Test
+    @DisplayName("duplicate rows of a view generate each triple once")
+    void duplicateViewRowsGenerateOneTriple() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT name, city FROM t.dup" ];
+                      rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode ];
+                      rr:predicateObjectMap [ rr:predicate ex:city; rr:objectMap [ rr:column "city" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?c WHERE { ?s ex:city ?c }"), row(literal("London")),
+                row(literal("Paris")));
+    }
+
+
+    @Test
+    @DisplayName("a non-1:1 referencing join generates each triple once")
+    void nonOneToOneJoinGeneratesOneTriple() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ rr:tableName "t.dup_child" ];
+                         rr:subjectMap [ rr:template "http://ex/child/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:city;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                            rr:joinCondition [ rr:child "code"; rr:parent "code" ] ] ].
+                <#Parent> rr:logicalTable [ rr:tableName "t.dup_parent" ];
+                          rr:subjectMap [ rr:template "http://ex/city/{label}" ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:city ?o }"),
+                row("<http://ex/child/1>", "<http://ex/city/London>"));
+    }
+
+
+    @Test
+    @DisplayName("blank nodes generated from one row into two named graphs are distinct")
+    void blankNodesAreScopedToConstantGraphs() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:column "isbn"; rr:termType rr:BlankNode; rr:graph ex:g1, ex:g2 ];
+                      rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + """
+                SELECT ?t WHERE {
+                    GRAPH ex:g1 { ?a ex:title ?t } GRAPH ex:g2 { ?b ex:title ?t } FILTER(sameTerm(?a, ?b))
+                }"""));
+        assertRows(loadAndQuery(ttl, EX + """
+                SELECT ?t WHERE { GRAPH ex:g1 { ?a ex:title ?t } GRAPH ex:g1 { ?b ex:title ?t } FILTER(sameTerm(?a, ?b)) }
+                """), row(literal("Refactoring")), row(literal("SICP")));
+    }
+}
