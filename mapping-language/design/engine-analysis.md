@@ -1,0 +1,81 @@
+# Proposal vs. the engine's `next` API
+
+Engine baseline: `repos/sparql` `next` at `4e6e749f`. Paths below are relative to
+`engine/src/main/java/cz/iocb/sparql/engine/`.
+
+## Construct → engine primitive
+
+| Language construct | Engine primitive | Notes |
+| --- | --- | --- |
+| `{c%5}` / `{c%5+}` / `{c}` over an integer column | `IntegerUserIriClass(name, sqlType, prefix, length, pattern, suffix)` with `length` 5 / −5 / 0 | Direct fit: positive length = exact zero-padded width, negative = minimal width. |
+| `{c}` over a varchar column | `StringUserIriClass(name, prefix, length, pattern, suffix)` | The template syntax also needs a way to state `length` and `pattern` (regex) of string ids. Encoding: the class inserts the value as is, whereas R2RML percent-encodes — to be decided. |
+| Multi-column template `…/{x}/{y}` | **No built-in class.** Single-column classes extend `SimpleUserIriClass`; the only multi-column one is `GenericUserIriClass`, which needs SQL functions in the database. | Phase 1 maps such templates to `BuiltinClasses.iri` over an expression column, losing the inverse parse. `UserIriClass` is `non-sealed` with public abstract methods, so a `TemplateUserIriClass` can live in this module without touching the engine. |
+| Map / enum / list / generic IRI classes | `MapUserIriClass`, `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` | All have declarative parameters (mapping table + columns, value list, SQL function + regex) — no Java class needed. A Java class reference remains for truly custom classes. |
+| `xsd:date(...)` | Canonical: `date@2c` (`DateCompositeClass`, date + int4), `date@1c` (`DateScalarClass`, `sparql.zoneddate`), `date$<zone>` (`DateInZoneClass.get(zone)`, date only); plus the base class `genDate` keeping non-canonical lexical forms | Arity + `@` disambiguate: `xsd:date(x)` scalar, `xsd:date(d, z)` composite, `xsd:date@Z(d)` fixed zone. Same for `xsd:dateTime`. |
+| `rdf:lang@en(v)` / `rdf:lang(v, t)` | `LangStringWithTagClass.get("en")` / `LangStringClass` | RDF 1.2 adds `DirLangStringWithTagClass.get(direction, tag)`; `…@en--ltr(v)` would reuse TriG 1.2's `LANG_DIR` token. |
+| Other literals | `BuiltinClasses.xsd*` (canonical) and `gen*` (base, any lexical form) | The proposal has no name for the base (non-canonical) classes, which Phase 1 needs for R2RML lexical datatype overrides. |
+| Names of classes | `ResourceClass.getResourceName()`: `int`, `string`, `lang-en`, `date$3600`, `iblanknode-…` | The engine does **not** name built-ins `xsd:date` etc., so the language keeps its own name → class / selector table. |
+| `_:b` in a target | `ConstantBlankNodeMapping` | Row-dependent blank nodes: `IntBlankNodeInSegmentClass(segment)` / `StrBlankNodeInSegmentClass(segment)`, segment allocated by the loader. |
+| `<<( s p o )>>` | `TripleTermClass(subject, predicate, object)`; columns = concatenation of the components' | Works with mapped components; not mentioned by the proposal. |
+| `GRAPH g { … }` | graph `TermMapping` of `addQuadMapping` | Row-dependent graphs are supported on `next`. |
+| Mapped predicate | predicate `TermMapping` (must be able to hold an IRI, `checkIriMapping`) | TriG's `verb` admits only `iri` / `a`; needs extending. |
+| `source SELECT …` | `DatabaseTable` (facts from the catalog) or `VirtualTable` + `VirtualTableDefinition` (facts declared: columns, nullability, keys, FKs, unjoinable pairs) | See *Sources* below. |
+| Simple filters in a source | `Conditions` (`createAreEqualCondition`, `createIsNotNullCondition`, …) | |
+| Computed columns in a source | `ExpressionColumn` written as `(expr)::type` | |
+| Joins in a source | `JoinTableQuadMapping` | `distinct` applies per table only (supervisor's e-mail). |
+| Overlapping IRI classes | `addIriClassOverlap(a, b)` | Classes are disjoint unless declared; the proposal has no syntax for it yet. |
+| Functions / procedures | `FunctionDefinition`, `ProcedureDefinition` (+ `ParameterDefinition`, `ResultDefinition`, optional Java `ProcedureSpecializer`) | Not covered by the proposal. |
+| User datatypes / literal classes | `UserDatatype`, `UserLiteralClass`, `SubsetLiteralClass` | Abstract Java classes — at most referenced by class name. |
+| Prefixes | `addPrefix` | Should mapping-document prefixes also become the endpoint's predeclared query prefixes? |
+| Several configurations | `addService(other, merge)` | IRI-class disjointness is global, so files are better one logical document than separate configurations. |
+
+## Sources (the main open engineering question)
+
+The optimiser relies on schema facts (keys, foreign keys, nullability,
+statistics). A `DatabaseTable` gets them from the catalog; a `VirtualTable` only
+has what its definition declares. Mapping every `source` to a virtual table
+would therefore lose optimisations on IDSM-sized data. Options:
+
+- recognise simple shapes — `SELECT … FROM t [WHERE simple conditions]` →
+  `DatabaseTable` + `Conditions`, computed select items → `ExpressionColumn`,
+  joins → `JoinTableQuadMapping` — and fall back to a virtual table otherwise
+  (needs an SQL parser or a restricted source syntax, e.g. a bare table name);
+- give the language a way to declare the facts of a virtual table.
+
+Since `f4c94783` virtual tables are declared `NOT MATERIALIZED` by default
+(`VirtualTableDefinition.setInlined`), so PostgreSQL evaluates the query in
+place, with the conditions of the place and the indexes of the underlying
+tables. This lowers the cost of the fallback, but the engine's own optimiser
+still needs the declared facts, and the language should be able to opt a source
+out of inlining (expensive query read at several places).
+
+## Grammar: what to drop from TriG 1.2
+
+Constructs that create terms implicitly:
+
+- `ANON` (`[]`) and `blankNodePropertyList` (`[ p o ]`);
+- `collection` (`( … )`) — dropping it also frees `name(` to start a mapped term
+  unambiguously (in TriG, `ex:p ( 1 2 )` is a collection object);
+- `reifiedTriple` without a reifier (`<< s p o >>`), a bare `~`, and an
+  `annotationBlock` (`{| … |}`) not preceded by an explicit reifier.
+
+Kept: `tripleTerm` (`<<( s p o )>>`) and reification with an explicit reifier
+(`~ x`).
+
+## NULL semantics
+
+All-NULL columns of a term encode unbound; the engine tolerates some NULL columns
+of an IRI (supervisor's e-mail). The language has to define what a partially NULL
+multi-column term means — most likely "no triple", as in R2RML.
+
+## Engine changes `ce4ebe02..4e6e749f` relevant to the design
+
+- `EngineSettings` / `ServletSettings` replace `setJoinOptimizer`; settings come
+  from the attributes of the JNDI resource in `context.xml`. Engine and service
+  settings therefore belong to the deployment, not to the mapping language.
+- `ExtendedStatistics` generates the `CREATE STATISTICS` a configuration needs
+  (columns holding one term together, join columns), to be rerun when the mapping
+  changes — the loader could offer to emit it.
+- `IriClass.fromOrderColumns` / `getOrderTable` (MIN/MAX of IRIs) — defaults
+  exist, but a custom `TemplateUserIriClass` should consider them.
+- The PostgreSQL driver is now `provided` by the deployment.

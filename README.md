@@ -9,6 +9,7 @@ translated to SQL against the live database.
 | Module  | Artifact       | What it does                                                            |
 | ------- | -------------- | ----------------------------------------------------------------------- |
 | `r2rml` | `sparql-r2rml` | Loads an [R2RML](https://www.w3.org/TR/r2rml/) mapping (Turtle) into the engine |
+| `mapping-language` | `sparql-mapping-language` | Custom mapping language — in design, see [`mapping-language/design`](mapping-language/design/README.md) |
 
 ```xml
 <dependency>
