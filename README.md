@@ -109,6 +109,7 @@ new R2RMLLoader().load(service, ds, jenaModel, procBase);       // already parse
 ## Commands
 
 Requires **JDK 21** and a local install of `cz.iocb.sparql:sparql-engine:0.9.0-SNAPSHOT`
+built from the engine's **`next`** branch (`mvn -f ../sparql install -DskipTests`)
 
 ```bash
 mvn -pl r2rml test        # unit tests only — fast, no Docker (Surefire)
@@ -118,12 +119,13 @@ mvn install               # build + verify + install into ~/.m2
 mvn -pl r2rml test -Dtest=R2RMLTemplateTest        # one unit test class
 mvn -pl r2rml verify -Dit.test=RefObjectMapIT      # one integration test class
 
-# W3C R2RML suite; strict mode turns the known-unsupported cases into failures
+# W3C R2RML suite (all 63 official cases pass); strict mode also runs any known-unsupported case
 mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
 ```
 
 **Integration tests need Docker.** They build a `postgres:16-alpine` +
-[`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`)
+[`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`),
+with `pgsparql` pinned to the commit of its `next` branch that the engine's `next` branch needs,
 via Testcontainers and run real SPARQL through the engine. Only `*Test` classes run
 under `test`; `*IT` classes run under `verify`
 
@@ -137,6 +139,7 @@ starts a PostgreSQL Testcontainer and an embedded Tomcat with three mappings loa
 ```bash
 cd ../r2rml-mapping-example
 mvn compile exec:java          # must run from the project dir — the Dockerfile path is relative
+mvn compile exec:java -Dport=8081   # when port 8080 is taken
 ```
 
 Then query the endpoint over the SPARQL 1.1 protocol:
@@ -150,34 +153,38 @@ curl http://localhost:8080/example1 \
 
 ## Supported constructs
 
-Base-table R2RML that the current engine can represent: templates, natural and
-explicit datatypes, language tags, blank nodes, constant graphs, joins,
-processor-base resolution, IRI-safe template substitution, and delimited SQL
-identifiers.
+The whole of R2RML: base tables and R2RML views (`rr:sqlQuery`), templates,
+columns and constants in every term-map position (subject, predicate, object
+and graph), natural and overridden datatypes, language tags, blank nodes, named
+and row-dependent graphs, joins, processor-base resolution, IRI-safe template
+substitution, delimited SQL identifiers, and the required data errors. All 63
+official W3C R2RML test cases pass.
 
-Two translation decisions are worth knowing about:
+A few translation decisions are worth knowing about:
 
 - **IRI templates.** A single-placeholder template over an `int2`/`int4`/`int8`
   column becomes an `IntegerUserIriClass` that retains the source column, so bound
   IRIs translate back into typed integer comparisons. All other templates (string,
   repeated-placeholder, compound) keep the full generated-IRI expression, which
-  preserves template and percent-encoding correctness without a separate inverse codec.
-  Possible safe uses of the engine's other IRI classes are discussed under
+  preserves template and percent-encoding correctness without a separate inverse
+  codec, and which raises a data error for an invalid IRI. Possible safe uses of
+  the engine's other IRI classes are discussed under
   [Future specialized IRI classes](docs/architecture.md#future-specialized-iri-classes).
-- **Datatypes.** Natural mappings follow the SQL column type. A dynamic
-  `rr:datatype` override is accepted only when it needs no lexical conversion:
-  the natural datatype, `xsd:string`, or a built-in datatype backed by its native
-  PostgreSQL type (for example `int4`/`xsd:int` or `numeric`/`xsd:decimal`).
-  Incompatible and custom column/template overrides fail at load time. Typed
-  constant literals remain supported. `rr:inverseExpression` is validated then
-  ignored — conformant, since it is an optimization hint that cannot change the
-  generated dataset.
+- **Datatypes.** Natural mappings follow the SQL column type. An override to a
+  datatype the SQL type stores natively keeps the engine's native class; any
+  other built-in override is converted lexically and raises a data error when the
+  value is ill-typed; a datatype the engine has no class for (custom datatypes,
+  `xsd:time`, `xsd:hexBinary`) keeps its exact lexical form and datatype IRI.
+  Constant literals keep their exact lexical form. `rr:inverseExpression` is
+  validated then ignored — conformant, since it is an optimization hint that
+  cannot change the generated dataset.
+- **Set semantics.** Every mapping is registered as distinct, so duplicate rows do
+  not produce duplicate triples; for keyed tables the engine drops the needless
+  deduplication.
+- **Collations.** A character column ordered by a locale collation is read in the
+  `"C"` collation, as SPARQL orders strings by code points.
 
-Constructs that still need engine primitives are **rejected**, not silently dropped:
-`rr:sqlQuery` (hence `rr:sqlVersion`), non-constant `rr:graphMap`, non-constant
-`rr:predicateMap`, catalog-qualified table names, and SQL `TIME` / `TIME WITH TIME ZONE`
-columns (the engine has no native `xsd:time` class).
-
-These are explicit engine-deferred limitations, not a claim of full W3C processor
-conformance; [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) audits every
-section of the Recommendation and gives a reason for each one that remains open.
+What remains **rejected**, not silently dropped: catalog-qualified table names
+(the engine's table has no catalog), and a referencing object map to blank-node
+subjects in a row-dependent graph. [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md)
+audits every section of the Recommendation and gives a reason for each open item.

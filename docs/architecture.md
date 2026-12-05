@@ -8,7 +8,7 @@ configuration. Usage and the supported-construct boundary are in the
 ## Where the loader sits
 
 The loader runs once at startup and produces a `SparqlDatabaseConfiguration` —
-quad mappings, IRI classes, datatypes. No triples are materialized: it emits
+quad mappings, IRI classes, and one virtual table per R2RML view. No triples are materialized: it emits
 *mappings* (SQL fragments and term classes) that PostgreSQL evaluates at query
 time.
 
@@ -37,7 +37,12 @@ flowchart LR
 One database serves both phases: the loader introspects its JDBC metadata to
 pick engine classes, the engine runs the generated SQL against it. Hence
 `R2RMLLoader.load` needs a live `DataSource`, and a mapping referencing a
-missing table or column fails at load time with `R2RMLSchemaException`.
+missing table or column — or an `rr:sqlQuery` the database cannot prepare —
+fails at load time with `R2RMLSchemaException`.
+
+The loader targets the `next` branch of `sparql-engine`, which needs the `next`
+branch of `pgsparql`; the test and example Docker images pin the `pgsparql`
+commit.
 
 ## Load pipeline
 
@@ -70,11 +75,13 @@ flowchart TD
 
 `R2RMLLoader.load` also accepts an already parsed Jena `Model`, entering the
 pipeline at `R2RMLParser`. The document-wide checks perform basic structural
-checks on `rr:inverseExpression` and then ignore it; they also reject
-non-constant `rr:graphMap` and malformed `rr:logicalTable`. The collaborators:
+checks on `rr:inverseExpression` and then ignore it; they also reject a
+malformed `rr:logicalTable`. The collaborators:
 
-- `ColumnTypeResolver` — JDBC metadata: column SQL types, default-schema
-  resolution, wildcard escaping
+- `ColumnTypeResolver` — JDBC metadata: the column SQL types of tables and of
+  the prepared queries of R2RML views, default-schema resolution, wildcard
+  escaping; it also hands out the column a term map reads (re-padded for
+  `CHAR(n)`, re-collated for a column ordered by a locale collation)
 - `IriClassPicker` / `LiteralClassPicker` — choose the engine class for a term map
 - `R2RMLTemplate` — parse template syntax and render literal or IRI templates
 - `R2RMLSql` — natural lexical forms, IRI percent encoding, and SQL string literals
@@ -87,15 +94,20 @@ the **processor base** resolves relative IRIs generated from database values
 
 The translator runs two passes over the parsed triples maps:
 
-1. resolve each triples map's logical table (identifier parsing, default-schema
-   resolution, existence check) and build its subject `NodeMapping`;
+1. resolve each triples map's logical table — a base table (identifier
+   parsing, default-schema resolution, existence check) or an R2RML view, which
+   becomes an engine `VirtualTable` — and build its subject mapping;
 2. emit quads — one `rdf:type` quad per `rr:class`, then the cross product of
-   predicates × object maps × target graphs — and register the user-defined
-   datatypes collected along the way via `addDataType`.
+   predicate maps × object maps × target graphs.
+
+Every quad mapping is registered as *distinct*: an RDF graph is a set, so
+duplicate rows of a keyless table or view must not show up as duplicate
+triples. The engine leaves the deduplication out wherever a key of the table
+implies it, so it costs nothing for keyed base tables.
 
 Two passes, because a referencing object map (`rr:parentTriplesMap`) reuses the
-*parent's* subject `NodeMapping` as its object, which must already exist
-regardless of document order:
+*parent's* subject mapping as its object, which must already exist regardless
+of document order:
 
 ```mermaid
 flowchart LR
@@ -105,7 +117,27 @@ flowchart LR
 ```
 
 Without a join condition, child and parent must share the same logical table and
-the quad stays a plain single-table mapping.
+the quad stays a plain single-table mapping; two views share a logical table
+when their queries are the same text. The join takes the graph, the subject and
+the predicate from the child row and the object from the parent row.
+
+### R2RML views
+
+An `rr:sqlQuery` becomes a `VirtualTable` named `r2rml_view_<n>`, which the
+engine declares in a `WITH` clause of every statement that reads it. The loader
+prepares the query (without executing it) to read its result columns and their
+types; duplicate or unnamed result columns are rejected, as is an `rr:sqlVersion`
+outside the identifiers R2RML section 5.2 refers to. Character columns are
+re-collated to `"C"` in the view's projection, since SPARQL orders strings by
+code points. Nothing is known about a view's keys, so the engine treats its rows
+conservatively and really deduplicates them.
+
+### Graphs and predicates
+
+Predicate and graph maps are general term maps generating IRIs, built like any
+IRI term map below. A row-dependent graph map yields two targets over the same
+rows: the generated named graph, and — for rows whose IRI is `rr:defaultGraph` —
+the default graph (R2RML section 9).
 
 ## How a term map becomes an engine mapping
 
@@ -115,19 +147,27 @@ the quad stays a plain single-table mapping.
 flowchart TD
     tm{"IRI term map"}
     tm -- "rr:constant" --> const["ConstantIriMapping"]
-    tm -- "rr:column" --> col["GeneratedIriClass<br/>no percent-encoding (§7.4)"]
+    tm -- "rr:column" --> col["engine iri class<br/>no percent-encoding (§7.4)"]
     tm -- "rr:template" --> single{"single placeholder,<br/>int2 / int4 / int8 column?"}
     single -- "yes" --> intcls["IntegerUserIriClass<br/>typed, invertible"]
-    single -- "no" --> gen["GeneratedIriClass<br/>percent-encoded placeholders"]
+    single -- "no" --> gen["engine iri class<br/>percent-encoded placeholders"]
 ```
 
 Integer is the only *typed* fast path: an integer's lexical form is provably
 IRI-safe, so percent-encoding is the identity on it. Keeping the source column
-means a bound IRI translates back to an integer comparison on it. Every other
-column type gets a `GeneratedIriClass` expression — a singleton identity class
+means a bound IRI translates back to an integer comparison on it. The engine
+takes two registered IRI classes as disjoint unless told otherwise, so the
+picker declares two integer classes overlapping whenever one prefix extends the
+other (prefix `a` and number `15` is also prefix `a1` and number `5`).
+
+Every other term map gets an expression of the engine's general `iri` class,
 whose SQL value *is* the finished IRI, with the processor base applied when the
-result is relative. That preserves R2RML's template and encoding semantics
-exactly, at the cost of matching those IRIs as opaque strings.
+result is relative. The expression checks the IRI with `sparql.iri_string` and
+raises an R2RML data error when it is not valid (section 4.3), so an invalid
+term never reaches a result. That preserves R2RML's template and encoding
+semantics exactly, at the cost of matching those IRIs as opaque strings. A
+template whose fixed text is not a valid IRI goes this checked way even when its
+placeholder is an integer.
 
 #### Future specialized IRI classes
 
@@ -136,7 +176,7 @@ is correct only when its forward and inverse transformations are exactly the
 ones required by the R2RML term map. Standard R2RML normally does not state the
 data constraints or database functions needed to prove that equivalence, so a
 SQL type alone is not sufficient. In the absence of such proof, the complete
-`GeneratedIriClass` expression remains the correctness-preserving fallback.
+generated-IRI expression remains the correctness-preserving fallback.
 
 | Engine class | Potential R2RML use | Information or implementation still needed |
 | --- | --- | --- |
@@ -144,7 +184,7 @@ SQL type alone is not sufficient. In the absence of such proof, the complete
 | `EnumUserIriClass` | A template over a PostgreSQL enum column | Schema introspection must enumerate every label and calculate its correctly encoded resulting IRI. |
 | `ListUserIriClass` | An `rr:column` whose values are already complete IRIs | A guarantee that every stored value is a valid absolute IRI; otherwise processor-base resolution and invalid-value handling still require the generated path. |
 | `MapUserIriClass` | A narrow lookup-table or referencing-object-map shape | Recognition of a compatible join and proof that replacing the general `JoinTableQuadMapping` with a lookup preserves its semantics. |
-| `GeneralUserIriClass` | A complex or multi-column IRI transformation | Suitable forward and inverse database functions. Ordinary R2RML does not name these functions, so this requires an extension, external configuration, or generated database functions. |
+| `GenericUserIriClass` | A complex or multi-column IRI transformation | Suitable forward and inverse database functions. Ordinary R2RML does not name these functions, so this requires an extension, external configuration, or generated database functions. |
 
 `StringUserIriClass` is the most direct next optimization: for a declared-safe,
 single-placeholder string template it can retain the source column, concatenate
@@ -153,18 +193,19 @@ comparison. Automatic selection must not infer the safety guarantee from the
 column's character SQL type, because spaces, `%`, `/`, `?`, `#`, `:` and other
 placeholder characters would have to be percent-encoded. A future implementation
 should therefore require an explicit constraint (or prove one from database
-metadata) and otherwise continue to use `GeneratedIriClass`.
+metadata) and otherwise continue to use the generated-IRI expression.
 
 ### Literal object maps
 
 ```mermaid
 flowchart TD
     om{"literal object map"}
-    om -- "rr:language" --> lang["LangStringConstantTagClass"]
+    om -- "rr:language" --> lang["LangStringWithTagClass"]
     om -- "no rr:datatype, or<br/>rr:datatype = natural datatype" --> nat["natural mapping (§10.2)<br/>built-in class from the SQL type"]
     om -- "rr:datatype xsd:string" --> str["xsd:string"]
     om -- "built-in datatype with<br/>matching native SQL type" --> native["matching built-in class"]
-    om -- "incompatible or custom<br/>dynamic datatype" --> reject["R2RMLUnsupportedException"]
+    om -- "other built-in datatype" --> conv["lexical conversion in the box<br/>data error if ill-typed (§10.3)"]
+    om -- "datatype without an<br/>engine class" --> opaque["unsupportedType<br/>lexical form + datatype IRI"]
 ```
 
 Everything but the override paths uses the column's natural lexical form. The
@@ -172,21 +213,50 @@ natural mapping follows the SQL type — int → `xsd:integer`, numeric →
 `xsd:decimal`, float → `xsd:double`, likewise bool, date, timestamp — and falls
 back to `xsd:string`.
 
-Dynamic datatype overrides are intentionally restricted to combinations that do
-not require lexical parsing. An override is accepted when it is the SQL type's
-natural R2RML datatype, when it is `xsd:string`, or when the source uses the
-built-in class's native PostgreSQL storage (`int2`/`xsd:short`, `int4`/`xsd:int`,
-`int8`/`xsd:long`, `numeric`/`xsd:decimal`, `float4`/`xsd:float`,
-`float8`/`xsd:double`, `bool`/`xsd:boolean`, and matching date/time types).
-Other column- and template-valued overrides fail while loading the mapping.
-Typed constant literals remain supported because their value is parsed from the
-mapping document rather than converted from database rows.
+A datatype override keeps the natural mapping's native class when it is the SQL
+type's natural datatype or the datatype the SQL type stores natively
+(`int2`/`xsd:short`, `int4`/`xsd:int`, `int8`/`xsd:long`, `float4`/`xsd:float`),
+so SPARQL compares and orders those values natively. An override to any other
+built-in datatype is a lexical conversion (section 10.3): the literal is the
+natural lexical form with the requested datatype, built by `sparql.strdt_string`
+in the engine's universal box, so it keeps its exact lexical form and its value;
+when the `pgsparql` cast of the datatype rejects the lexical form, the term
+raises a data error. A datatype the engine has no class for — a custom
+datatype, `xsd:time`, `xsd:hexBinary`, `xsd:gYear` — keeps its lexical form and
+datatype IRI in the engine's `unsupportedType` class; for `xsd:time` and
+`xsd:hexBinary`, whose lexical spaces R2RML's natural mappings use, the lexical
+form is checked too.
+
+The natural mapping follows the SQL type. `time` and `timetz` map to
+`xsd:time`, `bytea` to `xsd:hexBinary`; a `real` widens to `xsd:double` through
+its shortest text form, so `90.31` stays `9.031E1`; a `CHAR(n)` value keeps its
+padding.
+
+A constant literal keeps exactly the lexical form the mapping gives: its
+datatype classifies it into the engine class of that form, so
+`"01"^^xsd:integer` stays `"01"` and still compares and orders as the integer
+1.
 
 ### Blank nodes
 
 Column- and template-valued blank-node maps both use the engine's string
 blank-node class over the natural lexical form, so `int` `42` and `varchar`
 `'42'` identify the same blank node, as R2RML requires.
+
+Blank nodes are scoped to their graph (section 9.1). Every constant target
+graph gets a blank-node segment of its own, so one value yields distinct blank
+nodes in distinct graphs. In a row-dependent graph the blank node's value is
+prefixed by the graph IRI, which contains no space. A referencing object map to
+blank-node subjects is rejected in a row-dependent graph, as the parent's blank
+node would need the child row's graph IRI.
+
+### SQL collations
+
+SPARQL compares and orders strings by code points, and the engine refuses a
+mapped character column whose collation orders differently. The loader reads
+such a column through `COLLATE "C"`, and every string expression it generates
+(templates, lexical forms, generated IRIs) is in the `"C"` collation as well.
+Join conditions compare the plain columns, so they stay indexable.
 
 ## Error model
 
@@ -201,16 +271,20 @@ classDiagram
 ```
 
 - **`R2RMLSyntaxException`** — the document is malformed: bad Turtle, a triples
-  map without `rr:logicalTable`, an ill-formed language tag, a `rr:graphMap` on
-  an object map.
-- **`R2RMLUnsupportedException`** — valid R2RML needing an engine primitive that
-  does not exist yet: `rr:sqlQuery` logical tables, non-constant graph or
-  predicate maps, catalog-qualified table names, SQL `TIME` columns, or a
-  datatype override requiring lexical conversion. Failing loudly is deliberate
-  — dropping a construct silently would mask a broken mapping as a working one.
+  map without `rr:logicalTable`, an invalid language tag, an undefined
+  `rr:sqlVersion`, a `rr:graphMap` on an object map, a predicate or graph map
+  generating something other than IRIs.
+- **`R2RMLUnsupportedException`** — valid R2RML this processor cannot execute:
+  catalog-qualified table names, and a referencing object map to blank-node
+  subjects in a row-dependent graph. Failing loudly is deliberate — dropping a
+  construct silently would mask a broken mapping as a working one.
 - **`R2RMLSchemaException`** — the mapping is fine, the database it was loaded
-  against is not: a referenced table or column is missing.
+  against is not: a referenced table or column is missing, or an `rr:sqlQuery`
+  is invalid or has duplicate or unnamed result columns.
 
-The loader performs no row-time datatype conversion. Incompatible datatype
-overrides fail during configuration; runtime validation of generated IRIs
-remains an engine limitation.
+**Data errors** (R2RML section 4.3) are raised at query time, by the generated
+SQL, when a query generates an invalid term: an invalid IRI, or an ill-typed
+literal of a datatype override. The SQL interpolates the offending value into a
+failing cast, which keeps the error row-dependent so the planner cannot fold it
+into an unconditional one; the message reads `R2RML data error: …`. A query that
+does not generate the invalid term is unaffected.
