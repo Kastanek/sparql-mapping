@@ -13,9 +13,7 @@ import javax.sql.DataSource;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
 import cz.iocb.sparql.engine.database.DatabaseTable;
-import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.SourceTable;
-import cz.iocb.sparql.engine.database.SqlCode;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
 
@@ -82,13 +80,12 @@ class ColumnTypeResolver
         Integer length = charLengths.getOrDefault(table, Map.of()).get(name);
 
         if(length != null)
-            return new ExpressionColumn(new SqlCode("(rpad((" + column + ")::text, " + length
-                    + ")::varchar COLLATE \"C\")"), SqlType.VARCHAR);
+            return R2RMLSql.paddedChar(column, length);
 
         if(schema == null || schema.getForeignCollation(table, column) == null)
             return column;
 
-        return new ExpressionColumn(new SqlCode("(" + column + " COLLATE \"C\")"), column.getType());
+        return R2RMLSql.codePointCollated(column);
     }
 
 

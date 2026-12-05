@@ -84,7 +84,11 @@ malformed `rr:logicalTable`. The collaborators:
   `CHAR(n)`, re-collated for a column ordered by a locale collation)
 - `IriClassPicker` / `LiteralClassPicker` — choose the engine class for a term map
 - `R2RMLTemplate` — parse template syntax and render literal or IRI templates
-- `R2RMLSql` — natural lexical forms, IRI percent encoding, and SQL string literals
+- `R2RMLSql` — every SQL fragment the loader generates, so the other classes
+  compose named functions instead of SQL text: string literals and casts, the
+  `"C"` collation and `CHAR(n)` padding, natural lexical forms, IRI percent
+  encoding and the checked general IRI, data errors and the checked literals,
+  R2RML view queries, and graph-scoped blank-node values
 - `SqlIdentifiers` — delimited/regular identifier parsing, lowercase folding
 
 Two bases are in play: the **document base** resolves relative IRIs written in

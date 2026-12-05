@@ -150,11 +150,7 @@ final class LiteralClassPicker
             String castFunction)
     {
         String lexical = R2RMLSql.sql(naturalLexicalColumn(source, sqlType));
-        String literal = "SELECT CASE WHEN r2rml_lexical IS NULL OR sparql." + castFunction
-                + "(r2rml_lexical) IS NOT NULL THEN sparql.strdt_string(r2rml_lexical, "
-                + R2RMLSql.stringLiteral(datatypeIri) + ") ELSE ("
-                + R2RMLSql.dataError("ill-typed literal of datatype <" + datatypeIri + ">", "r2rml_lexical")
-                + ")::sparql.rdfbox END FROM (SELECT (" + lexical + ")::varchar AS r2rml_lexical) AS r2rml_l";
+        String literal = R2RMLSql.convertedLiteral(lexical, castFunction, datatypeIri);
 
         return new LiteralMapping(BuiltinClasses.box, List.of(R2RMLSql.expression("(" + literal + ")",
                 SqlType.RDFBOX)));
@@ -179,10 +175,7 @@ final class LiteralClassPicker
         if(pattern == null)
             return lexical;
 
-        String checked = "SELECT CASE WHEN r2rml_lexical IS NULL OR r2rml_lexical ~ '" + pattern
-                + "' THEN r2rml_lexical ELSE "
-                + R2RMLSql.dataError("ill-typed literal of datatype <" + datatypeIri + ">", "r2rml_lexical")
-                + " END FROM (SELECT (" + R2RMLSql.sql(lexical) + ")::varchar AS r2rml_lexical) AS r2rml_l";
+        String checked = R2RMLSql.checkedLexical(R2RMLSql.sql(lexical), pattern, datatypeIri);
 
         return R2RMLSql.varchar("(" + checked + ")");
     }
@@ -247,12 +240,12 @@ final class LiteralClassPicker
         SqlType targetType = literalClass.getSqlTypes().get(0);
 
         if(literalClass instanceof DateTimeInZoneClass && sourceSqlType.equals("timestamp"))
-            return R2RMLSql.expression(R2RMLSql.sql(source) + " AT TIME ZONE 'UTC'", targetType);
+            return R2RMLSql.expression(R2RMLSql.atUtc(R2RMLSql.sql(source)), targetType);
 
         // A real widened to a double keeps the value the real denotes only through its shortest text form:
         // (90.31::real)::float8 is 90.30999755859375.
         if(sourceSqlType.equals("float4") && targetType.equals(SqlType.FLOAT8))
-            return R2RMLSql.expression("(" + R2RMLSql.sql(source) + ")::varchar", targetType);
+            return R2RMLSql.expression(R2RMLSql.text(R2RMLSql.sql(source)), targetType);
 
         if(source.getType().equals(targetType))
             return source;

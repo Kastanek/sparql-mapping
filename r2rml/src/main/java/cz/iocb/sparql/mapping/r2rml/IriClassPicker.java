@@ -70,10 +70,7 @@ final class IriClassPicker
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
                 Column column = columnTypes.column(table, single.column());
-                String sql = R2RMLSql.stringLiteral(prefix) + " || (" + R2RMLSql.sql(column) + ")::varchar"
-                        + (suffix == null ? "" : " || " + R2RMLSql.stringLiteral(suffix));
-
-                return new IriMapping(iriClass, List.of(column), sql);
+                return new IriMapping(iriClass, List.of(column), R2RMLSql.integerTemplateIri(prefix, column, suffix));
             }
         }
 
@@ -125,15 +122,7 @@ final class IriClassPicker
      */
     private IriMapping generated(String value)
     {
-        // The value is bound once in a scalar subselect, as a template expression may be large.
-        String base = R2RMLSql.stringLiteral(baseIri);
-        String checked = "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
-                + " THEN r2rml_iri ELSE " + R2RMLSql.dataError("generated IRI is not valid", "r2rml_iri")
-                + " END FROM (SELECT CASE WHEN r2rml_value ~ '^[A-Za-z][A-Za-z0-9+.-]*:' THEN r2rml_value ELSE "
-                + base + " || r2rml_value END AS r2rml_iri FROM (SELECT (" + value
-                + ")::varchar AS r2rml_value) AS r2rml_v) AS r2rml_r";
-
-        Column column = R2RMLSql.varchar("(" + checked + ")");
+        Column column = R2RMLSql.varchar("(" + R2RMLSql.checkedIri(value, baseIri) + ")");
         return new IriMapping(BuiltinClasses.iri, List.of(column), R2RMLSql.sql(column));
     }
 

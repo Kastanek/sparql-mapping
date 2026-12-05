@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -232,7 +233,7 @@ final class R2RMLTranslator
     private static List<TargetGraph> rowGraph(SparqlDatabaseConfiguration config, SourceTable table,
             IriClassPicker.IriMapping mapping)
     {
-        String graph = "(" + mapping.sql() + ")::varchar";
+        String graph = R2RMLSql.text(mapping.sql());
         String defaultGraph = R2RMLSql.stringLiteral(R2RMLVocab.defaultGraph.getURI());
 
         return List.of(
@@ -314,7 +315,7 @@ final class R2RMLTranslator
                 return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(blankNodeSegment(graph)),
                         List.of(value));
 
-            Column scoped = R2RMLSql.varchar("(" + graph.sql() + ") || ' ' || (" + R2RMLSql.sql(value) + ")");
+            Column scoped = R2RMLSql.varchar(R2RMLSql.graphScopedValue(graph.sql(), R2RMLSql.sql(value)));
             return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(ROW_GRAPH_SEGMENT),
                     List.of(scoped));
         };
@@ -495,22 +496,14 @@ final class R2RMLTranslator
         VirtualTable table = new VirtualTable("r2rml_view_" + views.size());
         Map<String, String> columns = columnTypes.describeQuery(table, query);
 
-        List<String> projection = new ArrayList<>(columns.size());
-        List<TableColumn> tableColumns = new ArrayList<>(columns.size());
+        Map<TableColumn, String> tableColumns = new LinkedHashMap<>(columns.size());
 
         for(Map.Entry<String, String> column : columns.entrySet())
-        {
-            TableColumn tableColumn = new TableColumn(column.getKey(), SqlType.of(column.getValue()));
-            tableColumns.add(tableColumn);
-            projection.add(R2RMLSql.isCharacterSqlType(column.getValue()) ?
-                    "r2rml_query." + tableColumn + " COLLATE \"C\" AS " + tableColumn :
-                    "r2rml_query." + tableColumn);
-        }
+            tableColumns.put(new TableColumn(column.getKey(), SqlType.of(column.getValue())), column.getValue());
 
-        VirtualTableDefinition definition = new VirtualTableDefinition("SELECT " + String.join(", ", projection)
-                + " FROM (" + query + ") AS r2rml_query");
+        VirtualTableDefinition definition = new VirtualTableDefinition(R2RMLSql.viewQuery(query, tableColumns));
 
-        for(TableColumn column : tableColumns)
+        for(TableColumn column : tableColumns.keySet())
         {
             definition.addColumn(column);
             definition.addNullableColumn(column);

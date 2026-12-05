@@ -183,6 +183,6 @@ final class R2RMLTemplate
             }
         }
 
-        return R2RMLSql.varchar(String.join(" || ", expressions));
+        return R2RMLSql.varchar(R2RMLSql.concat(expressions));
     }
 }
