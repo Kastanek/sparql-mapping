@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.SourceTable;
 
 
 /** Parsed rr:template with SQL generation for literal and IRI term maps. */
@@ -150,7 +150,7 @@ final class R2RMLTemplate
 
 
     /** Renders a template whose placeholder values keep their natural lexical form. */
-    ExpressionColumn toLiteralSql(Table table, ColumnTypeResolver columnTypes)
+    ExpressionColumn toLiteralSql(SourceTable table, ColumnTypeResolver columnTypes)
             throws R2RMLParseException
     {
         return renderSql(table, columnTypes, UnaryOperator.identity());
@@ -158,13 +158,13 @@ final class R2RMLTemplate
 
 
     /** Renders an IRI template, percent-encoding each placeholder value. */
-    ExpressionColumn toIriSql(Table table, ColumnTypeResolver columnTypes) throws R2RMLParseException
+    ExpressionColumn toIriSql(SourceTable table, ColumnTypeResolver columnTypes) throws R2RMLParseException
     {
         return renderSql(table, columnTypes, R2RMLSql::encodeIriPlaceholder);
     }
 
 
-    private ExpressionColumn renderSql(Table table, ColumnTypeResolver columnTypes,
+    private ExpressionColumn renderSql(SourceTable table, ColumnTypeResolver columnTypes,
             UnaryOperator<String> placeholderTransform) throws R2RMLParseException
     {
         List<String> expressions = new ArrayList<>(parts.size());
@@ -178,11 +178,11 @@ final class R2RMLTemplate
             else if(part instanceof ColumnPart column)
             {
                 String type = columnTypes.typeOf(table, column.name());
-                String value = R2RMLSql.naturalLexical(SqlIdentifiers.column(column.name()).toString(), type);
+                String value = R2RMLSql.naturalLexical(R2RMLSql.sql(columnTypes.column(table, column.name())), type);
                 expressions.add(placeholderTransform.apply(value));
             }
         }
 
-        return new ExpressionColumn("(" + String.join(" || ", expressions) + ")::varchar");
+        return R2RMLSql.varchar(String.join(" || ", expressions));
     }
 }

@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import cz.iocb.sparql.engine.request.LanguageTaggedLiteral;
-import cz.iocb.sparql.engine.request.RdfNode;
-import cz.iocb.sparql.engine.request.TypedLiteral;
+import cz.iocb.sparql.engine.rdf.LangStringLiteral;
+import cz.iocb.sparql.engine.rdf.RdfTerm;
+import cz.iocb.sparql.engine.rdf.TypedLiteral;
 
 
 @DisplayName("R2RML object maps — literals")
@@ -22,7 +22,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     /** Map one column of t.types as an object literal and return the value for row id=1. */
-    private static RdfNode objectFor(String column, String extraObjectProps) throws Exception
+    private static RdfTerm objectFor(String column, String extraObjectProps) throws Exception
     {
         String ttl = PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
@@ -30,7 +30,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "%s" %s ] ].
                 """).formatted(column, extraObjectProps);
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/t/1> ex:v ?o }");
+        List<List<RdfTerm>> r = loadAndQueryTerms(ttl, EX + "SELECT ?o WHERE { <http://ex/t/1> ex:v ?o }");
         assertEquals(1, r.size(), "exactly one object expected for the id=1 subject");
         return r.get(0).get(0);
     }
@@ -58,11 +58,11 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @MethodSource("naturalTypes")
     void naturalTypeMapping(String column, String datatypeIri, String expectedValue) throws Exception
     {
-        RdfNode node = objectFor(column, "");
+        RdfTerm node = objectFor(column, "");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node,
                 () -> column + " should map to a typed literal, got " + node);
-        assertEquals(datatypeIri, lit.getDatatype().getValue(), () -> "datatype for " + column);
+        assertEquals(datatypeIri, lit.getType().getValue(), () -> "datatype for " + column);
 
         if(expectedValue != null)
             assertEquals(expectedValue, lit.getValue(), () -> "lexical value for " + column);
@@ -73,10 +73,10 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:datatype xsd:integer is preserved on an integer column")
     void datatypeIntegerIsPreserved() throws Exception
     {
-        RdfNode node = objectFor("c_int", "; rr:datatype xsd:integer");
+        RdfTerm node = objectFor("c_int", "; rr:datatype xsd:integer");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "integer", lit.getDatatype().getValue());
+        assertEquals(XSD + "integer", lit.getType().getValue());
         assertEquals("42", lit.getValue());
     }
 
@@ -94,7 +94,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + """
+        List<List<String>> r = loadAndQuery(ttl, EX + """
                 SELECT ?v WHERE {
                     <http://ex/t/1> ex:v ?v .
                     FILTER(?v = "42")
@@ -109,20 +109,20 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:datatype xsd:decimal on a numeric column maps to xsd:decimal")
     void datatypeDecimalOnNumericColumn() throws Exception
     {
-        RdfNode node = objectFor("c_numeric", "; rr:datatype xsd:decimal");
+        RdfTerm node = objectFor("c_numeric", "; rr:datatype xsd:decimal");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "decimal", lit.getDatatype().getValue());
+        assertEquals(XSD + "decimal", lit.getType().getValue());
     }
 
 
     @Test
-    @DisplayName("rr:datatype xsd:integer is rejected on a numeric column")
-    void datatypeIntegerOnFractionalColumnIsRejected()
+    @DisplayName("rr:datatype xsd:integer on a fractional numeric value raises a data error")
+    void datatypeIntegerOnFractionalColumnRaisesADataError()
     {
         Exception ex = assertThrows(Exception.class, () -> objectFor("c_numeric", "; rr:datatype xsd:integer"));
 
-        assertTrue(rootMessage(ex).contains("incompatible with SQL type 'numeric'"),
+        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "integer>"),
                 () -> "message: " + rootMessage(ex));
     }
 
@@ -140,33 +140,40 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:datatype xsd:string keeps a timestamp's natural lexical form")
     void datatypeStringKeepsTheNaturalLexicalForm() throws Exception
     {
-        RdfNode node = objectFor("c_ts", "; rr:datatype xsd:string");
+        RdfTerm node = objectFor("c_ts", "; rr:datatype xsd:string");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, node);
-        assertEquals(XSD + "string", lit.getDatatype().getValue());
+        assertEquals(XSD + "string", lit.getType().getValue());
         assertEquals("1999-07-08T10:11:12", lit.getValue());
     }
 
 
     @Test
-    @DisplayName("a datatype without native SQL storage is rejected for a column map")
-    void datatypeOutsideTheBuiltinSetIsRejected()
+    @DisplayName("a datatype override converts an integer column lexically")
+    void datatypeOverrideConvertsAnIntegerColumnLexically() throws Exception
     {
-        assertThrows(Exception.class, () -> objectFor("c_int", "; rr:datatype xsd:positiveInteger"));
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class,
+                objectFor("c_int", "; rr:datatype xsd:positiveInteger"));
+
+        assertEquals(XSD + "positiveInteger", lit.getType().getValue());
+        assertEquals("42", lit.getValue());
     }
 
 
     @Test
-    @DisplayName("rr:datatype xsd:decimal is rejected on an integer column")
-    void datatypeDecimalOnIntegerColumnIsRejected()
+    @DisplayName("rr:datatype xsd:decimal on an integer column keeps the natural lexical form")
+    void datatypeDecimalOnIntegerColumn() throws Exception
     {
-        assertThrows(Exception.class, () -> objectFor("c_int", "; rr:datatype xsd:decimal"));
+        TypedLiteral lit = assertInstanceOf(TypedLiteral.class, objectFor("c_int", "; rr:datatype xsd:decimal"));
+
+        assertEquals(XSD + "decimal", lit.getType().getValue());
+        assertEquals("42", lit.getValue());
     }
 
 
     @Test
-    @DisplayName("a built-in numeric override is rejected on character storage")
-    void datatypeIntegerOnCharacterStorageIsRejected()
+    @DisplayName("a numeric override on character storage keeps the exact lexical form")
+    void datatypeIntegerOnCharacterStorage() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
@@ -177,38 +184,51 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        assertThrows(Exception.class, () -> loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"),
+                row("\"01\"^^<" + XSD + "integer>"), row("\"2\"^^<" + XSD + "integer>"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:v ?v FILTER(?v = 1) }"),
+                row("<http://ex/t/1>"));
     }
 
 
     @Test
-    @DisplayName("an incompatible timestamp-to-date override is rejected")
-    void datatypeDateOnTimestampIsRejected()
+    @DisplayName("a timestamp-to-date override raises a data error")
+    void datatypeDateOnTimestampRaisesADataError()
     {
-        assertThrows(Exception.class, () -> objectFor("c_ts", "; rr:datatype xsd:date"));
-    }
+        Exception ex = assertThrows(Exception.class, () -> objectFor("c_ts", "; rr:datatype xsd:date"));
 
-
-    @Test
-    @DisplayName("xsd:hexBinary is rejected without native SQL storage")
-    void datatypeHexBinaryIsRejected()
-    {
-        Exception ex = assertThrows(Exception.class,
-                () -> objectFor("c_bad_hex", "; rr:datatype xsd:hexBinary"));
-
-        assertTrue(rootMessage(ex).contains("datatype conversion is not supported"),
+        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "date>"),
                 () -> "message: " + rootMessage(ex));
     }
 
 
     @Test
-    @DisplayName("xsd:boolean is rejected on character storage")
-    void datatypeBooleanOnCharacterStorageIsRejected()
+    @DisplayName("an ill-typed xsd:hexBinary override raises a data error")
+    void datatypeHexBinaryRaisesADataErrorWhenIllTyped() throws Exception
     {
-        Exception ex = assertThrows(Exception.class,
-                () -> objectFor("c_varchar", "; rr:datatype xsd:boolean"));
+        Exception ex = assertThrows(Exception.class, () -> objectFor("c_bad_hex", "; rr:datatype xsd:hexBinary"));
 
-        assertTrue(rootMessage(ex).contains("incompatible with SQL type 'varchar'"),
+        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "hexBinary>"),
+                () -> "message: " + rootMessage(ex));
+
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id, c_bad_hex FROM t.types WHERE id = 2" ];
+                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:v;
+                          rr:objectMap [ rr:column "c_bad_hex"; rr:datatype xsd:hexBinary ] ].
+                """;
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"),
+                row("\"00\"^^<" + XSD + "hexBinary>"));
+    }
+
+
+    @Test
+    @DisplayName("xsd:boolean on a non-boolean string raises a data error")
+    void datatypeBooleanOnCharacterStorageRaisesADataError()
+    {
+        Exception ex = assertThrows(Exception.class, () -> objectFor("c_varchar", "; rr:datatype xsd:boolean"));
+
+        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "boolean>"),
                 () -> "message: " + rootMessage(ex));
     }
 
@@ -226,15 +246,15 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:label ?o }");
         assertRows(rows, row("\"Title: Refactoring\"^^<" + XSD + "string>"));
     }
 
 
     @Test
-    @DisplayName("a literal template cannot be overridden to a numeric datatype")
-    void typedLiteralTemplateIsRejected()
+    @DisplayName("a literal template can be overridden to a numeric datatype")
+    void typedLiteralTemplate() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
@@ -245,7 +265,8 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        assertThrows(Exception.class, () -> loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { ?s ex:v ?v }"),
+                row("\"042\"^^<" + XSD + "integer>"), row("\"043\"^^<" + XSD + "integer>"));
     }
 
 
@@ -262,7 +283,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:label ?o }");
         assertRows(rows, row("\"SICP\"@en"));
     }
@@ -272,10 +293,10 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:language produces a language-tagged literal")
     void languageTaggedLiteral() throws Exception
     {
-        RdfNode node = objectFor("c_varchar", "; rr:language \"en\"");
+        RdfTerm node = objectFor("c_varchar", "; rr:language \"en\"");
 
-        LanguageTaggedLiteral lit = assertInstanceOf(LanguageTaggedLiteral.class, node);
-        assertEquals("en", lit.getLanguage());
+        LangStringLiteral lit = assertInstanceOf(LangStringLiteral.class, node);
+        assertEquals("en", lit.getTag());
         assertEquals("hello", lit.getValue());
     }
 
@@ -290,7 +311,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:format; rr:object "hardcover" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:format ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:format ?o }");
 
         assertRows(r, row("\"hardcover\"^^<" + XSD + "string>"));
     }
@@ -306,7 +327,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:format; rr:objectMap [ rr:constant "paperback" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:format ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-2> ex:format ?o }");
 
         assertRows(r, row("\"paperback\"^^<" + XSD + "string>"));
     }
@@ -333,5 +354,82 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                 """),
                 row("<http://ex/book/isbn-1>", "\"5\"^^<" + XSD + "integer>", "\"book\"@en"),
                 row("<http://ex/book/isbn-2>", "\"5\"^^<" + XSD + "integer>", "\"book\"@en"));
+    }
+
+
+    private static String naturalMoreObject(String column) throws Exception
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "t.natural_more" ];
+                      rr:subjectMap [ rr:template "http://ex/n/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "%s" ] ].
+                """).formatted(column);
+
+        return column(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:v ?o }")).get(0);
+    }
+
+
+    @Test
+    @DisplayName("a CHAR(n) value keeps its padding")
+    void charValueKeepsItsPadding() throws Exception
+    {
+        assertEquals("\"ab    \"^^<" + XSD + "string>", naturalMoreObject("code"));
+    }
+
+
+    @Test
+    @DisplayName("TIME and TIME WITH TIME ZONE values map to xsd:time")
+    void timeValuesMapToXsdTime() throws Exception
+    {
+        assertEquals("\"10:11:12.5\"^^<" + XSD + "time>", naturalMoreObject("at"));
+        assertEquals("\"10:11:12+02:00\"^^<" + XSD + "time>", naturalMoreObject("atz"));
+    }
+
+
+    @Test
+    @DisplayName("a BYTEA value maps to xsd:hexBinary")
+    void binaryValueMapsToHexBinary() throws Exception
+    {
+        assertEquals("\"0AFF\"^^<" + XSD + "hexBinary>", naturalMoreObject("bin"));
+    }
+
+
+    @Test
+    @DisplayName("a REAL value keeps the decimal value it denotes as an xsd:double")
+    void realValueKeepsItsValue() throws Exception
+    {
+        assertEquals("\"9.031E1\"^^<" + XSD + "double>", naturalMoreObject("f4"));
+    }
+
+
+    @Test
+    @DisplayName("a constant literal keeps its non-canonical lexical form and its value")
+    void constantLiteralKeepsItsLexicalForm() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:rank; rr:object "01"^^xsd:integer ].
+                """;
+
+        assertEquals("\"01\"^^<" + XSD + "integer>",
+                column(loadAndQuery(ttl, EX + "SELECT DISTINCT ?r WHERE { ?s ex:rank ?r }")).get(0));
+        assertEquals(2, loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:rank ?r FILTER(?r = 1 && ?r < 2) }").size());
+    }
+
+
+    @Test
+    @DisplayName("a column of a locale collation is mapped and ordered by code points")
+    void collatedColumnOrdersByCodePoints() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.collated" ];
+                      rr:subjectMap [ rr:template "http://ex/c/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        assertEquals(List.of(literal("B"), literal("a"), literal("c")),
+                column(loadAndQuery(ttl, EX + "SELECT ?n WHERE { ?s ex:name ?n } ORDER BY ?n")));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:name \"a\" }"), row("<http://ex/c/1>"));
     }
 }

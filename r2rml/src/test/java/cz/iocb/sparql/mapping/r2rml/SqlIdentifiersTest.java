@@ -6,7 +6,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import cz.iocb.sparql.engine.database.Table;
 
 
 class SqlIdentifiersTest
@@ -22,8 +21,8 @@ class SqlIdentifiersTest
     @Test
     void parsesSchemaQualifiedTable() throws Exception
     {
-        assertEquals(new Table("schema.with.dot", "Table \"A\""),
-                R2RMLTranslator.parseTableRef("\"schema.with.dot\".\"Table \"\"A\"\"\""));
+        assertEquals(List.of("schema.with.dot", "Table \"A\""),
+                R2RMLTranslator.tableNameParts("\"schema.with.dot\".\"Table \"\"A\"\"\""));
     }
 
 
@@ -32,8 +31,8 @@ class SqlIdentifiersTest
     {
         assertEquals(List.of("book"), SqlIdentifiers.parseQualifiedName("BOOK"));
         assertEquals(List.of("BOOK"), SqlIdentifiers.parseQualifiedName("\"BOOK\""));
-        assertEquals(new Table("t", "book"), R2RMLTranslator.parseTableRef("T.BOOK"));
-        assertEquals(new Table("T", "BOOK"), R2RMLTranslator.parseTableRef("\"T\".\"BOOK\""));
+        assertEquals(List.of("t", "book"), R2RMLTranslator.tableNameParts("T.BOOK"));
+        assertEquals(List.of("T", "BOOK"), R2RMLTranslator.tableNameParts("\"T\".\"BOOK\""));
     }
 
 
@@ -47,7 +46,7 @@ class SqlIdentifiersTest
     @Test
     void rejectsCatalogBecauseEngineCannotRepresentIt()
     {
-        assertThrows(R2RMLUnsupportedException.class, () -> R2RMLTranslator.parseTableRef("cat.schema.table"));
+        assertThrows(R2RMLUnsupportedException.class, () -> R2RMLTranslator.tableNameParts("cat.schema.table"));
     }
 
 

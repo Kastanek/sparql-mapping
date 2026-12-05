@@ -7,18 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.DatabaseTable;
+import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.ValueColumn;
 import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
-import cz.iocb.sparql.engine.mapping.classes.DateConstantZoneClass;
-import cz.iocb.sparql.engine.mapping.classes.DateTimeConstantZoneClass;
-import cz.iocb.sparql.engine.mapping.classes.LangStringConstantTagClass;
+import cz.iocb.sparql.engine.mapping.classes.DateInZoneClass;
+import cz.iocb.sparql.engine.mapping.classes.DateTimeInZoneClass;
+import cz.iocb.sparql.engine.mapping.classes.LangStringWithTagClass;
+import cz.iocb.sparql.engine.mapping.classes.ResourceClass;
 
 
 class LiteralClassPickerTest
 {
-    private static final Table T = new Table("s", "t");
+    private static final SourceTable T = new DatabaseTable("s", "t");
+    private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
 
 
     @Test
@@ -36,24 +39,25 @@ class LiteralClassPickerTest
 
         LiteralClassPicker picker = picker(cols);
 
-        assertSame(BuiltinClasses.xsdInteger, picker.pick(T, "i2", null, null));
-        assertSame(BuiltinClasses.xsdInteger, picker.pick(T, "i4", null, null));
-        assertSame(BuiltinClasses.xsdInteger, picker.pick(T, "i8", null, null));
-        assertSame(BuiltinClasses.xsdDecimal, picker.pick(T, "num", null, null));
-        assertSame(BuiltinClasses.xsdDouble, picker.pick(T, "f4", null, null));
-        assertSame(BuiltinClasses.xsdDouble, picker.pick(T, "f8", null, null));
-        assertSame(BuiltinClasses.xsdBoolean, picker.pick(T, "b", null, null));
-        assertSame(BuiltinClasses.xsdString, picker.pick(T, "v", null, null));
+        assertSame(BuiltinClasses.xsdInteger, classOf(picker, "i2", null));
+        assertSame(BuiltinClasses.xsdInteger, classOf(picker, "i4", null));
+        assertSame(BuiltinClasses.xsdInteger, classOf(picker, "i8", null));
+        assertSame(BuiltinClasses.xsdDecimal, classOf(picker, "num", null));
+        assertSame(BuiltinClasses.xsdDouble, classOf(picker, "f4", null));
+        assertSame(BuiltinClasses.xsdDouble, classOf(picker, "f8", null));
+        assertSame(BuiltinClasses.xsdBoolean, classOf(picker, "b", null));
+        assertSame(BuiltinClasses.xsdString, classOf(picker, "v", null));
     }
 
 
     @Test
     void naturalIntegerAndRealMappingsInjectRequiredCasts() throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("i4", "int4", "f4", "float4"));
+        LiteralClassPicker picker = picker(Map.of("i4", "int4", "f4", "float4", "num", "numeric"));
 
-        assertEquals("(\"i4\")::decimal", picker.pickMapping(T, "i4", null, null).columns().get(0).toString());
-        assertEquals("(\"f4\")::float8", picker.pickMapping(T, "f4", null, null).columns().get(0).toString());
+        assertEquals("(\"i4\")::numeric", sql(picker, "i4", null, 0));
+        assertEquals("((\"f4\")::varchar)::float8", sql(picker, "f4", null, 0));
+        assertEquals("\"num\"", sql(picker, "num", null, 0));
     }
 
 
@@ -62,68 +66,22 @@ class LiteralClassPickerTest
     {
         LiteralClassPicker picker = picker(Map.of("d", "date", "ts", "timestamp", "tstz", "timestamptz"));
 
-        assertSame(DateConstantZoneClass.get(Integer.MIN_VALUE), picker.pick(T, "d", null, null));
-        assertSame(DateTimeConstantZoneClass.get(Integer.MIN_VALUE), picker.pick(T, "ts", null, null));
-        assertSame(DateTimeConstantZoneClass.get(0), picker.pick(T, "tstz", null, null));
-        assertEquals("(\"ts\" AT TIME ZONE 'UTC')",
-                picker.pickMapping(T, "ts", null, null).columns().get(0).toString());
+        assertSame(DateInZoneClass.get(Integer.MIN_VALUE), classOf(picker, "d", null));
+        assertSame(DateTimeInZoneClass.get(Integer.MIN_VALUE), classOf(picker, "ts", null));
+        assertSame(DateTimeInZoneClass.get(0), classOf(picker, "tstz", null));
+        assertEquals("(\"ts\" AT TIME ZONE 'UTC')::timestamptz", sql(picker, "ts", null, 0));
+        assertEquals("\"tstz\"", sql(picker, "tstz", null, 0));
     }
 
 
     @Test
-    void explicitDatatypeRequiresCompatibleSqlStorage() throws Exception
+    void overrideToTheNaturalDatatypeKeepsTheNaturalMapping() throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("i4", "int4"));
+        LiteralClassPicker picker = picker(Map.of("i4", "int4", "ts", "timestamp"));
 
-        LiteralClassPicker.LiteralMapping integer = picker.pickMapping(T, "i4",
-                "http://www.w3.org/2001/XMLSchema#integer", null);
-        assertSame(BuiltinClasses.xsdInteger, integer.literalClass());
-        assertEquals("(\"i4\")::decimal", integer.columns().get(0).toString());
-
-        R2RMLUnsupportedException exception = assertThrows(R2RMLUnsupportedException.class,
-                () -> picker.pickMapping(T, "i4", "http://www.w3.org/2001/XMLSchema#decimal", null));
-        assertTrue(exception.getMessage().contains("incompatible with SQL type 'int4'"));
-
-        LiteralClassPicker.LiteralMapping string = picker.pickMapping(T, "i4",
-                "http://www.w3.org/2001/XMLSchema#string", null);
-        assertSame(BuiltinClasses.xsdString, string.literalClass());
-        assertEquals("((\"i4\")::varchar)::varchar", string.columns().get(0).toString());
-    }
-
-
-    @Test
-    void stringOverrideKeepsTheNaturalLexicalFormOfATimestamp() throws Exception
-    {
-        LiteralClassPicker picker = picker(Map.of("ts", "timestamp"));
-
-        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "ts",
-                "http://www.w3.org/2001/XMLSchema#string", null);
-
-        assertSame(BuiltinClasses.xsdString, mapping.literalClass());
-        assertEquals("(replace((\"ts\")::varchar, ' ', 'T'))::varchar", mapping.columns().get(0).toString());
-    }
-
-
-    @Test
-    void integerOverrideOnAFractionalSourceIsRejectedAtLoadTime()
-    {
-        LiteralClassPicker picker = picker(Map.of("num", "numeric"));
-
-        R2RMLUnsupportedException exception = assertThrows(R2RMLUnsupportedException.class,
-                () -> picker.pickMapping(T, "num", "http://www.w3.org/2001/XMLSchema#integer", null));
-        assertTrue(exception.getMessage().contains("incompatible with SQL type 'numeric'"));
-    }
-
-
-    @Test
-    void datatypesOutsideTheBuiltinSetAreRejectedForDynamicValues()
-    {
-        LiteralClassPicker picker = picker(Map.of("v", "varchar", "i4", "int4"));
-
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                "http://www.w3.org/2001/XMLSchema#positiveInteger", null));
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "i4",
-                "http://www.w3.org/2001/XMLSchema#positiveInteger", null));
+        assertSame(BuiltinClasses.xsdInteger, classOf(picker, "i4", XSD + "integer"));
+        assertEquals("(\"i4\")::numeric", sql(picker, "i4", XSD + "integer", 0));
+        assertSame(DateTimeInZoneClass.get(Integer.MIN_VALUE), classOf(picker, "ts", XSD + "dateTime"));
     }
 
 
@@ -132,39 +90,88 @@ class LiteralClassPickerTest
     {
         LiteralClassPicker picker = picker(Map.of("i2", "int2", "i4", "int4", "i8", "int8", "num", "numeric",
                 "f4", "float4", "f8", "float8", "b", "bool"));
-        String xsd = "http://www.w3.org/2001/XMLSchema#";
 
-        assertSame(BuiltinClasses.xsdShort, picker.pick(T, "i2", xsd + "short", null));
-        assertSame(BuiltinClasses.xsdInt, picker.pick(T, "i4", xsd + "int", null));
-        assertSame(BuiltinClasses.xsdLong, picker.pick(T, "i8", xsd + "long", null));
-        assertSame(BuiltinClasses.xsdDecimal, picker.pick(T, "num", xsd + "decimal", null));
-        assertSame(BuiltinClasses.xsdFloat, picker.pick(T, "f4", xsd + "float", null));
-        assertSame(BuiltinClasses.xsdDouble, picker.pick(T, "f8", xsd + "double", null));
-        assertSame(BuiltinClasses.xsdBoolean, picker.pick(T, "b", xsd + "boolean", null));
+        assertSame(BuiltinClasses.xsdShort, classOf(picker, "i2", XSD + "short"));
+        assertSame(BuiltinClasses.xsdInt, classOf(picker, "i4", XSD + "int"));
+        assertSame(BuiltinClasses.xsdLong, classOf(picker, "i8", XSD + "long"));
+        assertSame(BuiltinClasses.xsdDecimal, classOf(picker, "num", XSD + "decimal"));
+        assertSame(BuiltinClasses.xsdFloat, classOf(picker, "f4", XSD + "float"));
+        assertSame(BuiltinClasses.xsdDouble, classOf(picker, "f8", XSD + "double"));
+        assertSame(BuiltinClasses.xsdBoolean, classOf(picker, "b", XSD + "boolean"));
+        assertEquals("\"i2\"", sql(picker, "i2", XSD + "short", 0));
     }
 
 
     @Test
-    void explicitDateTimeUsesTheSourceTimezoneSemantics() throws Exception
+    void stringOverrideKeepsTheNaturalLexicalForm() throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("ts", "timestamp", "tstz", "timestamptz"));
-        String dateTime = "http://www.w3.org/2001/XMLSchema#dateTime";
+        LiteralClassPicker picker = picker(Map.of("ts", "timestamp", "v", "varchar", "t", "text"));
 
-        LiteralClassPicker.LiteralMapping timestamp = picker.pickMapping(T, "ts", dateTime, null);
-        assertSame(DateTimeConstantZoneClass.get(Integer.MIN_VALUE), timestamp.literalClass());
-        assertEquals("(\"ts\" AT TIME ZONE 'UTC')", timestamp.columns().get(0).toString());
-
-        LiteralClassPicker.LiteralMapping timestampWithZone = picker.pickMapping(T, "tstz", dateTime, null);
-        assertSame(DateTimeConstantZoneClass.get(0), timestampWithZone.literalClass());
-        assertEquals("\"tstz\"", timestampWithZone.columns().get(0).toString());
+        assertSame(BuiltinClasses.xsdString, classOf(picker, "ts", XSD + "string"));
+        assertTrue(sql(picker, "ts", XSD + "string", 0).contains("replace((\"ts\")::varchar, ' ', 'T')"));
+        assertEquals("\"v\"", sql(picker, "v", XSD + "string", 0));
+        assertEquals("((\"t\")::varchar COLLATE \"C\")", sql(picker, "t", null, 0));
     }
 
 
     @Test
-    void timeTypesAreRejectedUntilTheEngineHasAnXsdTimeClass()
+    void overridesNeedingLexicalConversionAreBuiltInTheBoxWithADataErrorGuard() throws Exception
     {
-        assertThrows(R2RMLUnsupportedException.class, () -> LiteralClassPicker.naturalMapping("time"));
-        assertThrows(R2RMLUnsupportedException.class, () -> LiteralClassPicker.naturalMapping("timetz"));
+        LiteralClassPicker picker = picker(Map.of("v", "varchar", "num", "numeric", "ts", "timestamp", "i4",
+                "int4"));
+
+        for(String column : List.of("v", "num", "i4"))
+        {
+            assertSame(BuiltinClasses.box, classOf(picker, column, XSD + "positiveInteger"));
+            String sql = sql(picker, column, XSD + "positiveInteger", 0);
+            assertTrue(sql.contains("sparql.cast_as_positiveinteger_from_string(r2rml_lexical)"), sql);
+            assertTrue(sql.contains("sparql.strdt_string(r2rml_lexical, '" + XSD + "positiveInteger'::varchar)"),
+                    sql);
+            assertTrue(sql.contains("R2RML data error"), sql);
+        }
+
+        assertSame(BuiltinClasses.box, classOf(picker, "num", XSD + "integer"));
+        assertSame(BuiltinClasses.box, classOf(picker, "ts", XSD + "date"));
+        assertTrue(sql(picker, "ts", XSD + "date", 0).contains("sparql.cast_as_date_from_string"));
+        assertTrue(sql(picker, "v", XSD + "dateTime", 0).contains("sparql.cast_as_datetime_from_string"));
+    }
+
+
+    @Test
+    void datatypesWithoutAnEngineClassKeepTheirLexicalFormAndIri() throws Exception
+    {
+        LiteralClassPicker picker = picker(Map.of("v", "varchar", "i4", "int4"));
+
+        for(String datatype : List.of(XSD + "time", XSD + "hexBinary", XSD + "gYear", "http://example.com/dt"))
+        {
+            LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "v", datatype, null);
+            assertSame(BuiltinClasses.unsupportedType, mapping.resourceClass());
+            assertEquals(datatype, ((ValueColumn) mapping.columns().get(1)).getValue());
+        }
+
+        // the lexical spaces R2RML's natural mappings use are guarded; others are kept unchecked
+        assertTrue(sql(picker, "v", XSD + "hexBinary", 0).contains("R2RML data error"));
+        assertTrue(sql(picker, "v", XSD + "time", 0).contains("R2RML data error"));
+        assertEquals("\"v\"", sql(picker, "v", XSD + "gYear", 0));
+        assertEquals("\"v\"", sql(picker, "v", "http://example.com/dt", 0));
+
+        assertSame(BuiltinClasses.unsupportedType, classOf(picker, "i4", "http://example.com/dt"));
+    }
+
+
+    @Test
+    void timeAndBinaryNaturalMappingsKeepTheirXsdDatatype() throws Exception
+    {
+        LiteralClassPicker picker = picker(Map.of("t", "time", "tz", "timetz", "bin", "bytea"));
+
+        for(String column : List.of("t", "tz", "bin"))
+            assertSame(BuiltinClasses.unsupportedType, classOf(picker, column, null));
+
+        assertEquals(XSD + "time", ((ValueColumn) column(picker, "t", null, 1)).getValue());
+        assertEquals(XSD + "time", ((ValueColumn) column(picker, "tz", null, 1)).getValue());
+        assertEquals(XSD + "hexBinary", ((ValueColumn) column(picker, "bin", null, 1)).getValue());
+        assertTrue(sql(picker, "tz", null, 0).contains("regexp_replace"));
+        assertTrue(sql(picker, "bin", null, 0).contains("upper(encode(\"bin\", 'hex'))"));
     }
 
 
@@ -172,41 +179,41 @@ class LiteralClassPickerTest
     void languageMappingUsesNaturalLexicalString() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("i4", "int4"));
-        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "i4", null, "en");
+        LiteralClassPicker.LiteralMapping mapping = picker.pickMapping(T, "i4", null, "en-US");
 
-        assertEquals(LangStringConstantTagClass.get("en"), mapping.literalClass());
-        assertEquals("((\"i4\")::varchar)::varchar", mapping.columns().get(0).toString());
+        assertEquals(LangStringWithTagClass.get("en-us"), mapping.resourceClass());
+        assertEquals("(((\"i4\")::varchar)::varchar COLLATE \"C\")", mapping.columns().get(0).toString());
     }
 
 
     @Test
-    void builtInOverrideOnCharacterStorageIsRejected()
+    void languageStringDatatypesNeedRrLanguage()
     {
         LiteralClassPicker picker = picker(Map.of("v", "varchar"));
 
         assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                "http://www.w3.org/2001/XMLSchema#integer", null));
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString", null));
     }
 
 
-    @Test
-    void incompatibleTimestampToDateOverrideIsRejected()
+    private static ResourceClass classOf(LiteralClassPicker picker, String column, String datatype)
+            throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("ts", "timestamp"));
-
-        assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "ts",
-                "http://www.w3.org/2001/XMLSchema#date", null));
+        return picker.pickMapping(T, column, datatype, null).resourceClass();
     }
 
 
-    @Test
-    void datatypesWithoutNativeEngineStorageAreRejected()
+    private static cz.iocb.sparql.engine.database.Column column(LiteralClassPicker picker, String column,
+            String datatype, int index) throws Exception
     {
-        LiteralClassPicker picker = picker(Map.of("v", "varchar"));
+        return picker.pickMapping(T, column, datatype, null).columns().get(index);
+    }
 
-        for(String datatype : List.of("time", "hexBinary", "boolean"))
-            assertThrows(R2RMLUnsupportedException.class, () -> picker.pickMapping(T, "v",
-                    "http://www.w3.org/2001/XMLSchema#" + datatype, null));
+
+    private static String sql(LiteralClassPicker picker, String column, String datatype, int index)
+            throws Exception
+    {
+        return column(picker, column, datatype, index).toString();
     }
 
 
@@ -216,20 +223,20 @@ class LiteralClassPickerTest
     }
 
 
-    private static final class FakeResolver extends ColumnTypeResolver
+    static final class FakeResolver extends ColumnTypeResolver
     {
-        private final Map<Table, Map<String, String>> tables;
+        private final Map<SourceTable, Map<String, String>> tables;
 
 
-        FakeResolver(Map<Table, Map<String, String>> tables)
+        FakeResolver(Map<SourceTable, Map<String, String>> tables)
         {
-            super((DataSource) null);
+            super(null, null);
             this.tables = tables;
         }
 
 
         @Override
-        String typeOf(Table table, String column) throws R2RMLSchemaException
+        String typeOf(SourceTable table, String column) throws R2RMLSchemaException
         {
             Map<String, String> cols = tables.get(table);
             if(cols == null || !cols.containsKey(column))

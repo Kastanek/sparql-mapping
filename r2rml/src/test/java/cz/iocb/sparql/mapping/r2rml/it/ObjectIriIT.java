@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 @DisplayName("R2RML object maps — IRIs")
@@ -22,7 +21,7 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:license ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:license ?o }");
 
         assertRows(r, row("<http://creativecommons.org/licenses/by/4.0/>"));
     }
@@ -41,7 +40,7 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:ref ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:ref ?o }");
 
         assertRows(r, row("<http://example.com/thing/1>"), row("<http://example.com/thing/2>"));
     }
@@ -60,7 +59,7 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:deptRef ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:deptRef ?o }");
 
         // Carol's dept_id is NULL, so no object IRI is produced for her row.
         assertRows(r, row("<http://ex/dept/10>"), row("<http://ex/dept/20>"));

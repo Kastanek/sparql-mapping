@@ -250,3 +250,28 @@ create table "t"."bookXdata"
 );
 
 insert into "t"."bookXdata" values ('isbn-1', 'decoy');
+
+
+-- Engine-next features ---------------------------------------------------------
+
+-- A character column ordered by a locale collation, which SPARQL's code-point
+-- order differs from: the root ICU collation orders 'a' before 'B'.
+create table "t"."collated"
+(
+  "id"   integer primary key,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."collated" values (1, 'a'), (2, 'B'), (3, 'c');
+
+-- Natural mappings of CHAR(n), TIME, TIME WITH TIME ZONE and BYTEA (R2RML 10.2).
+create table "t"."natural_more"
+(
+  "id"   integer primary key,
+  "code" char(6),
+  "at"   time,
+  "atz"  time with time zone,
+  "bin"  bytea,
+  "f4"   real
+);
+insert into "t"."natural_more" values (1, 'ab', time '10:11:12.5', time with time zone '10:11:12+02',
+  '\x0aff'::bytea, 90.31);

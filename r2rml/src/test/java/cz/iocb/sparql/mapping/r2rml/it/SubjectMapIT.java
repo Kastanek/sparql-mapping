@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 @DisplayName("R2RML subject maps")
@@ -19,7 +18,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "c_int" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:v ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:v ?o }");
 
         assertRows(r, row("<http://ex/t/1>"), row("<http://ex/t/2>"));
     }
@@ -35,7 +34,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:title ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:title ?o }");
 
         assertRows(r, row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
     }
@@ -51,7 +50,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:id; rr:objectMap [ rr:column "id" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }");
 
         assertRows(r, row("<http://example.com/thing/1>"), row("<http://example.com/thing/2>"));
     }
@@ -67,7 +66,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:employee; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:Company ex:employee ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:Company ex:employee ?o }");
 
         assertRows(r,
                 row("\"Alice\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -86,7 +85,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
 
         assertRows(r,
                 row("_:", "\"Alice\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -105,7 +104,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:title ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:title ?o }");
 
         assertRows(r,
                 row("_:", "\"Refactoring\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -123,7 +122,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Book }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Book }");
 
         assertRows(r, row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
     }

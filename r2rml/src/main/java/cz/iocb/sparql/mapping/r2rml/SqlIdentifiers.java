@@ -3,9 +3,6 @@ package cz.iocb.sparql.mapping.r2rml;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import cz.iocb.sparql.engine.database.Column;
-import cz.iocb.sparql.engine.database.ExpressionColumn;
-import cz.iocb.sparql.engine.database.TableColumn;
 
 
 /** Parses the SQL identifiers carried in rr:tableName and column properties. */
@@ -94,13 +91,6 @@ final class SqlIdentifiers
         return parts.get(0);
     }
 
-
-    static Column column(String name)
-    {
-        if(name.indexOf('"') >= 0)
-            return new ExpressionColumn("\"" + name.replace("\"", "\"\"") + "\"");
-        return new TableColumn(name);
-    }
 
 
     private static boolean isRegularIdentifier(String value)

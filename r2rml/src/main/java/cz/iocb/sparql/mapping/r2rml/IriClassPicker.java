@@ -1,25 +1,37 @@
 package cz.iocb.sparql.mapping.r2rml;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.apache.jena.irix.IRIException;
+import org.apache.jena.irix.IRIx;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
-import cz.iocb.sparql.engine.database.ExpressionColumn;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlType;
+import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
 import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
-import cz.iocb.sparql.engine.mapping.classes.UserIriClass;
+import cz.iocb.sparql.engine.mapping.classes.IriClass;
 
 
-/** Uses typed engine mappings for simple integer templates and complete IRI expressions for everything else. */
+/**
+ * Uses typed engine IRI classes for simple integer templates and the engine's general IRI class over a complete IRI
+ * expression for everything else.
+ */
 final class IriClassPicker
 {
-    record IriMapping(UserIriClass iriClass, List<Column> columns)
+    /**
+     * @param iriClass the engine IRI class
+     * @param columns  the columns of the class
+     * @param sql      SQL text of the generated IRI as a string, for places that need the IRI itself
+     */
+    record IriMapping(IriClass iriClass, List<Column> columns, String sql)
     {
     }
 
 
-    private record IntegerTemplate(String sqlType, String prefix, String suffix)
+    private record IntegerTemplate(SqlType sqlType, String prefix, String suffix)
     {
     }
 
@@ -28,8 +40,7 @@ final class IriClassPicker
 
     private final ColumnTypeResolver columnTypes;
     private final String baseIri;
-    private final Map<IntegerTemplate, IntegerUserIriClass> integerClasses = new HashMap<>();
-    private int nextIntegerClass;
+    private final Map<IntegerTemplate, IntegerUserIriClass> integerClasses = new LinkedHashMap<>();
 
 
     IriClassPicker(ColumnTypeResolver columnTypes, String baseIri)
@@ -39,7 +50,8 @@ final class IriClassPicker
     }
 
 
-    IriMapping pick(Table table, String template) throws R2RMLParseException
+    IriMapping pick(SparqlDatabaseConfiguration config, SourceTable table, String template)
+            throws R2RMLParseException
     {
         R2RMLTemplate parsed = R2RMLTemplate.parse(template);
         R2RMLTemplate.SingleColumn single = parsed.singleColumn().orElse(null);
@@ -47,73 +59,120 @@ final class IriClassPicker
         if(single != null)
         {
             String databaseType = columnTypes.typeOf(table, single.column());
-            String engineType = engineIntegerType(databaseType);
+            SqlType engineType = engineIntegerType(databaseType);
+            String sample = single.prefix() + "0" + single.suffix();
+            String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
 
-            if(engineType != null)
+            // A template whose fixed text is not a valid IRI goes the checked way below, so that
+            // every generated term raises the data error R2RML requires.
+            if(engineType != null && isValidIri(prefix + "0" + single.suffix()))
             {
-                String sample = single.prefix() + "0" + single.suffix();
-                String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
-                IntegerTemplate descriptor = new IntegerTemplate(databaseType, prefix, suffix);
-                IntegerUserIriClass iriClass = integerClasses.computeIfAbsent(descriptor,
-                        key -> new IntegerUserIriClass("r2rml:integer-template:" + nextIntegerClass++, engineType,
-                                key.prefix(), 0, integerPattern(databaseType), key.suffix()));
+                IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
+                Column column = columnTypes.column(table, single.column());
+                String sql = R2RMLSql.stringLiteral(prefix) + " || (" + R2RMLSql.sql(column) + ")::varchar"
+                        + (suffix == null ? "" : " || " + R2RMLSql.stringLiteral(suffix));
 
-                return new IriMapping(iriClass, List.of(SqlIdentifiers.column(single.column())));
+                return new IriMapping(iriClass, List.of(column), sql);
             }
         }
 
-        ExpressionColumn value = parsed.toIriSql(table, columnTypes);
-        return generated(resolveRelative(value));
+        return generated(R2RMLSql.sql(parsed.toIriSql(table, columnTypes)));
     }
 
 
-    IriMapping pickForColumn(Table table, String column) throws R2RMLParseException
+    IriMapping pickForColumn(SourceTable table, String column) throws R2RMLParseException
     {
         String name = SqlIdentifiers.parseColumnName(column);
         String type = columnTypes.typeOf(table, name);
-        String value = R2RMLSql.naturalLexical(SqlIdentifiers.column(name).toString(), type);
-        return generated(resolveRelative(new ExpressionColumn(value)));
+        return generated(R2RMLSql.naturalLexical(R2RMLSql.sql(columnTypes.column(table, name)), type));
     }
 
 
-    private IriMapping generated(Column expression)
+    /**
+     * Registers the class of an integer template, declaring it to overlap every earlier class it may share IRIs with:
+     * the engine takes registered classes as disjoint otherwise. Two classes can share an IRI only when one prefix
+     * extends the other (an IRI of prefix {@code a} and number {@code 15} is also one of prefix {@code a1} and number
+     * {@code 5}); classes of the same template and different SQL types share all their common numbers.
+     */
+    private IntegerUserIriClass integerClass(SparqlDatabaseConfiguration config, IntegerTemplate descriptor)
     {
-        return new IriMapping(GeneratedIriClass.INSTANCE, List.of(expression));
+        IntegerUserIriClass existing = integerClasses.get(descriptor);
+        if(existing != null)
+            return existing;
+
+        IntegerUserIriClass iriClass = new IntegerUserIriClass("r2rml:integer-template:" + integerClasses.size(),
+                descriptor.sqlType(), descriptor.prefix(), 0, integerPattern(descriptor.sqlType()),
+                descriptor.suffix());
+        config.addIriClass(iriClass);
+
+        for(Map.Entry<IntegerTemplate, IntegerUserIriClass> other : integerClasses.entrySet())
+        {
+            String otherPrefix = other.getKey().prefix();
+            if(otherPrefix.startsWith(descriptor.prefix()) || descriptor.prefix().startsWith(otherPrefix))
+                config.addIriClassOverlap(other.getValue(), iriClass);
+        }
+
+        integerClasses.put(descriptor, iriClass);
+        return iriClass;
     }
 
 
-    private ExpressionColumn resolveRelative(Column value)
+    /**
+     * Maps a string expression to the engine's general IRI class: a relative IRI gets the base IRI by simple
+     * concatenation (R2RML section 7.3), and an invalid result raises a data error when the term is generated
+     * (R2RML section 4.3) rather than reaching the query result.
+     */
+    private IriMapping generated(String value)
     {
-        String sql = value.toString();
+        // The value is bound once in a scalar subselect, as a template expression may be large.
         String base = R2RMLSql.stringLiteral(baseIri);
-        String expression = "CASE WHEN " + sql + " ~ '^[A-Za-z][A-Za-z0-9+.-]*:' THEN " + sql + " ELSE " + base
-                + " || " + sql + " END";
-        return new ExpressionColumn("(" + expression + ")::varchar");
+        String checked = "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
+                + " THEN r2rml_iri ELSE " + R2RMLSql.dataError("generated IRI is not valid", "r2rml_iri")
+                + " END FROM (SELECT CASE WHEN r2rml_value ~ '^[A-Za-z][A-Za-z0-9+.-]*:' THEN r2rml_value ELSE "
+                + base + " || r2rml_value END AS r2rml_iri FROM (SELECT (" + value
+                + ")::varchar AS r2rml_value) AS r2rml_v) AS r2rml_r";
+
+        Column column = R2RMLSql.varchar("(" + checked + ")");
+        return new IriMapping(BuiltinClasses.iri, List.of(column), R2RMLSql.sql(column));
     }
 
 
-    private static String engineIntegerType(String databaseType)
+    private static boolean isValidIri(String iri)
+    {
+        try
+        {
+            IRIx parsed = IRIx.create(iri);
+            return parsed.isAbsolute() && !parsed.hasViolations();
+        }
+        catch(IRIException e)
+        {
+            return false;
+        }
+    }
+
+
+    private static SqlType engineIntegerType(String databaseType)
     {
         return switch(databaseType)
         {
-            case "int2" -> "smallint";
-            case "int4" -> "integer";
-            case "int8" -> "bigint";
+            case "int2" -> SqlType.INT2;
+            case "int4" -> SqlType.INT4;
+            case "int8" -> SqlType.INT8;
             default -> null;
         };
     }
 
 
-    private static String integerPattern(String databaseType)
+    private static String integerPattern(SqlType sqlType)
     {
-        return switch(databaseType)
-        {
-            case "int2" -> signedIntegerPattern("32767", "32768");
-            case "int4" -> signedIntegerPattern("2147483647", "2147483648");
-            case "int8" -> signedIntegerPattern("9223372036854775807", "9223372036854775808");
-            default -> throw new IllegalArgumentException("unsupported SQL integer type: " + databaseType);
-        };
+        if(sqlType == SqlType.INT2)
+            return signedIntegerPattern("32767", "32768");
+        if(sqlType == SqlType.INT4)
+            return signedIntegerPattern("2147483647", "2147483648");
+        if(sqlType == SqlType.INT8)
+            return signedIntegerPattern("9223372036854775807", "9223372036854775808");
+        throw new IllegalArgumentException("unsupported SQL integer type: " + sqlType);
     }
 
 

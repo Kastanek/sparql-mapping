@@ -2,6 +2,10 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
+import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.ExpressionColumn;
+import cz.iocb.sparql.engine.database.SqlCode;
+import cz.iocb.sparql.engine.database.SqlType;
 
 
 /** SQL fragments shared by R2RML term-map translators. */
@@ -59,6 +63,8 @@ final class R2RMLSql
                 "(CASE WHEN " + columnSql + " = 'Infinity'::float8 THEN 'INF' WHEN " + columnSql
                         + " = '-Infinity'::float8 THEN '-INF' WHEN " + columnSql
                         + " = 'NaN'::float8 THEN 'NaN' ELSE (" + columnSql + ")::varchar END)";
+            case "timetz" -> "regexp_replace((" + columnSql + ")::varchar, '([+-][0-9]{2})$', '\\1:00')";
+            case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> "(" + columnSql + ")::varchar";
         };
     }
@@ -92,5 +98,47 @@ final class R2RMLSql
     static String stringLiteral(String value)
     {
         return "'" + value.replace("'", "''") + "'::varchar";
+    }
+
+
+    /**
+     * An expression that aborts the query with an R2RML data error when it is evaluated. It interpolates the
+     * offending row value, which keeps it row-dependent: the planner would otherwise fold a constant failing cast
+     * into an unconditional error. Its type is varchar, so it can stand in any branch producing a string.
+     */
+    static String dataError(String message, String value)
+    {
+        return "(('R2RML data error: " + message.replace("'", "''") + ": ' || (" + value + "))::int4)::varchar";
+    }
+
+
+    static boolean isCharacterSqlType(String sqlType)
+    {
+        return sqlType.equals("varchar") || sqlType.equals("text") || sqlType.equals("bpchar")
+                || sqlType.equals("char") || sqlType.equals("name");
+    }
+
+
+    /** SQL text of a column, as it is written in an expression over its table. */
+    static String sql(Column column)
+    {
+        return column.getCode().getText();
+    }
+
+
+    /** An expression of the given type, cast to it as the engine expects of an expression column. */
+    static ExpressionColumn expression(String sql, SqlType type)
+    {
+        return new ExpressionColumn(new SqlCode("(" + sql + ")::" + type.getName()), type);
+    }
+
+
+    /**
+     * A varchar expression in the {@code "C"} collation: SPARQL compares and orders strings by code points, and the
+     * engine assumes that of every expression column without checking it.
+     */
+    static ExpressionColumn varchar(String sql)
+    {
+        return new ExpressionColumn(new SqlCode("((" + sql + ")::varchar COLLATE \"C\")"), SqlType.VARCHAR);
     }
 }
