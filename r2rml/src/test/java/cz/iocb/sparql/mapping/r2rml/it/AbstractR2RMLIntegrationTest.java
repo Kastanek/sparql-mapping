@@ -200,6 +200,16 @@ abstract class AbstractR2RMLIntegrationTest
 
 
 
+    /** The messages of the exception and all its causes, one per line. */
+    protected static String causeMessages(Throwable t)
+    {
+        StringBuilder all = new StringBuilder();
+        for(Throwable c = t; c != null; c = c.getCause())
+            all.append(c.getMessage()).append('\n');
+        return all.toString();
+    }
+
+
     /** One expected row, as canonical node strings. */
     protected static List<String> row(String... cells)
     {

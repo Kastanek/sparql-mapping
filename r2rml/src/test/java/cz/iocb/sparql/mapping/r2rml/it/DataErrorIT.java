@@ -13,15 +13,6 @@ import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
  */
 class DataErrorIT extends AbstractR2RMLIntegrationTest
 {
-    private static String message(Throwable t)
-    {
-        StringBuilder all = new StringBuilder();
-        for(Throwable c = t; c != null; c = c.getCause())
-            all.append(c.getMessage()).append('\n');
-        return all.toString();
-    }
-
-
     @Test
     @DisplayName("an IRI-valued column holding an invalid IRI raises a data error")
     void invalidColumnIriRaisesADataError() throws Exception
@@ -34,8 +25,8 @@ class DataErrorIT extends AbstractR2RMLIntegrationTest
                 """);
 
         Exception ex = assertThrows(Exception.class, () -> rows(config, EX + "SELECT ?o WHERE { ?s ex:ref ?o }"));
-        assertTrue(message(ex).contains("R2RML data error: generated IRI is not valid: http://example.com/not ok"),
-                () -> message(ex));
+        assertTrue(causeMessages(ex).contains("R2RML data error: generated IRI is not valid: http://example.com/not ok"),
+                () -> causeMessages(ex));
 
         // a query that does not generate the invalid term is unaffected
         assertRows(rows(config, EX + "SELECT ?o WHERE { <http://ex/r/1> ex:ref ?o }"),
@@ -45,7 +36,7 @@ class DataErrorIT extends AbstractR2RMLIntegrationTest
 
     @Test
     @DisplayName("a template whose fixed text is not a valid IRI raises a data error")
-    void invalidTemplateTextRaisesADataError()
+    void invalidTemplateTextRaisesADataError() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.dept" ];
@@ -53,7 +44,9 @@ class DataErrorIT extends AbstractR2RMLIntegrationTest
                       <#TM> rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        Exception ex = assertThrows(Exception.class, () -> loadAndQuery(ttl, "SELECT ?s WHERE { ?s ?p ?o }"));
-        assertTrue(message(ex).contains("R2RML data error: generated IRI is not valid"), () -> message(ex));
+        SparqlDatabaseConfiguration config = load(ttl);
+
+        Exception ex = assertThrows(Exception.class, () -> rows(config, "SELECT ?s WHERE { ?s ?p ?o }"));
+        assertTrue(causeMessages(ex).contains("R2RML data error: generated IRI is not valid"), () -> causeMessages(ex));
     }
 }

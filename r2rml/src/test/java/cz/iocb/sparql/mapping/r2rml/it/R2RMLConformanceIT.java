@@ -29,6 +29,31 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("IRI templates keep exactly the ucschar ranges of RFC 3987 unencoded")
+    void iriSafeEncodingAtTheBoundariesOfUcschar() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery \"""
+                          SELECT chr(c) AS v FROM unnest(ARRAY[159, 160, 55295, 57344, 63744, 65519, 65520,
+                                                               128512, 921599, 921600]) AS t(c)
+                          \""" ];
+                      rr:subjectMap [ rr:template "http://example.com/c/{v}"; rr:class ex:C ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:C }"),
+                row(iri("%C2%9F")), row(iri("\u00A0")), row(iri("\uD7FF")), row(iri("%EE%80%80")),
+                row(iri("\uF900")), row(iri("\uFFEF")), row(iri("%EF%BF%B0")), row(iri(Character.toString(0x1F600))),
+                row(iri("%F3%A0%BF%BF")), row(iri(Character.toString(0xE1000))));
+    }
+
+
+    private static String iri(String value)
+    {
+        return "<http://example.com/c/" + value + ">";
+    }
+
+
+    @Test
     @DisplayName("relative column-valued IRIs use the processor base")
     void relativeColumnIriUsesBase() throws Exception
     {

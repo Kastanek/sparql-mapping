@@ -142,9 +142,10 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
     private static DataSource dataSource(String options)
     {
         String url = CONTAINER.getJdbcUrl();
+        String separator = url.contains("?") ? "&" : "?";
 
         PoolProperties p = new PoolProperties();
-        p.setUrl(url + (url.contains("?") ? "&" : "?") + "options=" + URLEncoder.encode(options, StandardCharsets.UTF_8));
+        p.setUrl(url + separator + "options=" + URLEncoder.encode(options, StandardCharsets.UTF_8));
         p.setUsername(CONTAINER.getUsername());
         p.setPassword(CONTAINER.getPassword());
         p.setDriverClassName(org.postgresql.Driver.class.getCanonicalName());

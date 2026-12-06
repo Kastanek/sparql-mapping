@@ -60,6 +60,7 @@ import cz.iocb.sparql.engine.request.Engine;
 import cz.iocb.sparql.engine.request.Request;
 import cz.iocb.sparql.engine.request.Result;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
+import cz.iocb.sparql.mapping.r2rml.R2RMLParseException;
 
 
 /**
@@ -153,15 +154,15 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
         else if(testCase.isDataError())
         {
             SparqlDatabaseConfiguration config = loadMapping(testCase, database);
-            assertThrows(Exception.class, () -> materialize(config),
+            Exception e = assertThrows(Exception.class, () -> materialize(config),
                     "the conforming mapping must raise a data error when its output is accessed");
+            assertTrue(causeMessages(e).contains("R2RML data error"),
+                    () -> "expected an R2RML data error, got:\n" + causeMessages(e));
         }
         else
         {
-            assertThrows(Exception.class, () -> {
-                SparqlDatabaseConfiguration config = loadMapping(testCase, database);
-                materialize(config);
-            }, "the non-conforming mapping must be rejected");
+            assertThrows(R2RMLParseException.class, () -> loadMapping(testCase, database),
+                    "the non-conforming mapping must be rejected when it is loaded");
         }
     }
 
