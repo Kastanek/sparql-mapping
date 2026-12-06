@@ -4,8 +4,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 
-@DisplayName("R2RML acceptance mappings")
-class R2RMLAcceptanceIT extends AbstractR2RMLIntegrationTest
+/**
+ * The examples of R2RML section 2 written with regular identifiers, which fold to the lower-case tables of the test
+ * database. The mappings that r2rml-mapping-example serves are tested in that repository, against its own database.
+ */
+@DisplayName("The examples of R2RML section 2")
+class SpecificationExampleIT extends AbstractR2RMLIntegrationTest
 {
     private static final String RDF_TYPE = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>";
     private static final String NS = "http://example.com/ns#";
