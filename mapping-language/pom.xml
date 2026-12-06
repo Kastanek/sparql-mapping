@@ -9,11 +9,22 @@
   <name>sparql mapping language</name>
   <description>Custom relational-to-RDF mapping language for the IDSM SPARQL engine (work in progress, see design/).</description>
 
+  <properties>
+    <!-- the engine's ANTLR version -->
+    <antlr.version>4.13.2</antlr.version>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>cz.iocb.sparql</groupId>
       <artifactId>sparql-engine</artifactId>
       <version>${sparql.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.antlr</groupId>
+      <artifactId>antlr4-runtime</artifactId>
+      <version>${antlr.version}</version>
     </dependency>
 
     <dependency>
@@ -32,6 +43,24 @@
 
   <build>
     <plugins>
+      <!-- src/main/antlr4/…/MappingLanguage.g4 -> Java parser + visitor -->
+      <plugin>
+        <groupId>org.antlr</groupId>
+        <artifactId>antlr4-maven-plugin</artifactId>
+        <version>${antlr.version}</version>
+        <executions>
+          <execution>
+            <id>antlr-java</id>
+            <goals>
+              <goal>antlr4</goal>
+            </goals>
+            <configuration>
+              <visitor>true</visitor>
+              <listener>false</listener>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- Surefire (mvn test): fast, Docker-free unit tests only; database-backed
            *IT tests will run under Failsafe as in the r2rml module. -->
       <plugin>
@@ -47,4 +76,37 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- mvn -P design-view generate-sources: also generates the JavaScript parser that the
+         design view's playground runs (design/tools/build_view.py calls this). -->
+    <profile>
+      <id>design-view</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-maven-plugin</artifactId>
+            <version>${antlr.version}</version>
+            <executions>
+              <execution>
+                <id>antlr-javascript</id>
+                <goals>
+                  <goal>antlr4</goal>
+                </goals>
+                <configuration>
+                  <outputDirectory>${project.build.directory}/generated-sources/antlr4-js</outputDirectory>
+                  <visitor>false</visitor>
+                  <listener>false</listener>
+                  <arguments>
+                    <argument>-Dlanguage=JavaScript</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
