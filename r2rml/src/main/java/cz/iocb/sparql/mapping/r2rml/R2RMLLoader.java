@@ -102,7 +102,15 @@ public class R2RMLLoader
         LiteralClassPicker literalPicker = new LiteralClassPicker(columnTypes);
         R2RMLTranslator translator = new R2RMLTranslator(iriPicker, literalPicker, columnTypes);
 
-        translator.translate(tms, config);
+        try
+        {
+            translator.translate(tms, config);
+        }
+        catch(IllegalArgumentException | IllegalStateException e)
+        {
+            // the engine refuses a mapping it cannot represent by an unchecked exception
+            throw new R2RMLUnsupportedException("the engine refused the mapping: " + e.getMessage(), e);
+        }
 
         return config;
     }
