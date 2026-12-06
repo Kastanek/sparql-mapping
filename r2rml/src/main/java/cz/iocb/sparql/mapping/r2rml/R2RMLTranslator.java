@@ -609,24 +609,15 @@ final class R2RMLTranslator
     }
 
 
+    /** Resolves an {@code rr:tableName}, which may be qualified by a schema, and that by a catalog. */
     private SourceTable parseTableRef(String tableName) throws R2RMLParseException
-    {
-        List<String> parts = tableNameParts(tableName);
-        return parts.size() == 1 ? columnTypes.resolve(null, parts.get(0)) :
-                columnTypes.resolve(parts.get(0), parts.get(1));
-    }
-
-
-    /** Splits an rr:tableName into its optional schema and its table name. */
-    static List<String> tableNameParts(String tableName) throws R2RMLParseException
     {
         List<String> parts = SqlIdentifiers.parseQualifiedName(tableName);
         return switch(parts.size())
         {
-            case 1, 2 -> parts;
-            case 3 -> throw new R2RMLUnsupportedException(
-                    "catalog-qualified rr:tableName is not supported by the engine table primitive: '" + tableName
-                            + "'");
+            case 1 -> columnTypes.resolve(null, null, parts.get(0));
+            case 2 -> columnTypes.resolve(null, parts.get(0), parts.get(1));
+            case 3 -> columnTypes.resolve(parts.get(0), parts.get(1), parts.get(2));
             default -> throw new R2RMLSyntaxException("malformed rr:tableName '" + tableName + "'");
         };
     }

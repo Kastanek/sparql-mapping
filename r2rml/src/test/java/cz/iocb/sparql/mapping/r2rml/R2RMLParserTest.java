@@ -11,6 +11,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.jena.rdf.model.Model;
+import org.apache.jena.rdf.model.ModelFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFDataMgr;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -937,6 +941,52 @@ class R2RMLParserTest
         assertEquals("DEPTNO", ref.joins().get(0).parentColumn());
 
         assertEquals(2, tm2.predicateObjectMaps().size());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "rr:tableName \"\"", "rr:tableName \"  \"", "rr:sqlQuery \"\"" })
+    void emptyLogicalTableRejected(String logicalTable)
+    {
+        String ttl = PREFIXES + "<#TM> rr:logicalTable [ " + logicalTable + " ]; rr:subjectMap [ rr:template "
+                + "\"http://ex/{X}\" ].";
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be empty"), ex::getMessage);
+    }
+
+
+    @Test
+    void triplesMapsComeInTheSameOrderOnEveryParse() throws Exception
+    {
+        StringBuilder ttl = new StringBuilder(PREFIXES);
+        for(int index = 0; index < 20; index++)
+            ttl.append("[] rr:logicalTable [ rr:tableName \"T").append(index)
+                    .append("\" ]; rr:subjectMap [ rr:template \"http://ex/{X}\" ].\n");
+
+        List<String> first = parse(ttl.toString()).stream().map(TriplesMap::id).toList();
+
+        for(int run = 0; run < 5; run++)
+            assertEquals(first, parse(ttl.toString()).stream().map(TriplesMap::id).toList());
+    }
+
+
+    @Test
+    void shortcutsLeaveTheMappingGraphUnchanged() throws Exception
+    {
+        Model model = ModelFactory.createDefaultModel();
+        try(InputStream in = new ByteArrayInputStream((PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subject ex:s;
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                """).getBytes(StandardCharsets.UTF_8)))
+        {
+            RDFDataMgr.read(model, in, R2RMLLoader.DEFAULT_BASE_IRI, Lang.TURTLE);
+        }
+
+        long size = model.size();
+        new R2RMLParser().parse(model);
+        assertEquals(size, model.size());
     }
 
 

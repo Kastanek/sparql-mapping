@@ -19,20 +19,19 @@ class SqlIdentifiersTest
 
 
     @Test
-    void parsesSchemaQualifiedTable() throws Exception
-    {
-        assertEquals(List.of("schema.with.dot", "Table \"A\""),
-                R2RMLTranslator.tableNameParts("\"schema.with.dot\".\"Table \"\"A\"\"\""));
-    }
-
-
-    @Test
     void foldsRegularIdentifiersButPreservesDelimitedIdentifiers() throws Exception
     {
         assertEquals(List.of("book"), SqlIdentifiers.parseQualifiedName("BOOK"));
         assertEquals(List.of("BOOK"), SqlIdentifiers.parseQualifiedName("\"BOOK\""));
-        assertEquals(List.of("t", "book"), R2RMLTranslator.tableNameParts("T.BOOK"));
-        assertEquals(List.of("T", "BOOK"), R2RMLTranslator.tableNameParts("\"T\".\"BOOK\""));
+        assertEquals(List.of("t", "book"), SqlIdentifiers.parseQualifiedName("T.BOOK"));
+        assertEquals(List.of("T", "BOOK"), SqlIdentifiers.parseQualifiedName("\"T\".\"BOOK\""));
+    }
+
+
+    @Test
+    void foldsOnlyAsciiLettersAsPostgreSQLDoes() throws Exception
+    {
+        assertEquals(List.of("École"), SqlIdentifiers.parseQualifiedName("ÉCOLE"));
     }
 
 
@@ -40,13 +39,6 @@ class SqlIdentifiersTest
     void acceptsCoreSqlUnicodeIdentifierParts() throws Exception
     {
         assertEquals(List.of("a\u0301\u203Fb"), SqlIdentifiers.parseQualifiedName("A\u0301\u203FB"));
-    }
-
-
-    @Test
-    void rejectsCatalogBecauseEngineCannotRepresentIt()
-    {
-        assertThrows(R2RMLUnsupportedException.class, () -> R2RMLTranslator.tableNameParts("cat.schema.table"));
     }
 
 

@@ -51,13 +51,7 @@ final class R2RMLTemplate
 
             if(c == '\\')
             {
-                if(index == template.length())
-                    throw new R2RMLSyntaxException("rr:template ends with an incomplete escape: '" + template + "'");
-
-                char escaped = template.charAt(index++);
-                if(escaped != '\\' && escaped != '{' && escaped != '}')
-                    throw new R2RMLSyntaxException("invalid rr:template escape \\" + escaped + " in '" + template + "'");
-                text.append(escaped);
+                text.append(escaped(template, index++));
                 continue;
             }
 
@@ -83,15 +77,16 @@ final class R2RMLTemplate
                 c = template.charAt(index++);
                 if(c == '\\')
                 {
-                    if(index == template.length())
-                        throw new R2RMLSyntaxException(
-                                "rr:template ends with an incomplete escape: '" + template + "'");
-                    column.append(template.charAt(index++));
+                    column.append(escaped(template, index++));
                 }
                 else if(c == '}')
                 {
                     closed = true;
                     break;
+                }
+                else if(c == '{')
+                {
+                    throw new R2RMLSyntaxException("unescaped '{' in a column name of rr:template '" + template + "'");
                 }
                 else
                 {
@@ -109,6 +104,23 @@ final class R2RMLTemplate
             parts.add(new TextPart(text.toString()));
 
         return new R2RMLTemplate(List.copyOf(parts));
+    }
+
+
+    /**
+     * The character escaped at {@code index}. R2RML escapes a backslash and the curly braces, in the text and in
+     * column names alike (section 7.3).
+     */
+    private static char escaped(String template, int index) throws R2RMLSyntaxException
+    {
+        if(index == template.length())
+            throw new R2RMLSyntaxException("rr:template ends with an incomplete escape: '" + template + "'");
+
+        char c = template.charAt(index);
+        if(c != '\\' && c != '{' && c != '}')
+            throw new R2RMLSyntaxException("invalid rr:template escape \\" + c + " in '" + template + "'");
+
+        return c;
     }
 
 

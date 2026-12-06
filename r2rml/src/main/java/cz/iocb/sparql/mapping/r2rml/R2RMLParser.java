@@ -2,9 +2,9 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
 import org.apache.jena.langtagx.LangTagX;
 import org.apache.jena.rdf.model.Literal;
 import org.apache.jena.rdf.model.Model;
@@ -15,8 +15,9 @@ import org.apache.jena.rdf.model.Resource;
 import org.apache.jena.rdf.model.Statement;
 import org.apache.jena.rdf.model.StmtIterator;
 import org.apache.jena.riot.Lang;
-import org.apache.jena.riot.RDFDataMgr;
+import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
+import org.apache.jena.riot.lang.LabelToNode;
 import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
 import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
@@ -57,7 +58,9 @@ final class R2RMLParser
 
         try
         {
-            RDFDataMgr.read(model, r2rmlTurtle, documentBaseIri, Lang.TURTLE);
+            // blank nodes labelled in document order, so that a document always yields the same configuration
+            RDFParser.source(r2rmlTurtle).lang(Lang.TURTLE).base(documentBaseIri)
+                    .labelToNode(LabelToNode.createIncremental()).parse(model);
         }
         catch(RiotException e)
         {
@@ -130,26 +133,24 @@ final class R2RMLParser
     }
 
 
-    /** Finds triples maps from all defining properties, including malformed maps without a logical table. */
+    /**
+     * Finds triples maps from all defining properties, including malformed maps without a logical table, ordered by
+     * their identifiers: the order decides the names the configuration gives to views, classes and blank-node
+     * segments.
+     */
     private List<TriplesMap> collectTriplesMaps(Model model) throws R2RMLParseException
     {
-        Set<Resource> tmSubjects = new HashSet<>();
+        Map<String, Resource> tmSubjects = new TreeMap<>();
 
         for(Property defining : List.of(R2RMLVocab.logicalTable, R2RMLVocab.subjectMap, R2RMLVocab.subject,
                 R2RMLVocab.predicateObjectMap))
-            collectSubjects(model, defining, null, tmSubjects);
+            for(Statement statement : statements(model, defining, null))
+                tmSubjects.put(tmId(statement.getSubject()), statement.getSubject());
 
         List<TriplesMap> tms = new ArrayList<>();
-        for(Resource tm : tmSubjects)
+        for(Resource tm : tmSubjects.values())
             tms.add(parseTriplesMap(tm));
         return tms;
-    }
-
-
-    private static void collectSubjects(Model model, Property property, RDFNode value, Set<Resource> into)
-    {
-        for(Statement statement : statements(model, property, value))
-            into.add(statement.getSubject());
     }
 
 
@@ -187,10 +188,10 @@ final class R2RMLParser
                 throw new R2RMLSyntaxException(
                         "rr:sqlVersion requires rr:sqlQuery (subject: " + lt + ")");
 
-            return new LogicalTable.BaseTableName(requiredString(lt, R2RMLVocab.tableName, "rr:tableName"));
+            return new LogicalTable.BaseTableName(nonBlankString(lt, R2RMLVocab.tableName, "rr:tableName"));
         }
 
-        String query = requiredString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
+        String query = nonBlankString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
 
         List<String> sqlVersions = new ArrayList<>();
         for(RDFNode version : values(lt, R2RMLVocab.sqlVersion))
@@ -521,13 +522,9 @@ final class R2RMLParser
 
 
     /**
-     * Returns the verbose-form resource for a map property. If the verbose
-     * form ({@code verbose} = {@code rr:subjectMap}/{@code rr:objectMap}/...)
-     * is present it is returned as-is; otherwise, if the shortcut
-     * ({@code shortcut} = {@code rr:subject}/{@code rr:object}/...) is present
-     * an in-memory anonymous resource is synthesised carrying a single
-     * {@code rr:constant} pointing at the shortcut value, so downstream
-     * parsing handles both forms uniformly.
+     * Returns the term map of a map property: the resource of the verbose form ({@code rr:subjectMap},
+     * {@code rr:objectMap}, ...), or for the shortcut ({@code rr:subject}, {@code rr:object}, ...) the constant-valued
+     * term map it abbreviates (R2RML section 6.2).
      */
     private static Resource resolveMap(Resource owner, Property verbose, Property shortcut, String name)
             throws R2RMLSyntaxException
@@ -546,20 +543,11 @@ final class R2RMLParser
             return v.getObject().asResource();
         }
 
-        if(sc == null)
-            return null;
-
-        Resource synthetic = owner.getModel().createResource();
-        synthetic.addProperty(R2RMLVocab.constant, sc.getObject());
-        return synthetic;
+        return sc == null ? null : constantTermMap(sc.getObject());
     }
 
 
-    /**
-     * Like {@link #resolveMap} but collects <em>all</em> maps: every verbose
-     * occurrence as-is, plus a synthesised {@code rr:constant} resource for each
-     * shortcut occurrence. Used where the property is repeatable (object maps).
-     */
+    /** Like {@link #resolveMap}, but for a repeatable property (object maps). */
     private static List<Resource> resolveMaps(Resource owner, Property verbose, Property shortcut, String name)
             throws R2RMLSyntaxException
     {
@@ -573,13 +561,16 @@ final class R2RMLParser
         }
 
         for(RDFNode value : values(owner, shortcut))
-        {
-            Resource synthetic = owner.getModel().createResource();
-            synthetic.addProperty(R2RMLVocab.constant, value);
-            maps.add(synthetic);
-        }
+            maps.add(constantTermMap(value));
 
         return maps;
+    }
+
+
+    /** The constant-valued term map of a shortcut, in a model of its own, as the mapping graph is not modified. */
+    private static Resource constantTermMap(RDFNode constant)
+    {
+        return ModelFactory.createDefaultModel().createResource().addProperty(R2RMLVocab.constant, constant);
     }
 
 
@@ -642,6 +633,15 @@ final class R2RMLParser
         if(s == null || !s.getObject().isLiteral())
             throw new R2RMLSyntaxException(name + " missing or not a literal (subject: " + r + ")");
         return s.getString();
+    }
+
+
+    private static String nonBlankString(Resource r, Property p, String name) throws R2RMLSyntaxException
+    {
+        String value = requiredString(r, p, name);
+        if(value.isBlank())
+            throw new R2RMLSyntaxException(name + " must not be empty (subject: " + r + ")");
+        return value;
     }
 
 

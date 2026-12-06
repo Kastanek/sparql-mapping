@@ -379,3 +379,32 @@ create table "t"."name_child"
   "name" varchar collate "und-x-icu"
 );
 insert into "t"."name_child" values (1, 1, 'c1');
+
+-- Integer columns declared serial or as an identity, and a column of a domain over integer.
+create domain "t"."positive" as integer check (value > 0);
+
+create table "t"."serial_keys"
+(
+  "id"    serial primary key,
+  "big"   bigserial,
+  "small" smallserial,
+  "ident" integer generated always as identity,
+  "n"     "t"."positive"
+);
+insert into "t"."serial_keys" ("n") values (5);
+
+-- A schema at the end of the search path, for unqualified table names.
+create schema "lookup";
+
+create table "lookup"."found_late"
+(
+  "id"    integer primary key,
+  "label" varchar
+);
+insert into "lookup"."found_late" values (1, 'late');
+
+do $$
+begin
+  execute format('alter database %I set search_path = "$user", public, lookup', current_database());
+end
+$$;

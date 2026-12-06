@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.SqlCode;
 import cz.iocb.sparql.engine.database.SqlType;
@@ -64,6 +65,11 @@ final class R2RMLSql
 
     /** An IRI scheme followed by its colon, which makes an IRI absolute (RFC 3987). */
     private static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
+
+    /** The schema of the relation an unqualified name denotes, found through the search path as a query finds it. */
+    static final String SEARCH_PATH_SCHEMA_QUERY = "SELECT n.nspname FROM pg_catalog.pg_class c "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "WHERE c.oid = pg_catalog.to_regclass(pg_catalog.quote_ident(?))";
 
 
     private R2RMLSql()
@@ -170,11 +176,9 @@ final class R2RMLSql
     {
         return switch(sqlType)
         {
-            // 2020-01-01 10:00:00 -> 2020-01-01T10:00:00
-            case "timestamp" -> "replace((" + columnSql + ")::varchar, ' ', 'T')";
+            case "date", "timestamp" -> isoText(columnSql);
             // UTC with Z
-            case "timestamptz" ->
-                "(replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, ' ', 'T') || 'Z')";
+            case "timestamptz" -> "(" + isoText(atUtc("(" + columnSql + ")")) + " || 'Z')";
             // t/f -> true/false
             case "bool" ->
                 "(CASE WHEN " + columnSql + " THEN 'true' WHEN NOT " + columnSql + " THEN 'false' END)";
@@ -188,6 +192,16 @@ final class R2RMLSql
             case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> text(columnSql);
         };
+    }
+
+
+    /**
+     * A date or timestamp in the ISO 8601 form of XML Schema (2020-01-01T10:00:00), which PostgreSQL writes to JSON
+     * whatever the {@code DateStyle} of the session.
+     */
+    private static String isoText(String sql)
+    {
+        return "(to_json(" + sql + ") #>> '{}')";
     }
 
 
@@ -311,12 +325,21 @@ final class R2RMLSql
 
     /**
      * Every result column of an R2RML view, read through the same subselect as {@link #viewQuery}, so that preparing
-     * it checks that the query can stand there.
+     * it checks that the query can stand there. The driver takes a {@code ?} for a parameter of a prepared statement
+     * and {@code ??} for the operator, as in {@code jsonb ? 'key'}.
      */
     static String viewColumnsQuery(String query)
     {
-        return "SELECT * FROM " + viewSubselect(query);
+        return "SELECT * FROM " + viewSubselect(query.replace("?", "??"));
     }
+
+
+    /** Every column of a base table. */
+    static String tableColumnsQuery(DatabaseTable table)
+    {
+        return "SELECT * FROM " + table;
+    }
+
 
 
     /**

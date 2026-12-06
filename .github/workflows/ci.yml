@@ -18,7 +18,7 @@ env:
 
   # sparql-engine is not published, so it is built from this commit.
   ENGINE_REPO: idsm-src/sparql
-  ENGINE_REF: ce4ebe02a57c24b597566395de1189160781f784
+  ENGINE_REF: 4e6e749fa6a07bdf720c1aff6083f4312ffe0dbc
 
 jobs:
   # Builds the engine once and caches it for the other jobs.

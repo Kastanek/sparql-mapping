@@ -108,7 +108,7 @@ class LiteralClassPickerTest
         LiteralClassPicker picker = picker(Map.of("ts", "timestamp", "v", "varchar", "t", "text"));
 
         assertSame(BuiltinClasses.xsdString, classOf(picker, "ts", XSD + "string"));
-        assertTrue(sql(picker, "ts", XSD + "string", 0).contains("replace((\"ts\")::varchar, ' ', 'T')"));
+        assertTrue(sql(picker, "ts", XSD + "string", 0).contains("to_json(\"ts\") #>> '{}'"));
         assertEquals("\"v\"", sql(picker, "v", XSD + "string", 0));
         assertEquals("((\"t\")::varchar COLLATE \"C\")", sql(picker, "t", null, 0));
     }
