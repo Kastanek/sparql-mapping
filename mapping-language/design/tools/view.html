@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapping language — design</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f2; --panel: #ffffff; --sunk: #efefeb; --ink: #1c1e22; --ink2: #3d4148; --muted: #6e737b;
+  --line: #e1e1dc; --line2: #d2d2cc; --accent: #3b5bdb; --accent-soft: #e7ecff;
+  --decided: #2f9e44; --leaning: #d08700; --open: #d6336c;
+  --new: #4c6ef5; --changed: #e8590c; --trig: #868e96;
+  --c-kw: #a61e4d; --c-class: #1864ab; --c-col: #2b8a3e; --c-iri: #5f3dc4; --c-lit: #b35900; --c-com: #8a8f98; --c-sql: #495057;
+  --shadow: 0 1px 2px rgb(0 0 0 / .05), 0 4px 14px rgb(0 0 0 / .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131519; --panel: #1b1e23; --sunk: #16181c; --ink: #e8e9eb; --ink2: #c3c6cb; --muted: #8f959e;
+    --line: #2a2e35; --line2: #373c44; --accent: #7c93ff; --accent-soft: #232b48;
+    --decided: #51cf66; --leaning: #fcc419; --open: #f06595;
+    --new: #7c93ff; --changed: #ff922b; --trig: #868e96;
+    --c-kw: #f783ac; --c-class: #74c0fc; --c-col: #8ce99a; --c-iri: #b197fc; --c-lit: #ffc078; --c-com: #6c727b; --c-sql: #adb5bd;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 4px 14px rgb(0 0 0 / .25);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+code, pre, .mono { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; }
+a { color: var(--accent); }
+.s-decided { --c: var(--decided); } .s-leaning { --c: var(--leaning); } .s-open { --c: var(--open); }
+.r-new { --c: var(--new); } .r-changed { --c: var(--changed); } .r-trig { --c: var(--trig); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; flex-shrink: 0; }
+
+/* ---------- header ---------- */
+header {
+  display: flex; align-items: center; gap: 22px; padding: 0 22px; height: 52px; flex-shrink: 0;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.brand b { font-size: 15px; letter-spacing: -.01em; }
+.brand span { color: var(--muted); font-size: 12.5px; }
+nav.tabs { display: flex; height: 100%; }
+nav.tabs a {
+  display: flex; align-items: center; padding: 0 13px; color: var(--muted); text-decoration: none;
+  font-size: 13.5px; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+nav.tabs a:hover { color: var(--ink); }
+nav.tabs a.on { color: var(--ink); border-bottom-color: var(--ink); }
+.spacer { flex: 1; }
+.gen { color: var(--muted); font-size: 12px; white-space: nowrap; }
+main { flex: 1; min-height: 0; display: flex; }
+main > section { flex: 1; min-width: 0; display: flex; }
+
+/* ---------- decisions ---------- */
+#dec-main { flex: 1; min-width: 0; overflow: auto; }
+.dec-wrap { max-width: 1040px; margin: 0 auto; padding: 26px 32px 80px; }
+.overview { display: flex; flex-direction: column; gap: 14px; }
+.overview-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.bar { display: flex; gap: 2px; height: 8px; border-radius: 99px; overflow: hidden; flex: 1; min-width: 240px; }
+.bar i { background: var(--c); }
+.counts { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+.counts span { display: inline-flex; align-items: center; gap: 6px; }
+.counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#q {
+  font: inherit; font-size: 13px; width: 220px; padding: 5px 11px; margin-right: 6px; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 7px; outline: none;
+}
+#q:focus { border-color: var(--accent); }
+.chipbtn {
+  font: inherit; font-size: 12.5px; color: var(--ink2); background: var(--panel); cursor: pointer; text-decoration: none;
+  border: 1px solid var(--line); border-radius: 99px; padding: 3px 11px; white-space: nowrap;
+}
+.chipbtn:hover { border-color: var(--line2); color: var(--ink); }
+.chipbtn.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.group { margin-top: 34px; }
+.group-h { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; }
+.group-h h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .07em; margin: 0; color: var(--ink); }
+.group-h .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.group-h .hint { font-size: 12.5px; color: var(--muted); margin-left: 6px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.card {
+  position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 13px 15px 12px 17px; cursor: pointer; transition: border-color .12s, box-shadow .12s, opacity .15s;
+}
+.card::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); }
+.card:hover { box-shadow: var(--shadow); border-color: var(--line2); }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
+.card.rel { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.card-h { display: flex; align-items: baseline; gap: 8px; }
+.card-h .id { font-weight: 700; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 24px; }
+.card-h .title { font-weight: 600; font-size: 14px; flex: 1; }
+.topic { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.card .q { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+.card .a { margin: 8px 0 0; font-size: 13px; display: flex; gap: 7px; color: var(--ink); }
+.card .a::before { content: "→"; color: var(--c); font-weight: 700; }
+.card code, .row code, .d-box code, .d-q code { font-size: .9em; background: var(--sunk); padding: 0 4px; border-radius: 4px; }
+.card .deps { margin-top: 9px; display: flex; gap: 4px; flex-wrap: wrap; }
+.mini { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.rows { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row {
+  display: grid; grid-template-columns: 30px minmax(170px, 240px) 1fr auto; gap: 14px; align-items: baseline;
+  padding: 9px 16px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; transition: opacity .15s;
+}
+.row:first-child { border-top: 0; }
+.row:hover { background: var(--sunk); }
+.row.sel { background: var(--accent-soft); }
+.row.rel { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+.row .id { font-weight: 700; font-size: 12px; color: var(--decided); }
+.row .title { font-weight: 600; }
+.row .sum { color: var(--ink2); }
+.miss { display: none !important; }
+#dec-main.focus [data-id]:not(.sel):not(.rel):not(:hover) { opacity: .45; }
+
+/* detail */
+#detail {
+  width: clamp(380px, 34vw, 560px); flex-shrink: 0; overflow: auto;
+  background: var(--panel); border-left: 1px solid var(--line); padding: 24px 28px 60px;
+}
+.d-head { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.d-head .id { font-size: 13px; font-weight: 700; color: var(--ink); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 99px;
+  font-size: 11.5px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); white-space: nowrap;
+}
+#detail h1 { font-size: 21px; line-height: 1.25; letter-spacing: -.01em; margin: 8px 0 6px; }
+.d-q { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+.d-box {
+  border-radius: 9px; padding: 10px 14px; margin: 0 0 16px; font-size: 13.5px;
+  background: color-mix(in srgb, var(--c) 8%, transparent); border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+}
+.d-box small { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--c); margin-bottom: 2px; }
+.rels { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0; font-size: 12px; color: var(--muted); }
+.rels > span:first-child { width: 72px; }
+.ref {
+  display: inline-flex; align-items: center; gap: 5px; text-decoration: none; color: var(--ink2);
+  border: 1px solid var(--line); border-radius: 6px; padding: 0 7px; font-size: 12px; background: var(--panel); white-space: nowrap;
+}
+.ref:hover { border-color: var(--accent); color: var(--ink); }
+.ref.rchip { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+.src { margin-top: 30px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.empty h2 { font-size: 18px; margin: 4px 0 10px; }
+.empty p { color: var(--ink2); }
+.legend { display: grid; gap: 9px; margin-top: 18px; font-size: 13px; }
+.legend div { display: flex; align-items: center; gap: 9px; }
+
+/* ---------- prose ---------- */
+.prose { color: var(--ink2); }
+.prose h1 { font-size: 26px; color: var(--ink); letter-spacing: -.015em; margin: 0 0 14px; }
+.prose h2 { font-size: 17px; color: var(--ink); margin: 28px 0 10px; }
+.prose h3 { font-size: 14.5px; color: var(--ink); margin: 20px 0 6px; }
+#detail .prose h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 22px 0 8px; }
+.prose p, .prose ul, .prose ol { margin: 0 0 10px; }
+.prose ul, .prose ol { padding-left: 20px; }
+.prose li { margin: 3px 0; }
+.prose li::marker { color: var(--muted); }
+.prose code { background: var(--sunk); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; color: var(--ink); }
+.prose pre { background: var(--sunk); padding: 12px 14px; border-radius: 8px; overflow: auto; font-size: 12.5px; line-height: 1.5; }
+.prose pre code { background: none; padding: 0; }
+.prose table { border-collapse: collapse; margin: 8px 0 16px; font-size: 12.5px; width: 100%; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 6px 12px 6px 0; text-align: left; vertical-align: top; }
+.prose th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.prose td code { white-space: nowrap; }
+.prose strong { color: var(--ink); }
+.verdict { font-weight: 600; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+
+/* ---------- grammar ---------- */
+#toc {
+  width: 230px; flex-shrink: 0; overflow: auto; padding: 24px 12px 40px 22px;
+  border-right: 1px solid var(--line); background: var(--panel); font-size: 13px;
+}
+#toc .sec { display: block; font-weight: 600; color: var(--ink); text-decoration: none; margin: 16px 0 4px; }
+#toc .sec:first-child { margin-top: 0; }
+#toc .r {
+  display: flex; align-items: center; gap: 8px; padding: 1px 8px; margin-left: -8px; border-radius: 5px;
+  color: var(--ink2); text-decoration: none; font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#toc .r:hover { background: var(--sunk); }
+#toc .r.on { background: var(--accent-soft); color: var(--ink); }
+#gram-main { flex: 1; min-width: 0; overflow: auto; }
+.gram-wrap { max-width: 1020px; margin: 0 auto; padding: 28px 36px 140px; }
+.hero h1 { font-size: 28px; letter-spacing: -.02em; margin: 0 0 8px; }
+.hero .prose { font-size: 14.5px; max-width: 780px; }
+.rlegend { display: flex; gap: 18px; flex-wrap: wrap; margin: 16px 0 6px; font-size: 13px; color: var(--ink2); align-items: center; }
+.rlegend span { display: inline-flex; align-items: center; gap: 7px; }
+.gsec { margin-top: 46px; scroll-margin-top: 18px; }
+.gsec > h2 { font-size: 20px; letter-spacing: -.01em; margin: 0 0 6px; display: flex; align-items: baseline; gap: 10px; }
+.gsec > h2 small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.gsec > .prose { max-width: 800px; }
+.rule {
+  position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  margin: 12px 0; padding: 12px 18px 10px 20px; scroll-margin-top: 18px;
+}
+.rule::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); }
+.rule-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rule-h .name { font: 600 14px ui-monospace, Menlo, monospace; color: var(--ink); text-decoration: none; margin-right: 2px; }
+.rule-h .note { font-size: 12px; color: var(--muted); }
+.rule-h .used { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.rule-h .used a { font-family: ui-monospace, Menlo, monospace; color: var(--ink2); text-decoration: none; }
+.rule-h .used a:hover { color: var(--accent); }
+.rr { overflow-x: auto; margin: 8px 0 2px; }
+.rr svg { display: block; }
+.ebnf { font-size: 11.5px; color: var(--muted); white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
+.kw-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 18px; }
+.rule.tok .def { font: 12.5px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); background: var(--sunk); border-radius: 6px; padding: 6px 10px; margin-top: 8px; white-space: pre-wrap; }
+.flash { animation: flash 1.8s ease-out; }
+@keyframes flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } }
+
+/* railroad */
+svg.rr path { stroke: var(--line2); stroke-width: 1.6; fill: none; }
+svg.rr .end { stroke: var(--muted); stroke-width: 2; }
+svg.rr rect.oneof { fill: none; stroke: var(--line2); stroke-dasharray: 4 3; }
+svg.rr text.oneof-l { font-size: 10.5px; fill: var(--muted); text-anchor: start; }
+svg.rr text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+svg.rr .t rect { fill: color-mix(in srgb, var(--c-kw) 8%, var(--panel)); stroke: color-mix(in srgb, var(--c-kw) 45%, var(--panel)); stroke-width: 1.2; }
+svg.rr .t text { fill: var(--c-kw); font-weight: 600; }
+svg.rr .n rect { fill: var(--panel); stroke: var(--line2); stroke-width: 1.2; }
+svg.rr .n.k-token rect { fill: var(--sunk); stroke-dasharray: 3 2; }
+svg.rr .n.k-token text { fill: var(--c-iri); }
+svg.rr .n.r-new rect { stroke: color-mix(in srgb, var(--new) 75%, var(--panel)); }
+svg.rr .n.r-changed rect { stroke: color-mix(in srgb, var(--changed) 75%, var(--panel)); }
+svg.rr .n.link { cursor: pointer; }
+svg.rr .n.link:hover rect { fill: var(--accent-soft); stroke: var(--accent); }
+
+/* ---------- example ---------- */
+#ex-main { flex: 1; min-width: 0; overflow: auto; }
+.ex-wrap { max-width: 1100px; margin: 0 auto; padding: 26px 32px 80px; }
+.ex-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.ex-bar h1 { font-size: 22px; margin: 0 14px 0 0; letter-spacing: -.015em; }
+.ex-intro { color: var(--muted); margin: 0 0 16px; font-size: 13.5px; }
+.code {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px;
+  font: 13px/1.7 ui-monospace, "SF Mono", Menlo, monospace; overflow: auto; white-space: pre; color: var(--ink2);
+}
+:is(.code, .hlc) .kw { color: var(--c-kw); font-weight: 600; }
+:is(.code, .hlc) .cls { color: var(--c-class); font-weight: 600; }
+:is(.code, .hlc) .col { color: var(--c-col); }
+:is(.code, .hlc) .iri { color: var(--c-iri); }
+:is(.code, .hlc) .lit { color: var(--c-lit); }
+:is(.code, .hlc) .com { color: var(--c-com); font-style: italic; }
+:is(.code, .hlc) .sql { color: var(--c-sql); }
+:is(.code, .hlc) .sqlkw { font-weight: 700; }
+:is(.code, .hlc) .sel { color: var(--c-lit); font-weight: 600; }
+:is(.code, .hlc) .typ { color: var(--muted); }
+:is(.code, .hlc) .pun { color: var(--muted); }
+.code [data-rule] { cursor: pointer; border-radius: 3px; }
+.code [data-rule]:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ex-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 12px 2px 0; }
+.ex-legend b { font: 600 12.5px ui-monospace, Menlo, monospace; }
+#tip {
+  position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--panel);
+  font-size: 12px; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: var(--shadow);
+}
+#tip b { font-family: ui-monospace, Menlo, monospace; }
+
+/* ---------- background ---------- */
+#bg-main { flex: 1; overflow: auto; }
+.bg-wrap { max-width: 980px; margin: 0 auto; padding: 22px 32px 100px; }
+.subnav { display: flex; gap: 6px; margin-bottom: 24px; flex-wrap: wrap; }
+
+/* ---------- playground ---------- */
+#pg { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 22px 18px; }
+.pg-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.pg-bar h1 { font-size: 20px; letter-spacing: -.015em; margin: 0 6px 0 0; }
+.pg-bar a { color: inherit; }
+select {
+  font: inherit; font-size: 13px; padding: 4px 8px; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line2); border-radius: 7px;
+}
+.pg-start { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.pg-body { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.ed {
+  flex: 1; min-width: 0; display: flex; overflow: hidden; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; transition: border-color .2s;
+}
+.ed.good { border-color: color-mix(in srgb, var(--decided) 55%, var(--line)); }
+.ed.bad { border-color: color-mix(in srgb, var(--open) 60%, var(--line)); }
+.gutter { width: 48px; flex-shrink: 0; overflow: hidden; background: var(--sunk); border-right: 1px solid var(--line); }
+.gutter pre, .code-layer, #pg-src { margin: 0; font: 13px/21px ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; padding: 14px 16px; tab-size: 4; letter-spacing: 0; }
+.gutter pre { text-align: right; color: var(--muted); padding: 14px 10px 14px 0; opacity: .8; }
+.gutter .e { color: var(--open); font-weight: 700; opacity: 1; }
+.gutter .n { color: var(--leaning); font-weight: 700; opacity: 1; }
+.code-area { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.code-layer { position: absolute; top: 0; left: 0; min-width: 100%; white-space: pre; pointer-events: none; color: var(--ink2); }
+.marks { color: transparent; }
+.marks mark {
+  color: transparent; border-radius: 2px; background: color-mix(in srgb, var(--open) 16%, transparent);
+  text-decoration: underline wavy var(--open); text-decoration-thickness: 1.5px; text-underline-offset: 5px;
+}
+.marks mark.w { background: color-mix(in srgb, var(--leaning) 14%, transparent); text-decoration-color: var(--leaning); }
+#pg-src {
+  position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; overflow: auto;
+  background: transparent; color: transparent; caret-color: var(--ink); white-space: pre;
+}
+#pg-src::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: transparent; }
+#pg-out {
+  width: 410px; flex-shrink: 0; overflow: auto; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 16px 18px 24px; font-size: 13px;
+}
+.pg-status { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 9px; background: var(--sunk); }
+.pg-status b { display: block; font-size: 14.5px; }
+.pg-status small { color: var(--muted); font-size: 12px; }
+.pg-status small a { color: inherit; }
+.pg-icon {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+  font-weight: 800; font-size: 15px; color: var(--muted); background: var(--panel);
+}
+.pg-status.ok { background: color-mix(in srgb, var(--decided) 11%, transparent); }
+.pg-status.ok .pg-icon { background: var(--decided); color: var(--panel); }
+.pg-status.bad { background: color-mix(in srgb, var(--open) 10%, transparent); }
+.pg-status.bad .pg-icon { background: var(--open); color: var(--panel); }
+.pg-err { margin-top: 14px; }
+.pg-err + .pg-err { padding-top: 12px; border-top: 1px solid var(--line); }
+.pg-err p { margin: 0 0 10px; color: var(--ink); }
+.pg-err code, .pg-list code { font-size: .92em; background: var(--sunk); padding: 0 4px; border-radius: 4px; }
+.pg-kind { font-size: 11px; color: var(--muted); }
+.pg-k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 14px 0 6px; }
+.pg-n { color: var(--leaning); }
+.pg-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.pg-lit { font: 600 11.5px ui-monospace, Menlo, monospace; color: var(--c-kw); background: color-mix(in srgb, var(--c-kw) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--c-kw) 35%, var(--panel)); border-radius: 99px; padding: 0 8px; }
+.pg-tok { font: 11.5px ui-monospace, Menlo, monospace; color: var(--c-iri); border: 1px dashed var(--line2); border-radius: 5px; padding: 0 6px; }
+.pg-more { font-size: 12px; color: var(--muted); }
+.pg-list { list-style: none; margin: 0; padding: 0; }
+.pg-list li { display: flex; gap: 9px; align-items: baseline; padding: 6px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer; color: var(--ink2); }
+.pg-list li:hover { background: var(--sunk); }
+.pg-list li > span:nth-child(2) { flex: 1; }
+.pg-list .dot { position: relative; top: -1px; }
+.pg-loc { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; margin-left: auto; text-decoration: none; }
+.pg-kw { font: 600 10.5px ui-monospace, Menlo, monospace; color: var(--c-kw); min-width: 66px; }
+.pg-tokens { margin-top: 16px; }
+.pg-tokens summary { cursor: pointer; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.pg-tokens div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.pg-tokens span { display: inline-flex; gap: 4px; align-items: baseline; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; cursor: pointer; }
+.pg-tokens i { font-style: normal; font-size: 9.5px; color: var(--muted); }
+.pg-tokens code { font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Mapping language</b><span>design workspace</span></div>
+  <nav class="tabs" id="tabs">
+    <a href="#decisions" data-tab="decisions">Decisions</a>
+    <a href="#grammar" data-tab="grammar">Grammar</a>
+    <a href="#example" data-tab="example">Example</a>
+    <a href="#playground" data-tab="playground">Playground</a>
+    <a href="#bg" data-tab="bg">Background</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="gen" id="gen"></span>
+</header>
+<main>
+  <section id="v-decisions">
+    <div id="dec-main"><div class="dec-wrap">
+      <div class="overview">
+        <div class="overview-top"><div class="bar" id="bar"></div><div class="counts" id="counts"></div></div>
+        <div class="tools"><input id="q" type="search" placeholder="Search   /" autocomplete="off"><span id="topics" class="tools"></span></div>
+      </div>
+      <div id="groups"></div>
+    </div></div>
+    <aside id="detail"></aside>
+  </section>
+  <section id="v-grammar" hidden>
+    <nav id="toc"></nav>
+    <div id="gram-main"><div class="gram-wrap" id="gram"></div></div>
+  </section>
+  <section id="v-example" hidden>
+    <div id="ex-main"><div class="ex-wrap" id="ex"></div></div>
+  </section>
+  <section id="v-playground" hidden><div id="pg"></div></section>
+  <section id="v-bg" hidden>
+    <div id="bg-main"><div class="bg-wrap"><div class="subnav" id="bgnav"></div><article class="prose" id="bgdoc"></article></div></div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script>
+/*__ANTLR__*/
+</script>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+$("gen").textContent = "built " + DATA.generated;
+
+/* ================================================================ data */
+const items = DATA.items;
+const byId = new Map(items.map(i => [i.id, i]));
+const byFile = new Map(items.map(i => [i.file, i]));
+const topicLabel = new Map(DATA.topics.map(t => [t.id, t.label]));
+items.forEach(i => { i.neededBy = []; i.rules = []; });
+items.forEach(i => i.depends.forEach(d => byId.get(d).neededBy.push(i.id)));
+
+const rules = DATA.grammar.sections.flatMap(s => s.parts.filter(p => p.type === "rules").flatMap(p => p.rules));
+const ruleByName = new Map(rules.map(r => [r.name, r]));
+rules.forEach(r => r.refs.forEach(id => byId.get(id).rules.push(r.name)));
+
+/* ================================================================ router */
+function route() {
+  const [tab, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (byId.has(tab)) return { tab: "decisions", id: tab };
+  if (["grammar", "example", "playground", "bg"].includes(tab)) return { tab, arg: rest[0], arg2: rest[1] };
+  return { tab: "decisions" };
+}
+function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+let lastTab = null;
+function render() {
+  const r = route();
+  const tabChanged = r.tab !== lastTab;
+  lastTab = r.tab;
+  for (const t of ["decisions", "grammar", "example", "playground", "bg"]) $("v-" + t).hidden = r.tab !== t;
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === r.tab));
+  tip.hidden = true;
+  if (r.tab === "decisions") selectItem(r.id || null);
+  if (r.tab === "grammar") showGrammarTarget(r.arg, tabChanged);
+  if (r.tab === "example") showExample(r.arg);
+  if (r.tab === "bg") showBackground(r.arg, r.arg2);
+  if (r.tab === "playground") PG.show(r.arg);
+}
+window.addEventListener("hashchange", render);
+
+/* links inside rendered Markdown: repository paths -> views */
+function hrefToHash(href) {
+  const [path, anchor] = href.split("#");
+  const base = path.split("/").filter(Boolean).pop() || "";
+  if (!path) return null;
+  if (byFile.has(base)) return "#" + byFile.get(base).id;
+  if (base === "grammar.md") return "#grammar" + (anchor ? "/" + anchor : "");
+  if (base === "decisions.md" || base === "decisions") return "#decisions";
+  if (base === "examples") return "#example";
+  if (base.endsWith(".map")) return "#example/" + base;
+  if (DATA.background.some(b => b.file === base)) return "#bg/" + base + (anchor ? "/" + anchor : "");
+  return null;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]");
+  if (!a || !a.closest(".prose")) return;
+  const href = a.getAttribute("href");
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) { a.target = "_blank"; return; }
+  e.preventDefault();
+  const hash = hrefToHash(href);
+  if (hash) go(hash);
+  else if (href.startsWith("#")) { const t = document.getElementById(href.slice(1)); if (t) t.scrollIntoView({ block: "start" }); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); go("#decisions"); $("q").focus(); }
+  if (e.key === "Escape" && route().tab === "decisions") { $("q").blur(); go("#decisions"); }
+});
+
+/* tooltip */
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.hidden = true; return; }
+  tip.innerHTML = el.dataset.tip; tip.hidden = false;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = (e.clientY + 18) + "px";
+});
+
+/* ================================================================ decisions */
+const count = s => items.filter(i => i.status === s).length;
+const STATUS_LABEL = { decided: "decided", leaning: "proposal ready", open: "open" };
+$("bar").innerHTML = ["decided", "leaning", "open"].map(s => `<i class="s-${s}" style="flex:${count(s)}"></i>`).join("");
+$("counts").innerHTML = ["decided", "leaning", "open"]
+  .map(s => `<span class="s-${s}"><span class="dot"></span><b>${count(s)}</b> ${STATUS_LABEL[s]}</span>`).join("");
+
+const activeTopics = new Set();
+$("topics").innerHTML = DATA.topics.filter(t => items.some(i => i.topic === t.id))
+  .map(t => `<button class="chipbtn" data-topic="${t.id}">${esc(t.label)}</button>`).join("");
+$("topics").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const t = b.dataset.topic;
+  activeTopics.has(t) ? activeTopics.delete(t) : activeTopics.add(t);
+  b.classList.toggle("on", activeTopics.has(t));
+  applyFilter();
+});
+$("q").addEventListener("input", applyFilter);
+
+const card = i => `<div class="card s-${i.status}" data-id="${i.id}">
+    <div class="card-h"><span class="id">${i.id}</span><span class="title">${esc(i.title)}</span><span class="topic">${esc(topicLabel.get(i.topic))}</span></div>
+    <div class="q">${i.questionHtml}</div>
+    ${i.summaryHtml ? `<div class="a"><span>${i.summaryHtml}</span></div>` : ""}
+    ${i.depends.length ? `<div class="deps">${i.depends.map(d => `<span class="mini">${d}</span>`).join("")}</div>` : ""}
+  </div>`;
+const row = i => `<div class="row" data-id="${i.id}"><span class="id">${i.id}</span><span class="title">${esc(i.title)}</span>
+    <span class="sum">${i.summaryHtml}</span><span class="topic">${esc(topicLabel.get(i.topic))}</span></div>`;
+const GROUPS = [
+  { status: "leaning", title: "Proposal ready", hint: "waits for the supervisor's verdict", wrap: g => `<div class="cards">${g.map(card).join("")}</div>` },
+  { status: "open", title: "Open", hint: "no proposal yet", wrap: g => `<div class="cards">${g.map(card).join("")}</div>` },
+  { status: "decided", title: "Decided", hint: "", wrap: g => `<div class="rows">${g.map(row).join("")}</div>` },
+];
+$("groups").innerHTML = GROUPS.map(d => {
+  const g = items.filter(i => i.status === d.status);
+  return `<div class="group"><div class="group-h s-${d.status}"><span class="dot"></span><h2>${d.title}</h2>
+    <span class="n">${g.length}</span><span class="hint">${d.hint}</span></div>${d.wrap(g)}</div>`;
+}).join("");
+
+function applyFilter() {
+  const q = $("q").value.trim().toLowerCase();
+  document.querySelectorAll("#groups [data-id]").forEach(el => {
+    const i = byId.get(el.dataset.id);
+    el.classList.toggle("miss", !((!q || i.text.includes(q)) && (!activeTopics.size || activeTopics.has(i.topic))));
+  });
+  document.querySelectorAll("#groups .group").forEach(g => g.classList.toggle("miss", !g.querySelector("[data-id]:not(.miss)")));
+}
+
+let selected = null;
+function relate(id, hovering) {
+  const it = id && byId.get(id);
+  const related = new Set(it ? [...it.depends, ...it.neededBy] : []);
+  $("dec-main").classList.toggle("focus", !!it && hovering);
+  document.querySelectorAll("#groups [data-id]").forEach(el => {
+    el.classList.toggle("sel", el.dataset.id === selected);
+    el.classList.toggle("rel", related.has(el.dataset.id));
+  });
+}
+$("groups").addEventListener("click", e => { const el = e.target.closest("[data-id]"); if (el) go("#" + el.dataset.id); });
+$("groups").addEventListener("mouseover", e => { const el = e.target.closest("[data-id]"); if (el) relate(el.dataset.id, true); });
+$("groups").addEventListener("mouseleave", () => relate(selected, false));
+
+const refChip = id => {
+  const r = byId.get(id);
+  return `<a class="ref s-${r.status}" href="#${id}" data-tip="${esc(esc(r.title))}"><span class="dot"></span>${id}</a>`;
+};
+const ruleChip = name => `<a class="ref rchip" href="#grammar/rule-${name}">${esc(name)}</a>`;
+
+function selectItem(id) {
+  selected = id;
+  relate(id, false);
+  const det = $("detail"), it = id && byId.get(id);
+  if (!it) {
+    det.innerHTML = `<div class="empty"><div class="d-head">Overview</div><h2>${items.length} design points</h2>
+      <p>The open questions come first, with a proposal or without one. The decided points are at the bottom.</p>
+      <p>Click a card to read it. Hovering shows what it builds on and what needs it.
+      Each card is a file in <code>design/decisions/</code>; review comments go there.</p>
+      <div class="legend">
+        <div class="s-leaning"><span class="dot"></span><b>proposal ready</b> — an open question with a proposed answer</div>
+        <div class="s-open"><span class="dot"></span><b>open</b> — no proposal yet</div>
+        <div class="s-decided"><span class="dot"></span><b>decided</b> — recorded with its reason</div>
+      </div></div>`;
+    return;
+  }
+  det.innerHTML = `
+    <div class="d-head"><span class="id">${it.id}</span>
+      <span class="chip s-${it.status}"><span class="dot"></span>${STATUS_LABEL[it.status]}</span>
+      <span>${esc(topicLabel.get(it.topic))}</span></div>
+    <h1>${esc(it.title)}</h1>
+    ${it.questionHtml ? `<p class="d-q">${it.questionHtml}</p>` : ""}
+    ${it.summaryHtml ? `<div class="d-box s-${it.status}"><small>${it.status === "decided" ? "Decision" : "Proposal"}</small>${it.summaryHtml}</div>` : ""}
+    ${it.depends.length ? `<div class="rels"><span>Builds on</span>${it.depends.map(refChip).join("")}</div>` : ""}
+    ${it.neededBy.length ? `<div class="rels"><span>Needed by</span>${it.neededBy.map(refChip).join("")}</div>` : ""}
+    ${it.rules.length ? `<div class="rels"><span>Grammar</span>${it.rules.map(ruleChip).join("")}</div>` : ""}
+    <div class="prose">${it.html}</div>
+    <div class="src">Source <a href="${it.uri}" target="_blank">design/decisions/${esc(it.file)}</a></div>`;
+  det.scrollTop = 0;
+  const el = document.querySelector(`#groups [data-id="${id}"]`);
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
+
+/* ================================================================ railroad diagrams */
+const RR = (() => {
+  const AR = 10, VS = 9, CW = 7.22, H = 24, GAP = 12;
+  const line = (x1, y, x2) => x1 === x2 ? "" : `<path d="M${x1} ${y}H${x2}"/>`;
+  const box = (cls, text, rx, attrs = "") => {
+    const w = Math.round(text.length * CW + 22);
+    return { w, up: H / 2, down: H / 2, draw: (x, y) =>
+      `<g class="${cls}"${attrs}><rect x="${x}" y="${y - H / 2}" width="${w}" height="${H}" rx="${rx}"/>` +
+      `<text x="${x + w / 2}" y="${y + .5}">${esc(text)}</text></g>` };
+  };
+  const terminal = t => box("t", t, H / 2);
+  const nonterminal = (name, kind, status, link) =>
+    box(`n k-${kind}${status ? " r-" + status : ""}${link ? " link" : ""}`, name, 3, link ? ` data-ref="${name}"` : "");
+  const skip = () => ({ w: 0, up: 0, down: 0, draw: () => "" });
+  const seq = items => {
+    if (!items.length) return skip();
+    if (items.length === 1) return items[0];
+    return {
+      w: items.reduce((s, i) => s + i.w, 0) + GAP * (items.length - 1),
+      up: Math.max(...items.map(i => i.up)), down: Math.max(...items.map(i => i.down)),
+      draw(x, y) {
+        let out = "", cx = x;
+        items.forEach((it, k) => { if (k) { out += line(cx, y, cx + GAP); cx += GAP; } out += it.draw(cx, y); cx += it.w; });
+        return out;
+      },
+    };
+  };
+  const choice = (normal, opts) => {
+    const W = Math.max(...opts.map(o => o.w)), w = W + 4 * AR, off = [];
+    off[normal] = 0;
+    for (let i = normal + 1; i < opts.length; i++) off[i] = Math.max(2 * AR, off[i - 1] + opts[i - 1].down + VS + opts[i].up);
+    for (let i = normal - 1; i >= 0; i--) off[i] = Math.min(-2 * AR, off[i + 1] - opts[i + 1].up - VS - opts[i].down);
+    return {
+      w, up: Math.max(...opts.map((o, i) => o.up - off[i])), down: Math.max(...opts.map((o, i) => o.down + off[i])),
+      draw(x, y) {
+        let out = "";
+        opts.forEach((o, i) => {
+          const d = off[i], ox = x + 2 * AR, yy = y + d;
+          if (d === 0) { out += line(x, y, ox) + o.draw(ox, y) + line(ox + o.w, y, x + w); return; }
+          const s = d > 0 ? 1 : 0, r = d > 0 ? 1 : -1;
+          out += `<path d="M${x} ${y}A${AR} ${AR} 0 0 ${s} ${x + AR} ${y + r * AR}V${yy - r * AR}A${AR} ${AR} 0 0 ${1 - s} ${ox} ${yy}"/>`;
+          out += o.draw(ox, yy);
+          out += `<path d="M${ox + o.w} ${yy}H${x + w - 2 * AR}A${AR} ${AR} 0 0 ${1 - s} ${x + w - AR} ${yy - r * AR}V${y + r * AR}A${AR} ${AR} 0 0 ${s} ${x + w} ${y}"/>`;
+        });
+        return out;
+      },
+    };
+  };
+  const plus = item => {
+    const w = item.w + 2 * AR, loop = Math.max(2 * AR, item.down + VS);
+    return {
+      w, up: item.up, down: loop,
+      draw: (x, y) => line(x, y, x + AR) + item.draw(x + AR, y) + line(x + AR + item.w, y, x + w) +
+        `<path d="M${x + w - AR} ${y}A${AR} ${AR} 0 0 1 ${x + w} ${y + AR}V${y + loop - AR}A${AR} ${AR} 0 0 1 ${x + w - AR} ${y + loop}` +
+        `H${x + AR}A${AR} ${AR} 0 0 1 ${x} ${y + loop - AR}V${y + AR}A${AR} ${AR} 0 0 1 ${x + AR} ${y}"/>`,
+    };
+  };
+  const oneOf = texts => {                      // many keyword alternatives: a compact block of pills
+    const per = 6, rows = [];
+    for (let i = 0; i < texts.length; i += per) rows.push(texts.slice(i, i + per).map(terminal));
+    const rw = r => r.reduce((s, n) => s + n.w, 0) + 6 * (r.length - 1);
+    const w = Math.max(...rows.map(rw)) + 24, h = rows.length * (H + 6) + 26;
+    return {
+      w, up: H / 2 + 6, down: h - H / 2 - 6,
+      draw(x, y) {
+        let out = `<rect class="oneof" x="${x}" y="${y - H / 2 - 6}" width="${w}" height="${h}" rx="9"/>` +
+          `<text class="oneof-l" x="${x + 12}" y="${y - H / 2 - 6 + h - 9}">one of</text>`;
+        rows.forEach((r, k) => {
+          let cx = x + 12;
+          r.forEach(n => { out += n.draw(cx, y + k * (H + 6)); cx += n.w + 6; });
+        });
+        return out;
+      },
+    };
+  };
+  const optional = item => choice(1, [skip(), item]);
+  const star = item => optional(plus(item));
+
+  function parse(src) {
+    const toks = [], re = /\s*(?:('[^']*'|"[^"]*")|([A-Za-z_]\w*)|(\S))/gy;
+    let m;
+    while ((m = re.exec(src)) && m[0].trim())
+      toks.push(m[1] ? { k: "lit", v: m[1].slice(1, -1) } : m[2] ? { k: "id", v: m[2] } : { k: "sym", v: m[3] });
+    let p = 0;
+    const isSym = v => toks[p] && toks[p].k === "sym" && toks[p].v === v;
+    const alt = () => { const o = [sequence()]; while (isSym("|")) { p++; o.push(sequence()); } return o.length === 1 ? o[0] : { t: "alt", o }; };
+    const sequence = () => { const s = []; while (toks[p] && !isSym("|") && !isSym(")")) s.push(post()); return s.length === 1 ? s[0] : { t: "seq", s }; };
+    const post = () => { let n = prim(); while (isSym("?") || isSym("*") || isSym("+")) n = { t: toks[p++].v, n }; return n; };
+    const prim = () => {
+      const k = toks[p++];
+      if (!k) throw new Error("unexpected end");
+      if (k.k === "lit") return { t: "lit", v: k.v };
+      if (k.k === "id") return { t: "ref", v: k.v };
+      if (k.v === "(") { const e = alt(); if (!isSym(")")) throw new Error("missing )"); p++; return e; }
+      throw new Error("unexpected " + k.v);
+    };
+    const e = alt();
+    if (p < toks.length) throw new Error("trailing " + toks[p].v);
+    return e;
+  }
+  function refs(ast, out = new Set()) {
+    if (ast.t === "ref") out.add(ast.v);
+    (ast.o || ast.s || []).forEach(a => refs(a, out));
+    if (ast.n) refs(ast.n, out);
+    return out;
+  }
+  function build(ast) {
+    switch (ast.t) {
+      case "lit": return terminal(ast.v);
+      case "ref": {
+        const r = ruleByName.get(ast.v);
+        return nonterminal(ast.v, /^[A-Z][A-Z0-9_]*$/.test(ast.v) ? "token" : "rule", r && r.status !== "trig" ? r.status : "", !!r);
+      }
+      case "seq": return seq(ast.s.map(build));
+      case "alt": return ast.o.length > 8 && ast.o.every(o => o.t === "lit") ? oneOf(ast.o.map(o => o.v)) : choice(0, ast.o.map(build));
+      case "?": return optional(build(ast.n));
+      case "*": return star(build(ast.n));
+      case "+": return plus(build(ast.n));
+    }
+  }
+  function svg(ast) {
+    const node = build(ast), pad = 12, lead = 14;
+    const w = node.w + 2 * pad + 2 * lead, h = node.up + node.down + 2 * pad, y = pad + node.up;
+    return `<svg class="rr" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+      `<path class="end" d="M${pad} ${y - 7}V${y + 7}"/><path d="M${pad} ${y}H${pad + lead}"/>` + node.draw(pad + lead, y) +
+      `<path d="M${pad + lead + node.w} ${y}H${w - pad}"/><path class="end" d="M${w - pad - 4} ${y - 7}V${y + 7}M${w - pad} ${y - 7}V${y + 7}"/></svg>`;
+  }
+  function sample(kind, text) {
+    const n = kind === "t" ? terminal(text) : nonterminal(text, kind, "", false);
+    return `<svg class="rr" width="${n.w + 4}" height="28" style="display:inline-block;vertical-align:middle">${n.draw(2, 14)}</svg>`;
+  }
+  return { parse, refs, svg, sample };
+})();
+
+/* ================================================================ grammar */
+const usedBy = new Map();
+rules.forEach(r => {
+  if (r.kind !== "rule") return;
+  try { r.ast = RR.parse(r.expr); } catch (err) { r.error = err.message; return; }
+  RR.refs(r.ast).forEach(n => {
+    if (!usedBy.has(n)) usedBy.set(n, []);
+    if (!usedBy.get(n).includes(r.name)) usedBy.get(n).push(r.name);
+  });
+});
+const STATUS_RULE = { new: "new", changed: "changed from TriG", trig: "TriG 1.2" };
+
+function ruleHtml(r) {
+  const users = usedBy.get(r.name) || [];
+  const head = `<div class="rule-h"><a class="name" href="#grammar/rule-${r.name}">${esc(r.name)}</a>
+    <span class="chip r-${r.status}">${STATUS_RULE[r.status]}</span>${r.refs.map(refChip).join("")}
+    ${r.note ? `<span class="note">${esc(r.note)}</span>` : ""}
+    ${users.length ? `<span class="used">used by ${users.map(u => `<a href="#grammar/rule-${u}">${esc(u)}</a>`).join(", ")}</span>` : ""}</div>`;
+  if (r.kind === "token")
+    return `<div class="rule tok r-${r.status}" id="rule-${r.name}">${head}<div class="def">${esc(r.name)} : ${esc(r.expr)} ;</div></div>`;
+  const body = r.error ? `<div class="def">parse error: ${esc(r.error)}</div>` : `<div class="rr">${RR.svg(r.ast)}</div>`;
+  return `<div class="rule r-${r.status}" id="rule-${r.name}">${head}${body}<div class="ebnf mono">${esc(r.name)} : ${esc(r.expr)} ;</div></div>`;
+}
+
+(function buildGrammar() {
+  const g = DATA.grammar;
+  const n = s => rules.filter(r => r.status === s).length;
+  let html = `<div class="hero"><h1>${esc(g.title)}</h1><div class="prose">${g.intro}</div>
+    <div class="rlegend">
+      <span class="r-new"><span class="dot"></span>${n("new")} new</span>
+      <span class="r-changed"><span class="dot"></span>${n("changed")} changed from TriG</span>
+      <span class="r-trig"><span class="dot"></span>${n("trig")} kept from TriG 1.2</span>
+      <span style="margin-left:14px">${RR.sample("t", "KEYWORD")} keyword</span>
+      <span>${RR.sample("rule", "rule")} rule, click to open</span>
+      <span>${RR.sample("token", "TOKEN")} token</span>
+    </div><div class="rlegend" id="ex-check"></div></div>`;
+  for (const s of g.sections) {
+    const k = s.parts.filter(p => p.type === "rules").reduce((a, p) => a + p.rules.length, 0);
+    html += `<section class="gsec" id="${s.id}"><h2>${esc(s.title)}${k ? `<small>${k} ${k === 1 ? "rule" : "rules"}</small>` : ""}</h2>`;
+    for (const p of s.parts)
+      html += p.type === "md" ? `<div class="prose">${p.html}</div>` :
+        p.type === "keywords" ? `<div class="rule r-new kw-list">${p.keywords.map(k => RR.sample("t", k)).join(" ")}</div>` :
+        p.rules.map(ruleHtml).join("");
+    html += `</section>`;
+  }
+  html += `<div class="src">Rules <a href="${DATA.g4Uri}" target="_blank">MappingLanguage.g4</a> · prose <a href="${DATA.grammarUri}" target="_blank">design/grammar.md</a></div>`;
+  $("gram").innerHTML = html;
+
+  $("toc").innerHTML = g.sections.map(s => {
+    const rs = s.parts.filter(p => p.type === "rules").flatMap(p => p.rules);
+    return `<a class="sec" href="#grammar/${s.id}">${esc(s.title)}</a>` +
+      rs.map(r => `<a class="r r-${r.status}" href="#grammar/rule-${r.name}" data-r="${r.name}"><span class="dot"></span>${esc(r.name)}</a>`).join("");
+  }).join("");
+
+  $("gram").addEventListener("click", e => { const n = e.target.closest(".n.link"); if (n) go("#grammar/rule-" + n.dataset.ref); });
+  const obs = new IntersectionObserver(entries => entries.forEach(en => {
+    const a = $("toc").querySelector(`[data-r="${en.target.id.slice(5)}"]`);
+    if (a) a.classList.toggle("on", en.isIntersecting);
+  }), { root: $("gram-main"), rootMargin: "-8% 0px -60% 0px" });
+  $("gram").querySelectorAll(".rule").forEach(el => obs.observe(el));
+})();
+
+function showGrammarTarget(id, jump) {
+  const el = id && document.getElementById(id);
+  if (!el) return;
+  requestAnimationFrame(() => {
+    el.scrollIntoView({ block: "start", behavior: jump ? "auto" : "smooth" });
+    if (el.classList.contains("rule")) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  });
+}
+
+/* ================================================================ example: syntax colouring */
+const KW_RULE = {
+  PREFIX: "prefixDecl", BASE: "baseDecl", IMPORT: "importDecl", IRI: "classDecl", CLASS: "classDecl",
+  MAPPING: "mapping", TARGET: "mapping", SOURCE: "source", GRAPH: "block", ENUM: "enumBody", IN: "listBody",
+  FUNCTION: "functionBody", MATCHING: "functionBody", JAVA: "javaBody", PATTERN: "parameter", DISTINCT: "source",
+};
+const SQL_KW = /\b(SELECT|FROM|JOIN|LEFT|INNER|OUTER|ON|WHERE|AND|OR|AS|GROUP|BY|ORDER|UNION|NOT|NULL|IS)\b/g;
+const tipFor = (rule, what) => esc(`<b>${rule}</b>` + (what ? " — " + what : ""));
+const span = (cls, text, rule, what) =>
+  `<span class="${cls}"${rule ? ` data-rule="${rule}" data-tip="${tipFor(rule, what)}"` : ""}>${esc(text)}</span>`;
+const withPlaceholders = text => esc(text).replace(/\{[^{}]*\}/g,
+  p => `<span class="col" data-rule="placeholder" data-tip="${tipFor("placeholder", "a column in the IRI")}">${p}</span>`);
+
+function colorize(src) {
+  const re = new RegExp([
+    /(?<com>#[^\n]*)/, /(?<sql>\$(?<tag>[A-Za-z_]*)\$[\s\S]*?\$\k<tag>\$)/, /(?<rt><<\(|\)>>|<<|>>|\{\||\|\})/,
+    /(?<iri><(?:[^<>\s"{}]|\{[^{}\s]*\})*>)/, /(?<str>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')/,
+    /(?<ptpl>[A-Za-z][\w-]*:(?:[\w.\/#-]|\{[^{}\s]+\})*\{[^{}\s]+\}(?:[\w.\/#-]|\{[^{}\s]+\})*)/,
+    /(?<mt>(?:[A-Za-z][\w-]*:[\w-]*|_:[\w-]+)(?:@[A-Za-z0-9+:-]+)?\()/, /(?<bn>_:[\w-]+)/, /(?<pn>[A-Za-z][\w-]*:[\w-]*)/,
+    /(?<kw>\b(?:PREFIX|BASE|IMPORT|IRI|CLASS|MAPPING|TARGET|SOURCE|GRAPH|ENUM|IN|FUNCTION|MATCHING|JAVA|PATTERN|DISTINCT)\b)/,
+    /(?<a>\ba\b)/, /(?<tilde>~)/, /(?<name>[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?)/,
+  ].map(r => r.source).join("|"), "g");
+  let out = "", last = 0, m, ctx = "";
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const g = m.groups, t = m[0], prev = ctx;
+    let args = null;
+    if (g.com) out += span("com", t);
+    else if (g.sql) out += `<span class="sql" data-rule="SQL" data-tip="${tipFor("SQL", "raw, dollar-quoted")}">${esc(t).replace(SQL_KW, `<span class="sqlkw">$1</span>`)}</span>`;
+    else if (g.rt) out += span("pun", t, t === "<<(" || t === ")>>" ? "tripleTerm" : t.includes("|") ? "annotationBlock" : "reifiedTriple");
+    else if (g.iri) out += t.includes("{") ? `<span class="iri" data-rule="template" data-tip="${tipFor("template")}">${withPlaceholders(t)}</span>` : span("iri", t);
+    else if (g.str) out += span("lit", t);
+    else if (g.ptpl) out += `<span class="iri" data-rule="template" data-tip="${tipFor("template", "a prefixed IRI with placeholders")}">${withPlaceholders(t)}</span>`;
+    else if (g.mt) {
+      const name = t.slice(0, -1), at = name.indexOf("@");
+      const base = at < 0 ? name : name.slice(0, at), sel = at < 0 ? "" : name.slice(at);
+      if (prev === "CLASS") { out += span("cls", base, "classDecl", "the class being declared") + "("; args = "params"; }
+      else {
+        const bn = base.startsWith("_:");
+        out += span("cls", base, bn ? "blankNode" : "mappedTerm", bn ? "one blank node per value" : "a class applied to columns");
+        if (sel) out += span("sel", sel, "selector", sel.includes(":") || sel === "@Z" ? "a fixed time zone" : "a fixed language tag");
+        out += "("; args = "args";
+      }
+    }
+    else if (g.bn) out += span("cls", t, "blankNode", "one node for all rows");
+    else if (g.pn) out += prev === "CLASS" ? span("cls", t, "classDecl") : span("iri", t);
+    else if (g.kw) out += span("kw", t, KW_RULE[t], "");
+    else if (g.a) out += span("kw", t, "verb", "rdf:type");
+    else if (g.tilde) out += span("kw", t, "reifier", "names the reifier");
+    else if (g.name) out += prev === "SOURCE" ? span("col", t, "source", "a table: facts from the catalog") : esc(t);
+    else out += esc(t);
+    ctx = g.kw ? (t === "DISTINCT" && prev === "SOURCE" ? "SOURCE" : t) : "";
+    last = re.lastIndex;
+    if (args) {                                          // the argument / parameter list up to ")"
+      let i = last, q = null;
+      for (; i < src.length; i++) { const c = src[i]; if (q) { if (c === q || c === "\n") q = null; } else if (c === '"' || c === "'") q = c; else if (c === ")" || c === "\n") break; }
+      const closed = src[i] === ")";
+      let pos = 0;
+      out += src.slice(last, i).replace(/"[^"]*"|'[^']*'|[\s,]+|[^\s,"']+/g, w => {
+        if (/^[\s,]+$/.test(w)) { if (w.includes(",")) pos = 0; return esc(w); }
+        const k = pos++;
+        if (args === "args") return span("col", w, "columnName", "a column of the source");
+        if (w[0] === '"') return span("lit", w, "parameter", "regex the values must match");
+        if (/^PATTERN$/i.test(w)) return span("kw", w, "parameter");
+        return k === 0 ? span("col", w, "parameter", "parameter name") : span("typ", w, "parameter", "SQL type");
+      }) + (closed ? ")" : "");
+      last = re.lastIndex = closed ? i + 1 : i;
+    }
+  }
+  return out + esc(src.slice(last));
+}
+
+let exBuilt = false;
+function showExample(file) {
+  if (!exBuilt) {
+    $("ex").innerHTML = `<div class="ex-bar"><h1>Example</h1>${DATA.examples.map(x =>
+      `<a class="chipbtn" href="#example/${x.file}" data-ex="${x.file}">${esc(x.file)}</a>`).join("")}
+      <span class="spacer"></span><button class="chipbtn" id="ex-try">Open in playground →</button></div>
+      <p class="ex-intro">An HR database in grammar draft v0.1. Hover over a construct to see its grammar rule; click it to open the rule.</p>
+      ${DATA.examples.map(x => `<div class="code" data-code="${x.file}" hidden>${colorize(x.text)}</div>`).join("")}
+      <div class="ex-legend">
+        <span><b style="color:var(--c-kw)">MAPPING</b> keyword</span><span><b style="color:var(--c-class)">ex:person</b> class</span>
+        <span><b style="color:var(--c-col)">id</b> column</span><span><b style="color:var(--c-iri)">foaf:name</b> IRI</span>
+        <span><b style="color:var(--c-lit)">"…" @en</b> literal, selector</span><span><b style="color:var(--c-sql)">$$ … $$</b> SQL</span></div>`;
+    $("ex").addEventListener("click", e => {
+      if (e.target.closest("#ex-try")) {
+        PG.load(DATA.examples.find(x => x.file === (route().arg || DATA.examples[0].file)).text);
+        go("#playground"); return;
+      }
+      const s = e.target.closest("[data-rule]");
+      if (s && ruleByName.has(s.dataset.rule)) go("#grammar/rule-" + s.dataset.rule);
+    });
+    exBuilt = true;
+  }
+  file = DATA.examples.some(x => x.file === file) ? file : DATA.examples[0].file;
+  $("ex").querySelectorAll("[data-code]").forEach(c => c.hidden = c.dataset.code !== file);
+  $("ex").querySelectorAll("[data-ex]").forEach(c => c.classList.toggle("on", c.dataset.ex === file));
+}
+
+/* ================================================================ background */
+function showBackground(file, anchor) {
+  const doc = DATA.background.find(b => b.file === file) || DATA.background[0];
+  $("bgnav").innerHTML = DATA.background.map(b =>
+    `<a class="chipbtn${b.file === doc.file ? " on" : ""}" href="#bg/${b.file}">${esc(b.title)}</a>`).join("");
+  const art = $("bgdoc");
+  if (art.dataset.file !== doc.file) {
+    art.innerHTML = doc.html + `<div class="src">Source <a href="${doc.uri}" target="_blank">design/${esc(doc.file)}</a></div>`;
+    art.dataset.file = doc.file;
+    const V = { kept: "r-trig", changed: "r-changed", replaced: "r-changed", moved: "r-changed", dropped: "s-open" };
+    art.querySelectorAll("td").forEach(td => {
+      const v = td.textContent.trim();
+      if (V[v]) td.innerHTML = `<span class="verdict ${V[v]}">${v}</span>`;
+    });
+    $("bg-main").scrollTop = 0;
+  }
+  const t = anchor && document.getElementById(anchor);
+  if (t) t.scrollIntoView({ block: "start" });
+}
+
+/*__PLAYGROUND__*/
+
+$("ex-check").innerHTML = "Examples checked against this grammar: " + DATA.examples.map(x => {
+  const r = PG.check(x.text, "document");
+  return `<a class="chip ${r.errors.length ? "s-open" : "s-decided"}" href="#example/${x.file}" style="text-decoration:none">${r.errors.length ? "✗" : "✓"} ${esc(x.file)}</a>`;
+}).join(" ");
+
+render();
+</script>
+</body>
+</html>

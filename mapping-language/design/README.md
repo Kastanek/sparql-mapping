@@ -9,21 +9,51 @@ not the other way round.
 | ---- | -------- |
 | [`inputs.md`](inputs.md) | What the design starts from: the assignment, the supervisor's design note and e-mail, meeting notes, prior art (Ontop) |
 | [`engine-analysis.md`](engine-analysis.md) | How the proposed constructs map onto the engine's `next` API, and what the engine offers that the proposal does not cover yet |
-| [`decisions.md`](decisions.md) | Decision log: what is decided (D*n*) and what is open (Q*n*), with the current leaning |
+| [`MappingLanguage.g4`](../src/main/antlr4/cz/iocb/sparql/mapping/language/grammar/MappingLanguage.g4) | **The grammar** (ANTLR 4): the single source of the rules, each tagged new / changed / TriG and with the decisions it rests on |
+| [`grammar.md`](grammar.md) | The grammar explained, section by section, and how its constructs map onto the engine |
+| [`trig-derivation.md`](trig-derivation.md) | How the target part was derived from TriG 1.2, production by production |
+| [`examples/`](examples/) | Example documents in the current draft; `examples/invalid/` holds documents the grammar must reject |
+| [`decisions.md`](decisions.md) | Decision log: index of what is decided (D*n*) and what is open (Q*n*), with the current leaning — generated |
+| [`decisions/`](decisions/) | One file per decision and open question: the text that is discussed and commented on |
 
 ## How we iterate
 
-- One topic per file once a topic outgrows `decisions.md` (e.g. `grammar.md`,
-  `term-mappings.md`, `sources.md`, `files-and-imports.md`).
-- Every open question gets a `Q` number in `decisions.md`; when it is settled it
-  moves to the decided list as a `D` entry that says *why*, and links the
-  discussion it came from (meeting, e-mail, prototype).
+- Every decision and open question is a file `decisions/d<nn>-….md` /
+  `q<nn>-….md` with a small front matter (`id`, `title`, `status`
+  `decided`/`leaning`/`open`, `topic`, `depends`) and short sections: *Context*,
+  *Options* (a table), *Proposal*, *Still open* — or *Decision* / *Why*. When a question is
+  settled, its file is replaced by a `D` file that says *why* and links the
+  discussion it came from (meeting, e-mail, review comment).
+- The front matter also carries `question` (Q only, one line) and `summary`
+  (the decision or proposal, one line); keep both short, they are what the
+  overview shows.
+- Grammar rules in `MappingLanguage.g4` carry a comment line above them,
+  `// new|changed|trig · D… Q… · note`; the build checks that the referenced
+  decisions exist. A `// ===== Title =====` banner starts a section, explained by
+  the `## Title` of `grammar.md`.
+- `mvn test` (`MappingLanguageGrammarTest`) parses every `examples/*.map`, which
+  must pass, and every `examples/invalid/*.map`, which must fail.
+- Review happens in the pull request: comments go to the lines of the
+  `decisions/` files.
 - Example mapping documents go to `examples/` as soon as there is syntax to write
   them in; the programmatic configurations of `r2r-mapping-example` and the
   production configurations of `repos/server/config` are the coverage targets
   they are checked against.
 
-## Baseline
+## Local view
 
-- Engine: `repos/sparql` branch `next`, commit `4e6e749f` (2026-12-05).
-- Phase 1 (R2RML loader): module `../r2rml`, branch `engine-next`.
+```bash
+python3 mapping-language/design/tools/build_view.py --open
+```
+
+Regenerates `decisions.md` and writes `mapping-language/target/design-view/index.html`
+(not committed): the decisions grouped by state, the grammar as railroad
+diagrams linked to the decisions, the examples with syntax colouring linked to the
+grammar, a playground and the background files. Needs `pandoc` and Maven.
+
+The playground runs the real parser: `build_view.py` has ANTLR generate it from
+`MappingLanguage.g4` for JavaScript (`mvn -P design-view generate-sources`) and
+inlines it with the ANTLR runtime from `tools/vendor/`. It accepts exactly what the
+Java parser accepts, placeholders included. Beyond the grammar it checks
+prefixes, class names and column counts (`tools/playground.js`). The grammar page
+shows whether the files in `examples/` still pass.
