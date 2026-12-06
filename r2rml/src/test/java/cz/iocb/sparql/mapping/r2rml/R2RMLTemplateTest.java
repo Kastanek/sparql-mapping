@@ -71,8 +71,17 @@ class R2RMLTemplateTest
     }
 
 
+    @Test
+    void escapedBraceInAColumnNameIsPartOfTheName() throws Exception
+    {
+        R2RMLTemplate template = R2RMLTemplate.parse("http://ex/{\"a\\{b\"}");
+
+        assertEquals("a{b", template.singleColumn().orElseThrow().column());
+    }
+
+
     @ParameterizedTest
-    @ValueSource(strings = { "}", "trailing\\", "{}", "{unclosed" })
+    @ValueSource(strings = { "}", "trailing\\", "{}", "{unclosed", "{a\\b}", "{a{b}", "{\"a{b\"}", "{a\\" })
     void malformedTemplatesAreRejected(String template)
     {
         assertThrows(R2RMLSyntaxException.class, () -> R2RMLTemplate.parse(template));
