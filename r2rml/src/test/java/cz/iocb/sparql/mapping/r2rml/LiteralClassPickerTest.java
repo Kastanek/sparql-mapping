@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.ValueColumn;
@@ -242,6 +243,13 @@ class LiteralClassPickerTest
             if(cols == null || !cols.containsKey(column))
                 throw new R2RMLSchemaException("unknown column " + column);
             return cols.get(column);
+        }
+
+
+        @Override
+        Column column(SourceTable table, String name) throws R2RMLSchemaException
+        {
+            return tableColumn(table, name);
         }
     }
 }

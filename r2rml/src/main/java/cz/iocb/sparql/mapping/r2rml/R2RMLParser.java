@@ -29,25 +29,13 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
 /**
- * Parses an R2RML Turtle document into immutable {@link TriplesMap} records
- * mirroring the R2RML specification.
- *
- * <p>Two document-wide scans run before any triples map is built, because they
- * inspect nodes that per-map parsing never reaches: {@link #scanInverseExpressions}
- * validates the optional {@code rr:inverseExpression} hints, and
- * {@link #scanForMalformedLogicalTable} rejects logical tables that name neither
- * or both of {@code rr:tableName} and {@code rr:sqlQuery}.
+ * Parses an R2RML mapping into {@link TriplesMap} records and checks that it is valid R2RML. Inverse expressions are
+ * checked for the whole document first, as they can be on term maps that no triples map uses.
  */
 final class R2RMLParser
 {
     private record LiteralAnnotations(String datatypeIri, String language)
     {
-    }
-
-
-    List<TriplesMap> parse(InputStream r2rmlTurtle) throws R2RMLParseException
-    {
-        return parse(r2rmlTurtle, R2RMLLoader.DEFAULT_BASE_IRI);
     }
 
 
@@ -74,13 +62,12 @@ final class R2RMLParser
     List<TriplesMap> parse(Model model) throws R2RMLParseException
     {
         scanInverseExpressions(model);
-        scanForMalformedLogicalTable(model);
 
         return collectTriplesMaps(model);
     }
 
 
-    /** Validates and ignores optional {@code rr:inverseExpression} hints. */
+    /** Checks the {@code rr:inverseExpression}s, which are then ignored. */
     private void scanInverseExpressions(Model model) throws R2RMLSyntaxException
     {
         for(Statement statement : statements(model, R2RMLVocab.inverseExpression, null))
@@ -102,33 +89,6 @@ final class R2RMLParser
 
             // only checks that it is single-valued
             singleStatement(owner, R2RMLVocab.inverseExpression);
-        }
-    }
-
-
-
-    private void scanForMalformedLogicalTable(Model model) throws R2RMLSyntaxException
-    {
-        for(Statement statement : statements(model, R2RMLVocab.logicalTable, null))
-        {
-            RDFNode value = statement.getObject();
-
-            if(!value.isResource())
-                throw new R2RMLSyntaxException("rr:logicalTable must reference a resource (subject: "
-                        + statement.getSubject() + ")");
-
-            Resource logicalTable = value.asResource();
-
-            boolean hasTableName = logicalTable.hasProperty(R2RMLVocab.tableName);
-            boolean hasSqlQuery = logicalTable.hasProperty(R2RMLVocab.sqlQuery);
-
-            if(!hasTableName && !hasSqlQuery)
-                throw new R2RMLSyntaxException("rr:logicalTable is missing rr:tableName or rr:sqlQuery (subject: "
-                        + statement.getSubject() + ")");
-
-            if(hasTableName && hasSqlQuery)
-                throw new R2RMLSyntaxException("rr:logicalTable must not specify both rr:tableName and rr:sqlQuery "
-                        + "(subject: " + statement.getSubject() + ")");
         }
     }
 
@@ -156,11 +116,11 @@ final class R2RMLParser
 
     private TriplesMap parseTriplesMap(Resource tm) throws R2RMLParseException
     {
-        if(!tm.hasProperty(R2RMLVocab.logicalTable))
+        Statement logicalTable = singleStatement(tm, R2RMLVocab.logicalTable);
+        if(logicalTable == null)
             throw new R2RMLSyntaxException("triples map is missing rr:logicalTable (subject: " + tm + ")");
 
-        Resource logicalTable = requiredResource(tm, R2RMLVocab.logicalTable, "rr:logicalTable");
-        LogicalTable table = parseLogicalTable(logicalTable);
+        LogicalTable table = parseLogicalTable(resourceOf(logicalTable.getObject(), "rr:logicalTable", tm));
 
         SubjectMap subjectMap = parseSubjectMap(tm);
 
@@ -172,16 +132,21 @@ final class R2RMLParser
     }
 
 
-    /**
-     * Parses an {@code rr:logicalTable} node into a {@link LogicalTable}.
-     * {@code rr:tableName} yields {@link LogicalTable.BaseTableName};
-     * otherwise {@code rr:sqlQuery} (+ optional {@code rr:sqlVersion}) yields
-     * {@link LogicalTable.SqlQuery}. {@link #scanForMalformedLogicalTable}
-     * has already ensured at least one of the two is present.
-     */
+    /** Parses a logical table, which has exactly one of {@code rr:tableName} and {@code rr:sqlQuery}. */
     private LogicalTable parseLogicalTable(Resource lt) throws R2RMLSyntaxException
     {
-        if(lt.hasProperty(R2RMLVocab.tableName))
+        boolean hasTableName = lt.hasProperty(R2RMLVocab.tableName);
+        boolean hasSqlQuery = lt.hasProperty(R2RMLVocab.sqlQuery);
+
+        if(!hasTableName && !hasSqlQuery)
+            throw new R2RMLSyntaxException("rr:logicalTable is missing rr:tableName or rr:sqlQuery (subject: " + lt
+                    + ")");
+
+        if(hasTableName && hasSqlQuery)
+            throw new R2RMLSyntaxException("rr:logicalTable must not specify both rr:tableName and rr:sqlQuery "
+                    + "(subject: " + lt + ")");
+
+        if(hasTableName)
         {
             // rr:sqlVersion belongs to R2RML views only
             if(lt.hasProperty(R2RMLVocab.sqlVersion))
@@ -315,10 +280,8 @@ final class R2RMLParser
 
 
     /**
-     * Parses every object map on {@code pom} (verbose {@code rr:objectMap} and
-     * shortcut {@code rr:object}). R2RML associates graph maps with subject maps
-     * and predicate-object maps only, so an object-map-level {@code rr:graph} /
-     * {@code rr:graphMap} is malformed rather than unsupported.
+     * Parses the object maps of a predicate-object map, given by {@code rr:objectMap} or {@code rr:object}. R2RML
+     * gives graph maps to subject maps and predicate-object maps only, so a graph map on an object map is invalid.
      */
     private List<ObjectMapSpec> parseObjectMaps(Resource pom) throws R2RMLParseException
     {
@@ -417,7 +380,7 @@ final class R2RMLParser
 
         String datatypeIri = literal.getDatatypeURI();
         // Jena types plain literals as xsd:string; rr:datatype is handled below
-        if("http://www.w3.org/2001/XMLSchema#string".equals(datatypeIri) || language != null)
+        if(R2RMLVocab.XSD_STRING.equals(datatypeIri) || language != null)
             datatypeIri = null;
 
         return new TermSource.ConstantLiteral(literal.getLexicalForm(), datatypeIri, language);
@@ -574,11 +537,11 @@ final class R2RMLParser
     }
 
 
-    private static TermType parseTermType(Resource map, TermType default_) throws R2RMLSyntaxException
+    private static TermType parseTermType(Resource map, TermType fallback) throws R2RMLSyntaxException
     {
         RDFNode tt = optionalNode(map, R2RMLVocab.termType);
         if(tt == null)
-            return default_;
+            return fallback;
 
         if(!tt.isURIResource())
             throw new R2RMLSyntaxException("rr:termType must be an IRI (subject: " + map + ")");
@@ -651,7 +614,7 @@ final class R2RMLParser
         if(s == null)
             return null;
         if(!s.getObject().isLiteral())
-            throw new R2RMLSyntaxException(p.getLocalName() + " must be a literal (subject: " + r + ")");
+            throw new R2RMLSyntaxException("rr:" + p.getLocalName() + " must be a literal (subject: " + r + ")");
         return s.getString();
     }
 
@@ -664,12 +627,8 @@ final class R2RMLParser
 
 
     /**
-     * Returns the single statement for a property that R2RML defines as
-     * single-valued, or {@code null} if absent. A repeated single-valued property
-     * (e.g. two {@code rr:template}s, two {@code rr:subjectMap}s, two
-     * {@code rr:datatype}s) is a cardinality violation: rather than silently
-     * pick an arbitrary one (Jena's {@link Resource#getProperty} does), it is
-     * rejected as malformed R2RML.
+     * The statement of a property that R2RML allows once, or null if there is none. A repeated one, such as two
+     * {@code rr:template}s, is invalid R2RML, where Jena's {@link Resource#getProperty} would pick one of them.
      */
     private static Statement singleStatement(Resource r, Property p) throws R2RMLSyntaxException
     {
@@ -681,8 +640,7 @@ final class R2RMLParser
 
             Statement first = it.next();
             if(it.hasNext())
-                throw new R2RMLSyntaxException(
-                        "property " + p.getLocalName() + " must not be repeated (subject: " + r + ")");
+                throw new R2RMLSyntaxException("rr:" + p.getLocalName() + " must not be repeated (subject: " + r + ")");
             return first;
         }
         finally
@@ -692,7 +650,7 @@ final class R2RMLParser
     }
 
 
-    /** Copies a model query to a list and closes Jena's iterator immediately. */
+    /** The statements of the property, as a list, so that Jena's iterator is closed at once. */
     private static List<Statement> statements(Model model, Property property, RDFNode value)
     {
         List<Statement> statements = new ArrayList<>();
@@ -710,7 +668,7 @@ final class R2RMLParser
     }
 
 
-    /** Returns all values of a repeatable property without exposing iterator lifecycle noise. */
+    /** The values of the property, as a list, so that Jena's iterator is closed at once. */
     private static List<RDFNode> values(Resource resource, Property property)
     {
         List<RDFNode> values = new ArrayList<>();
@@ -728,12 +686,7 @@ final class R2RMLParser
     }
 
 
-    /**
-     * Narrows an {@link RDFNode} that occupies a resource-valued position to a
-     * {@link Resource}, raising {@link R2RMLSyntaxException} — rather than letting
-     * a raw Jena {@code ResourceRequiredException} escape the parser — when it is
-     * a literal instead.
-     */
+    /** The node as a resource, or an {@link R2RMLSyntaxException} where Jena would throw an unchecked exception. */
     private static Resource resourceOf(RDFNode node, String name, Resource owner) throws R2RMLSyntaxException
     {
         if(!node.isResource())

@@ -1,9 +1,7 @@
 package cz.iocb.sparql.mapping.r2rml;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
@@ -51,10 +49,9 @@ final class LiteralClassPicker
     }
 
 
-    static final String XSD = "http://www.w3.org/2001/XMLSchema#";
+    private static final String XSD = R2RMLVocab.XSD;
 
     private final ColumnTypeResolver columnTypes;
-    private final Map<MemoKey, LiteralMapping> memo = new HashMap<>();
 
 
     LiteralClassPicker(ColumnTypeResolver columnTypes)
@@ -67,15 +64,7 @@ final class LiteralClassPicker
             throws R2RMLParseException
     {
         String name = SqlIdentifiers.parseColumnName(column);
-        MemoKey key = new MemoKey(table, name, datatypeIri, language);
-        LiteralMapping cached = memo.get(key);
-        if(cached != null)
-            return cached;
-
-        String sqlType = columnTypes.typeOf(table, name);
-        LiteralMapping mapping = mapping(columnTypes.column(table, name), sqlType, datatypeIri, language);
-        memo.put(key, mapping);
-        return mapping;
+        return mapping(columnTypes.column(table, name), columnTypes.typeOf(table, name), datatypeIri, language);
     }
 
 
@@ -98,7 +87,7 @@ final class LiteralClassPicker
         if(datatypeIri == null || datatypeIri.equals(natural.datatypeIri()))
             return naturalLiteral(source, sqlType, natural);
 
-        if(datatypeIri.equals(XSD + "string"))
+        if(datatypeIri.equals(R2RMLVocab.XSD_STRING))
             return new LiteralMapping(BuiltinClasses.xsdString, List.of(naturalLexicalColumn(source, sqlType)));
 
         LiteralClass nativeClass = nativeOverrideClass(sqlType, datatypeIri);
@@ -260,12 +249,5 @@ final class LiteralClassPicker
             return source.getType().equals(SqlType.VARCHAR) ? source : R2RMLSql.varchar(R2RMLSql.sql(source));
 
         return R2RMLSql.varchar(R2RMLSql.naturalLexical(R2RMLSql.sql(source), sourceSqlType));
-    }
-
-
-
-
-    private record MemoKey(SourceTable table, String column, String datatypeIri, String language)
-    {
     }
 }

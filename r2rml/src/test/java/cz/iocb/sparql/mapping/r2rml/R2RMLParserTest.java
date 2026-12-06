@@ -1008,7 +1008,7 @@ class R2RMLParserTest
     {
         try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
         {
-            return new R2RMLParser().parse(in);
+            return new R2RMLParser().parse(in, R2RMLLoader.DEFAULT_BASE_IRI);
         }
         catch(java.io.IOException e)
         {
