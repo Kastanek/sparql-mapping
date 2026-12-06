@@ -107,7 +107,10 @@ The translator runs two passes over the parsed triples maps:
 Every quad mapping is registered as *distinct*: an RDF graph is a set, so
 duplicate rows of a keyless table or view must not show up as duplicate
 triples. The engine leaves the deduplication out wherever a key of the table
-implies it, so it costs nothing for keyed base tables.
+implies it, so it costs nothing for keyed base tables. A join mapping is
+deduplicated per table, not over the joined result, so child rows that reach one
+object through different join keys still repeat a triple (see
+`r2rml-conformance.md`, Section 11.1).
 
 Two passes, because a referencing object map (`rr:parentTriplesMap`) reuses the
 *parent's* subject mapping as its object, which must already exist regardless

@@ -282,9 +282,11 @@ without a join condition work end to end, including SQL null semantics, and
 either logical table may be an R2RML view. Join conditions compare the plain
 columns, so they remain indexable.
 
-A non-1:1 join exposes each generated triple once, as the join mapping is
-registered as distinct (Section 11.1); `RdfSetSemanticsIT` covers a parent with
-duplicate rows.
+Duplicate rows of either joined table expose each generated triple once, as
+every table of the join mapping is read as distinct (Section 11.1);
+`RdfSetSemanticsIT` covers a parent with duplicate rows. Child rows that reach
+one object through different join keys are the exception recorded in
+Section 11.1.
 
 ## 9 Assigning Triples to Named Graphs — ✅ Conformant
 
@@ -379,7 +381,7 @@ formatting in SQL. Literal values are unaffected: the engine prints a natural
 
 ### 10.5 Summary of XSD Lexical Forms — ℹ️ Informative
 
-## 11 The Output Dataset — ✅ Conformant
+## 11 The Output Dataset — ⚠️ Partial
 
 Only tables and columns referenced by the loaded mapping contribute triples, and
 the loader adds no unrelated application data to the output dataset. A named
@@ -387,7 +389,7 @@ graph that receives no triples is not part of the dataset: the engine evaluates
 graph patterns over the graphs the mappings generate, so a graph of an empty
 table cannot be enumerated (`GraphMapIT`).
 
-### 11.1 The Generated RDF Triples of a Triples Map — ✅ Conformant
+### 11.1 The Generated RDF Triples of a Triples Map — ⚠️ Partial
 
 The translator implements the predicate-map/object-map cross product, emits
 `rdf:type` triples for every subject class, combines subject-map and
@@ -395,12 +397,26 @@ predicate-object-map graph targets, and uses the parent subject map for
 referencing object maps. SQL null filters abort triples whose subject,
 predicate, object or graph term is empty.
 
-The output dataset is a set: every quad mapping is registered as distinct, so
-duplicate rows of a table or a view, and non-1:1 joins, generate each triple
-once. The engine leaves the deduplication out wherever a key of the table
-implies it, so keyed base tables pay nothing. `RdfSetSemanticsIT` and the
-official cases `R2RMLTC0005a`, `R2RMLTC0005b`, `R2RMLTC0012a`, `R2RMLTC0012b` and
+Every quad mapping is registered as distinct, so duplicate rows of a table or a
+view, and duplicate rows on either side of a join, generate each triple once.
+The engine leaves the deduplication out wherever a key of the table implies it,
+so keyed base tables pay nothing. `RdfSetSemanticsIT` and the official cases
+`R2RMLTC0005a`, `R2RMLTC0005b`, `R2RMLTC0012a`, `R2RMLTC0012b` and
 `R2RMLTC0012e` cover it; the W3C harness rejects any duplicate quad.
+
+**Open — a referencing object map can repeat a triple when child rows reach one
+object through different join keys.** *Deliberate deviation.* The engine reads
+each table of a join mapping as distinct, over the columns of its terms and its
+join columns, but does not deduplicate the joined result. A child subject with
+two join keys whose parent rows generate the same object therefore yields that
+triple twice: enrolments `(1, 'A')` and `(1, 'B')` joined to courses `A` and `B`
+of one department `CS` give `<student/1> ex:dept <dept/CS>` twice. The loader
+could deduplicate by registering such a join as a virtual table with
+`SELECT DISTINCT` over its term columns, but that hides the base tables, their
+keys and indexes from the engine's join optimizations for every referencing
+object map of that shape, and the case needs a join key that the generated
+object does not identify. No official test case covers it;
+`RdfSetSemanticsIT` records it as a disabled test.
 
 ### 11.2 The Generated RDF Term of a Term Map — ✅ Conformant
 
@@ -438,7 +454,7 @@ are:
 | row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
 | a row-dependent `rr:defaultGraph` selects the default graph | `RowDependentTermMapIT` |
 | blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
-| duplicate rows and non-1:1 joins generate each triple once | `RdfSetSemanticsIT` |
+| duplicate rows, including those on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
 | an empty named graph is not enumerated | `GraphMapIT` |
 | invalid generated IRIs raise a data error | `DataErrorIT` |
 | ill-typed override literals raise a data error | `ObjectLiteralIT` |

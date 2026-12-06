@@ -180,7 +180,8 @@ A few translation decisions are worth knowing about:
   cannot change the generated dataset.
 - **Set semantics.** Every mapping is registered as distinct, so duplicate rows do
   not produce duplicate triples; for keyed tables the engine drops the needless
-  deduplication.
+  deduplication. A join is deduplicated per table only: child rows that reach one
+  object through different join keys repeat the triple (a recorded deviation).
 - **Collations.** A character column ordered by a locale collation is read in the
   `"C"` collation, as SPARQL orders strings by code points.
 

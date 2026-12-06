@@ -282,6 +282,23 @@ create table "t"."dup_child"
 );
 insert into "t"."dup_child" values (1, 'L');
 
+-- A child subject with two join keys whose parents generate the same object:
+-- student 1 takes courses A and B, both of the CS department.
+create table "t"."course"
+(
+  "id"   varchar primary key,
+  "dept" varchar
+);
+insert into "t"."course" values ('A', 'CS'), ('B', 'CS');
+
+create table "t"."enrol"
+(
+  "student" integer,
+  "course"  varchar references "t"."course"("id"),
+  primary key ("student", "course")
+);
+insert into "t"."enrol" values (1, 'A'), (1, 'B');
+
 -- A character column ordered by a locale collation, which SPARQL's code-point
 -- order differs from: the root ICU collation orders 'a' before 'B'.
 create table "t"."collated"

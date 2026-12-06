@@ -1,5 +1,6 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,27 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:city ?o }"),
                 row("<http://ex/child/1>", "<http://ex/city/London>"));
+    }
+
+
+    @Test
+    @Disabled("deliberate deviation: a join mapping is deduplicated per table, not over the joined result; "
+            + "see docs/r2rml-conformance.md, Section 11.1")
+    @DisplayName("child rows joined by different keys to parents of one object generate one triple")
+    void joinOverDistinctKeysToOneObjectGeneratesOneTriple() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Enrol> rr:logicalTable [ rr:tableName "t.enrol" ];
+                         rr:subjectMap [ rr:template "http://ex/student/{student}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:dept;
+                             rr:objectMap [ rr:parentTriplesMap <#Course>;
+                                            rr:joinCondition [ rr:child "course"; rr:parent "id" ] ] ].
+                <#Course> rr:logicalTable [ rr:tableName "t.course" ];
+                          rr:subjectMap [ rr:template "http://ex/dept/{dept}" ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:dept ?o }"),
+                row("<http://ex/student/1>", "<http://ex/dept/CS>"));
     }
 
 
