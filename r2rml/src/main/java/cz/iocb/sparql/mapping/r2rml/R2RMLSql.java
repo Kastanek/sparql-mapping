@@ -25,12 +25,7 @@ final class R2RMLSql
     }
 
 
-    /**
-     * Unicode ranges that IRI templates keep without percent encoding.
-     *
-     * <p>These are the {@code ucschar} production of RFC 3987 section 2.2
-     * (https://www.rfc-editor.org/rfc/rfc3987#section-2.2).
-     */
+    /** The ranges that IRI templates keep without percent-encoding: the {@code ucschar} of RFC 3987, section 2.2. */
     private static final List<CodePointRange> UNENCODED_UNICODE_RANGES = List.of(
             new CodePointRange(0xA0, 0xD7FF),
             new CodePointRange(0xF900, 0xFDCF),
@@ -328,7 +323,6 @@ final class R2RMLSql
     {
         return "SELECT * FROM " + table;
     }
-
 
 
     /**

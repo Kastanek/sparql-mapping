@@ -306,7 +306,7 @@ class R2RMLParserTest
 
 
     @Test
-    void explicitDefaultGraphUsesTheInternalNullSentinel() throws R2RMLParseException
+    void explicitDefaultGraphIsTheDefaultGraph() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -583,7 +583,7 @@ class R2RMLParserTest
     @Test
     void malformedTurtleRaisesSyntaxException()
     {
-        String ttl = "@prefix rr <broken>"; // no colon — RIOT rejects this
+        String ttl = "@prefix rr <broken>"; // no colon
 
         assertRejected("invalid R2RML Turtle", ttl);
     }

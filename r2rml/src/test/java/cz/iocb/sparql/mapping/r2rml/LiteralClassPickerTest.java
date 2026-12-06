@@ -116,7 +116,7 @@ class LiteralClassPickerTest
 
 
     @Test
-    void overridesNeedingLexicalConversionAreBuiltInTheBoxWithADataErrorGuard() throws Exception
+    void overridesThatConvertTheLexicalFormCheckIt() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("v", "varchar", "num", "numeric", "ts", "timestamp", "i4",
                 "int4"));

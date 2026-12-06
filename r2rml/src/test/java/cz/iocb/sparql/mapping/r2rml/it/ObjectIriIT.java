@@ -5,7 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 
-@DisplayName("R2RML object maps — IRIs")
+@DisplayName("IRI object maps")
 class ObjectIriIT extends AbstractR2RMLIntegrationTest
 {
     @Test
@@ -28,7 +28,7 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("rr:column + rr:termType rr:IRI — the column value is the object IRI")
+    @DisplayName("an IRI-valued column gives the object IRI")
     void columnAsIriObject() throws Exception
     {
         String ttl = PREFIXES + """
