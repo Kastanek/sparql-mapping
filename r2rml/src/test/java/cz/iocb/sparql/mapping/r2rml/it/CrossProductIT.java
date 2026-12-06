@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 /**
@@ -27,7 +26,7 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                 """;
 
         // Both predicates must relate the subject to the same object value.
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?p WHERE { <http://ex/book/isbn-1> ?p \"Refactoring\" }");
 
         assertRows(r, row("<http://example.com/ns#title>"), row("<http://example.com/ns#label>"));
@@ -48,7 +47,7 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:field ?o }");
 
         assertRows(r, row("\"isbn-1\"" + STRING), row("\"Refactoring\"" + STRING));
@@ -70,7 +69,7 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                 """;
 
         // 2 predicates x 2 object maps = 4 triples for isbn-1.
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?p ?o WHERE { <http://ex/book/isbn-1> ?p ?o }");
 
         assertRows(r,

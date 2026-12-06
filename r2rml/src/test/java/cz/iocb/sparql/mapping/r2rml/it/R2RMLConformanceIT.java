@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 @DisplayName("R2RML normative term-generation behavior")
@@ -18,7 +17,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       rr:subjectMap [ rr:template "http://example.com/value/{value}"; rr:class ex:Value ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?s WHERE { ?s a ex:Value }");
         assertRows(rows,
                 row("<http://example.com/value/Hello%20World%21>"),
@@ -42,7 +41,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl, "http://data.example/book/",
+        List<List<String>> rows = loadAndQuery(ttl, "http://data.example/book/",
                 EX + "SELECT ?o WHERE { <http://example.com/book/isbn-1> ex:related ?o }");
         assertRows(rows, row("<http://data.example/book/isbn-1>"));
     }
@@ -78,7 +77,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl, "http://base.example/",
+        List<List<String>> rows = loadAndQuery(ttl, "http://base.example/",
                 EX + "SELECT ?o WHERE { <http://example.com/row/1> ex:value ?o }");
         assertRows(rows, row("<http://example.com/thing/1>"));
     }
@@ -93,7 +92,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       rr:subjectMap [ rr:template "http://example.com/{r}/column/{c}/cell"; rr:class ex:Cell ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?s WHERE { ?s a ex:Cell }");
         assertRows(rows,
                 row("<http://example.com/1/column/1/cell>"),
@@ -115,7 +114,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT DISTINCT ?s ?o WHERE { ?s ex:value ?o }");
         assertRows(rows, row("<http://example.com/ns#Subject>", "<http://example.com/ns#Object>"));
     }
@@ -134,7 +133,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> rows = loadAndQuery(ttl,
+        List<List<String>> rows = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://example.com/row-1> ex:value ?o }");
         assertRows(rows,
                 row("\"quoted value\"^^<http://www.w3.org/2001/XMLSchema#string>"));

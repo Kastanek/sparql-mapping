@@ -250,3 +250,107 @@ create table "t"."bookXdata"
 );
 
 insert into "t"."bookXdata" values ('isbn-1', 'decoy');
+
+
+-- Engine-next features ---------------------------------------------------------
+
+-- RDF set semantics (R2RML 11.1): a keyless table with duplicate rows, and a
+-- keyless parent whose duplicate rows make a non-1:1 referencing join.
+create table "t"."dup"
+(
+  "name" varchar,
+  "city" varchar
+);
+insert into "t"."dup" values
+  ('Bob', 'London'),
+  ('Bob', 'London'),
+  ('Ann', 'Paris');
+
+create table "t"."dup_parent"
+(
+  "code"  varchar,
+  "label" varchar
+);
+insert into "t"."dup_parent" values
+  ('L', 'London'),
+  ('L', 'London');
+
+create table "t"."dup_child"
+(
+  "id"   integer primary key,
+  "code" varchar
+);
+insert into "t"."dup_child" values (1, 'L');
+
+-- A child subject with two join keys whose parents generate the same object:
+-- student 1 takes courses A and B, both of the CS department.
+create table "t"."course"
+(
+  "id"   varchar primary key,
+  "dept" varchar
+);
+insert into "t"."course" values ('A', 'CS'), ('B', 'CS');
+
+create table "t"."enrol"
+(
+  "student" integer,
+  "course"  varchar references "t"."course"("id"),
+  primary key ("student", "course")
+);
+insert into "t"."enrol" values (1, 'A'), (1, 'B');
+
+-- A character column ordered by a locale collation, which SPARQL's code-point
+-- order differs from: the root ICU collation orders 'a' before 'B'.
+create table "t"."collated"
+(
+  "id"   integer primary key,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."collated" values (1, 'a'), (2, 'B'), (3, 'c');
+
+-- Natural mappings of CHAR(n), TIME, TIME WITH TIME ZONE and BYTEA (R2RML 10.2).
+create table "t"."natural_more"
+(
+  "id"   integer primary key,
+  "code" char(6),
+  "at"   time,
+  "atz"  time with time zone,
+  "bin"  bytea,
+  "f4"   real,
+  "free" bpchar,
+  "flag" "char"
+);
+insert into "t"."natural_more" values (1, 'ab', time '10:11:12.5', time with time zone '10:11:12+02',
+  '\x0aff'::bytea, 90.31, 'xy', 'y');
+
+-- Row-dependent predicates and graphs (R2RML 6.3, 9).
+create table "t"."facts"
+(
+  "id"       integer primary key,
+  "property" varchar,
+  "value"    varchar,
+  "graph"    varchar
+);
+insert into "t"."facts" values
+  (1, 'color', 'red',   'g1'),
+  (2, 'size',  'large', 'g2'),
+  (3, 'color', 'blue',  'g2');
+
+-- An IRI-valued column holding a string that is not an IRI (R2RML 4.3, 7.4).
+create table "t"."bad_iri"
+(
+  "id"  integer primary key,
+  "uri" varchar
+);
+insert into "t"."bad_iri" values (1, 'http://example.com/ok'), (2, 'http://example.com/not ok');
+
+-- A row-dependent graph map that generates rr:defaultGraph names the default graph (R2RML 9).
+create table "t"."graph_rows"
+(
+  "id" integer primary key,
+  "g"  varchar
+);
+insert into "t"."graph_rows" values
+  (1, 'http://example.com/graph/a'),
+  (2, 'http://www.w3.org/ns/r2rml#defaultGraph'),
+  (3, null);

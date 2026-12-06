@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
 
   # sparql-engine:0.9.0-SNAPSHOT is not published to any repository, so CI has
   # to build it from source before this project can resolve it.
@@ -28,7 +28,7 @@ env:
   # produces an artifact by that same name. The commit below is what makes the
   # pipeline reproducible, so bump it deliberately when moving to a newer
   # engine, and rebuild your local ~/.m2 copy from the same commit.
-  ENGINE_REF: 8e4bc1b7b23a835762a03b241df7178118f9b306
+  ENGINE_REF: ce4ebe02a57c24b597566395de1189160781f784
 
 jobs:
   # Stage 1 -- build the engine dependency once and cache it. Every later job

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
@@ -31,7 +30,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                         rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }");
 
         // Carol (id=3) has a NULL dept_id, so the join produces no triple for her.
         assertRows(r,
@@ -60,7 +59,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                          rr:subjectMap [ rr:template "http://ex/coord/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:coord ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:coord ?o }");
 
         // Cell 102 references (9,9), absent from coord, so it yields no triple.
         assertRows(r,
@@ -139,7 +138,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                      rr:subjectMap [ rr:template "http://ex/emp2/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }");
 
         assertRows(r,
                 row("<http://ex/emp/1>", "<http://ex/emp2/1>"),

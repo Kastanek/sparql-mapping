@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 @DisplayName("R2RML structure & edge cases")
@@ -20,7 +19,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:str; rr:objectMap [ rr:column "c_varchar" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?p ?o WHERE { <http://ex/t/1> ?p ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?p ?o WHERE { <http://ex/t/1> ?p ?o }");
 
         assertRows(r,
                 row("<http://example.com/ns#num>", "\"42\"" + INTEGER),
@@ -42,7 +41,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
                         rr:predicateObjectMap [ rr:predicate ex:label; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:label ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:label ?o }");
 
         assertRows(r,
                 row("\"Engineering\"" + STRING),
@@ -62,7 +61,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:opt; rr:objectMap [ rr:column "c_opt" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:opt ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:opt ?o }");
 
         // id=2 has c_opt = NULL, so only id=1 produces a triple.
         assertRows(r, row("<http://ex/t/1>", "\"present\"" + STRING));
@@ -79,7 +78,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
 
         assertRows(r); // empty
     }

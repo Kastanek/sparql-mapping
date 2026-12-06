@@ -14,12 +14,13 @@ import java.util.Objects;
  * @param termType    {@link TermType#IRI} or {@link TermType#BLANK_NODE}
  * @param source      the subject term's template, column, or constant IRI source
  * @param classes     IRIs from any {@code rr:class} statements
- * @param graphIris   IRIs from any {@code rr:graph} / {@code rr:graphMap[rr:constant]}
- *                    statements; a {@code null} element denotes
- *                    {@code rr:defaultGraph}, and an empty list means no graph
- *                    map was given (also the default graph)
+ * @param graphMaps   the graph maps from any {@code rr:graph} / {@code rr:graphMap}
+ *                    statements, each a constant IRI, a template or a column
+ *                    generating IRIs; the constant {@code rr:defaultGraph}
+ *                    denotes the default graph, and an empty list means no
+ *                    graph map was given (also the default graph)
  */
-public record SubjectMap(TermType termType, TermSource source, List<String> classes, List<String> graphIris)
+public record SubjectMap(TermType termType, TermSource source, List<String> classes, List<TermSource> graphMaps)
 {
     public SubjectMap
     {
@@ -33,5 +34,7 @@ public record SubjectMap(TermType termType, TermSource source, List<String> clas
 
         if(source instanceof TermSource.ConstantIri && termType != TermType.IRI)
             throw new IllegalArgumentException("a subject IRI constant requires IRI term type");
+
+        graphMaps = TermSource.requireIriMaps(graphMaps, "graph map");
     }
 }

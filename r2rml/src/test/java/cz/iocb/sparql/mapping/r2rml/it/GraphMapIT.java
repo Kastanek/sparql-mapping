@@ -3,7 +3,6 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 @DisplayName("R2RML graph maps")
@@ -19,7 +18,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> inGraph = loadAndQuery(ttl,
+        List<List<String>> inGraph = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { GRAPH ex:books { ?s ex:title ?o } }");
 
         assertRows(inGraph, row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
@@ -39,7 +38,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> bound = loadAndQuery(ttl,
+        List<List<String>> bound = loadAndQuery(ttl,
                 EX + "SELECT ?g WHERE { GRAPH ?g { <http://ex/book/isbn-1> ex:title ?o } }");
 
         assertRows(bound, row("<http://example.com/ns#books>"));
@@ -56,7 +55,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
+        List<List<String>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
 
         assertRows(inDefault); // empty
     }
@@ -72,7 +71,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
+        List<List<String>> inDefault = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:title ?o }");
 
         assertRows(inDefault, row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
     }
@@ -88,7 +87,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { GRAPH ex:other { ?s ex:title ?o } }");
 
         assertRows(r); // empty
@@ -109,7 +108,7 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { GRAPH ex:titles { ?s ex:title ?o } }");
 
         assertRows(r, row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
@@ -177,5 +176,20 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl,
                 EX + "SELECT ?s WHERE { GRAPH ex:books { ?s ex:title ?title } }"),
                 row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
+    }
+
+
+    @Test
+    @DisplayName("a named graph that receives no triples is not part of the dataset")
+    void emptyNamedGraphIsNotEnumerated() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.empty" ];
+                      rr:subjectMap [ rr:template "http://ex/e/{id}"; rr:graph ex:emptyGraph ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, "SELECT ?g WHERE { GRAPH ?g { } }"));
+        assertRows(loadAndQuery(ttl, "SELECT ?g WHERE { GRAPH ?g { ?s ?p ?o } }"));
     }
 }

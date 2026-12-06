@@ -1,9 +1,10 @@
 package cz.iocb.sparql.mapping.r2rml.model;
 
+import java.util.List;
 import java.util.Objects;
 
 
-/** The exactly-one value source shared by subject and object term maps. */
+/** The exactly-one value source of a term map, shared by the subject, predicate, object and graph positions. */
 public sealed interface TermSource
 {
     record Template(String value) implements TermSource
@@ -43,5 +44,21 @@ public sealed interface TermSource
             if(datatypeIri != null && language != null)
                 throw new IllegalArgumentException("a constant literal cannot have both datatype and language");
         }
+    }
+
+
+    /**
+     * Checks the maps of a position that holds IRIs only (predicate and graph maps): each is a constant IRI, a
+     * template or a column.
+     *
+     * @return an unmodifiable copy of the maps
+     */
+    static List<TermSource> requireIriMaps(List<TermSource> maps, String name)
+    {
+        for(TermSource map : maps)
+            if(map instanceof ConstantLiteral)
+                throw new IllegalArgumentException("a " + name + " cannot use a literal constant");
+
+        return List.copyOf(maps);
     }
 }

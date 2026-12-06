@@ -97,7 +97,7 @@ public class R2RMLLoader
         DatabaseSchema schema = new DatabaseSchema(datasource);
         SparqlDatabaseConfiguration config = new SparqlDatabaseConfiguration(service, datasource, schema, false);
 
-        ColumnTypeResolver columnTypes = new ColumnTypeResolver(datasource);
+        ColumnTypeResolver columnTypes = new ColumnTypeResolver(datasource, schema);
         IriClassPicker iriPicker = new IriClassPicker(columnTypes, processorBaseIri);
         LiteralClassPicker literalPicker = new LiteralClassPicker(columnTypes);
         R2RMLTranslator translator = new R2RMLTranslator(iriPicker, literalPicker, columnTypes);
