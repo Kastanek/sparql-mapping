@@ -940,6 +940,18 @@ class R2RMLParserTest
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = { "rr:tableName \"\"", "rr:tableName \"  \"", "rr:sqlQuery \"\"" })
+    void emptyLogicalTableRejected(String logicalTable)
+    {
+        String ttl = PREFIXES + "<#TM> rr:logicalTable [ " + logicalTable + " ]; rr:subjectMap [ rr:template "
+                + "\"http://ex/{X}\" ].";
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("must not be empty"), ex::getMessage);
+    }
+
+
     private static String baseTableName(TriplesMap tm)
     {
         return ((LogicalTable.BaseTableName) tm.logicalTable()).tableName();

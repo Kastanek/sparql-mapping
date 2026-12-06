@@ -187,10 +187,10 @@ final class R2RMLParser
                 throw new R2RMLSyntaxException(
                         "rr:sqlVersion requires rr:sqlQuery (subject: " + lt + ")");
 
-            return new LogicalTable.BaseTableName(requiredString(lt, R2RMLVocab.tableName, "rr:tableName"));
+            return new LogicalTable.BaseTableName(nonBlankString(lt, R2RMLVocab.tableName, "rr:tableName"));
         }
 
-        String query = requiredString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
+        String query = nonBlankString(lt, R2RMLVocab.sqlQuery, "rr:sqlQuery");
 
         List<String> sqlVersions = new ArrayList<>();
         for(RDFNode version : values(lt, R2RMLVocab.sqlVersion))
@@ -642,6 +642,15 @@ final class R2RMLParser
         if(s == null || !s.getObject().isLiteral())
             throw new R2RMLSyntaxException(name + " missing or not a literal (subject: " + r + ")");
         return s.getString();
+    }
+
+
+    private static String nonBlankString(Resource r, Property p, String name) throws R2RMLSyntaxException
+    {
+        String value = requiredString(r, p, name);
+        if(value.isBlank())
+            throw new R2RMLSyntaxException(name + " must not be empty (subject: " + r + ")");
+        return value;
     }
 
 
