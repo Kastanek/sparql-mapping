@@ -1,13 +1,11 @@
 # sparql-mapping
 
-Mapping-language frontends for the [IDSM SPARQL engine](https://github.com/idsm-src).
-They parse a user-authored mapping document into a
-`cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration`, which the engine then
-serves as a virtual RDF graph — no triples are materialized, every SPARQL query is
-translated to SQL against the live database.
+Mapping languages for the [IDSM SPARQL engine](https://github.com/idsm-src/sparql). A mapping document is loaded
+into a `cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration`, which the engine serves as a virtual RDF graph: no
+triples are materialized, and every SPARQL query is translated to SQL over the live database.
 
-| Module  | Artifact       | What it does                                                            |
-| ------- | -------------- | ----------------------------------------------------------------------- |
+| Module | Artifact | What it does |
+|---|---|---|
 | `r2rml` | `sparql-r2rml` | Loads an [R2RML](https://www.w3.org/TR/r2rml/) mapping (Turtle) into the engine |
 
 ```xml
@@ -21,10 +19,10 @@ translated to SQL against the live database.
 ## Documentation
 
 | Document | Contents |
-| -------- | -------- |
-| [`docs/architecture.md`](docs/architecture.md) | Load pipeline, term-map decision flows, error model |
-| [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) | Section-by-section audit of the R2RML Recommendation |
-| [`docs/w3c-r2rml-test-suite.md`](docs/w3c-r2rml-test-suite.md) | Case-level result for the 63 official W3C test cases |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | the load pipeline, how term maps become engine mappings, the error model |
+| [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) | conformance with the R2RML Recommendation, section by section, and its open items |
+| [`docs/w3c-r2rml-test-suite.md`](docs/w3c-r2rml-test-suite.md) | the official W3C test cases and how they are run |
 
 ## Example
 
@@ -39,153 +37,145 @@ insert into "example1"."DEPT" values (10, 'APPSERVER', 'NEW YORK');
 insert into "example1"."EMP"  values (7369, 'SMITH', 10);
 ```
 
-and this mapping:
+and this mapping (the identifiers are delimited, as the tables were created with upper-case names):
 
 ```turtle
 @prefix rr: <http://www.w3.org/ns/r2rml#>.
 @prefix ex: <http://example.com/ns#>.
 
 <#TriplesMap1>
-    rr:logicalTable [ rr:tableName "example1.EMP" ];
-    rr:subjectMap [ rr:template "http://data.example.com/employee/{EMPNO}"; rr:class ex:Employee ];
-    rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "ENAME" ] ];
+    rr:logicalTable [ rr:tableName '"example1"."EMP"' ];
+    rr:subjectMap [ rr:template 'http://data.example.com/employee/{"EMPNO"}'; rr:class ex:Employee ];
+    rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column '"ENAME"' ] ];
     rr:predicateObjectMap [
         rr:predicate ex:department;
         rr:objectMap [
             rr:parentTriplesMap <#TriplesMap2>;
-            rr:joinCondition [ rr:child "DEPTNO"; rr:parent "DEPTNO" ];
+            rr:joinCondition [ rr:child '"DEPTNO"'; rr:parent '"DEPTNO"' ];
         ];
     ].
 
 <#TriplesMap2>
-    rr:logicalTable [ rr:tableName "example1.DEPT" ];
-    rr:subjectMap [ rr:template "http://data.example.com/department/{DEPTNO}"; rr:class ex:Department ];
-    rr:predicateObjectMap [ rr:predicate ex:name;     rr:objectMap [ rr:column "DNAME" ] ];
-    rr:predicateObjectMap [ rr:predicate ex:location; rr:objectMap [ rr:column "LOC" ] ].
+    rr:logicalTable [ rr:tableName '"example1"."DEPT"' ];
+    rr:subjectMap [ rr:template 'http://data.example.com/department/{"DEPTNO"}'; rr:class ex:Department ];
+    rr:predicateObjectMap [ rr:predicate ex:name;     rr:objectMap [ rr:column '"DNAME"' ] ];
+    rr:predicateObjectMap [ rr:predicate ex:location; rr:objectMap [ rr:column '"LOC"' ] ].
 ```
 
-loading and querying:
+the mapping is loaded and queried like this:
 
 ```java
 SparqlDatabaseConfiguration config;
 
 try(InputStream mapping = Files.newInputStream(Path.of("example1.ttl")))
 {
-    // service IRI (may be null), live JDBC pool, mapping document
+    // service IRI (may be null), JDBC data source, mapping document
     config = new R2RMLLoader().load(null, datasource, mapping);
 }
 
-try(Request request = new Engine(config).getRequest())
+try(Request request = new Engine(config).getRequest(); Result result = request.execute("""
+        PREFIX ex: <http://example.com/ns#>
+        SELECT ?name ?location WHERE {
+            ?e a ex:Employee; ex:name ?name; ex:department [ ex:location ?location ] .
+        }"""))
 {
-    Result result = request.execute("""
-            PREFIX ex: <http://example.com/ns#>
-            SELECT ?name ?location WHERE {
-                ?e a ex:Employee; ex:department [ ex:location ?location ] .
-                ?e ex:name ?name .
-            }""");
-
     while(result.next())
         System.out.println(Arrays.toString(result.getRow()));   // "SMITH", "NEW YORK"
 }
 ```
 
-`datasource` must be reachable at load time: the loader introspects column SQL
-types to pick engine IRI and literal classes, so a mapping referencing a missing
-table or column fails immediately with `R2RMLSchemaException`.
+The data source must be reachable when the mapping is loaded: the loader reads the types of the mapped columns to
+choose the engine's IRI and literal classes, so a mapping that references a missing table or column fails at once
+with an `R2RMLSchemaException`.
 
 ### Base IRIs
 
-Two bases take part in a load. The **document base** resolves relative IRIs
-written in the mapping document; the **processor base** resolves relative IRIs the
-mapping *generates* from database values, using R2RML's simple-concatenation rule.
+Two base IRIs take part in a load. The document base resolves the relative IRIs written in the mapping document; the
+processor base resolves the relative IRIs that the mapping generates from database values, by simple concatenation
+as R2RML specifies.
 
 ```java
 new R2RMLLoader().load(service, ds, ttl);                       // both default to http://iocb.cz/r2rml/
 new R2RMLLoader().load(service, ds, ttl, base);                 // one value for both
 new R2RMLLoader().load(service, ds, ttl, docBase, procBase);    // separately
-new R2RMLLoader().load(service, ds, jenaModel, procBase);       // already parsed mapping graph
+new R2RMLLoader().load(service, ds, jenaModel, procBase);       // a parsed mapping graph
 ```
 
-## Commands
+### Errors
 
-Requires **JDK 21** and a local install of `cz.iocb.sparql:sparql-engine:0.9.0-SNAPSHOT`
-built from the engine's **`next`** branch (`mvn -f ../sparql install -DskipTests`)
+`load` throws a subclass of `R2RMLParseException`:
+
+| Exception | Cause |
+|---|---|
+| `R2RMLSyntaxException` | the document is not valid R2RML (or not Turtle) |
+| `R2RMLSchemaException` | the mapping does not fit the database: a missing table or column, or a view the database rejects |
+| `R2RMLUnsupportedException` | a valid mapping the loader cannot execute (see the open items of the conformance document) |
+
+Data errors, such as a generated IRI that is not valid, are raised by the query that generates the term, not by
+`load` (R2RML section 4.3).
+
+## Building
+
+Requires JDK 25 or later, Maven and, for the integration tests, Docker. The engine is not published, so install it
+first from the commit that CI builds against (`ENGINE_REF` in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
 ```bash
-mvn -pl r2rml test        # unit tests only — fast, no Docker (Surefire)
-mvn -pl r2rml verify      # unit + DB-backed integration tests (Failsafe)
-mvn install               # build + verify + install into ~/.m2
+git clone https://github.com/idsm-src/sparql.git
+git -C sparql checkout 4e6e749f
+mvn -f sparql install -DskipTests
+```
+
+The engine's `next` branch compiles for Java 25; this repository compiles for Java 21 but links against it.
+
+```bash
+mvn -pl r2rml test        # unit tests, no Docker
+mvn -pl r2rml verify      # unit and integration tests
+mvn install               # build, verify and install into ~/.m2
 
 mvn -pl r2rml test -Dtest=R2RMLTemplateTest        # one unit test class
 mvn -pl r2rml verify -Dit.test=RefObjectMapIT      # one integration test class
-
-# W3C R2RML suite (all 63 official cases pass); strict mode also runs any known-unsupported case
-mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
+mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT # the official W3C test cases
 ```
 
-**Integration tests need Docker.** They build a `postgres:16-alpine` +
-[`pgsparql`](https://github.com/idsm-src/pgsparql) image (`r2rml/src/test/resources/docker/`),
-with `pgsparql` pinned to the commit of its `next` branch that the engine's `next` branch needs,
-via Testcontainers and run real SPARQL through the engine. Only `*Test` classes run
-under `test`; `*IT` classes run under `verify`
+The integration tests build a `postgres:16-alpine` image with [`pgsparql`](https://github.com/idsm-src/pgsparql)
+(`r2rml/src/test/resources/docker/`, pinned to the commit of its `next` branch that the engine needs), start it with
+Testcontainers, and run SPARQL queries through the engine. `*Test` classes run in the `test` phase, `*IT` classes in
+`verify`.
 
 ## Serving a mapping over HTTP
 
-The loader plugs into the engine's `EndpointServlet` through a JNDI `ObjectFactory`
-that reads the mapping at startup — see
-[`r2rml-mapping-example`](https://github.com/Kastanek/r2rml-mapping-example), which
-starts a PostgreSQL Testcontainer and an embedded Tomcat with three mappings loaded:
+[`r2rml-mapping-example`](https://github.com/Kastanek/r2rml-mapping-example) serves three mappings as SPARQL
+endpoints of an embedded Tomcat, through a JNDI `ObjectFactory` that loads a mapping when the endpoint starts. Its
+README describes how to run it.
 
-```bash
-cd ../r2rml-mapping-example
-mvn compile exec:java          # must run from the project dir — the Dockerfile path is relative
-mvn compile exec:java -Dport=8081   # when port 8080 is taken
-```
+## What the loader supports
 
-Then query the endpoint over the SPARQL 1.1 protocol:
+All of R2RML: base tables, SQL views and R2RML views (`rr:sqlQuery`); constants, columns and templates in every
+position (subject, predicate, object and graph); natural and overridden datatypes; language tags; blank nodes; named
+and row-dependent graphs; referencing object maps; IRI-safe templates; delimited identifiers; base IRIs; and the
+data errors R2RML requires. All 63 official W3C R2RML test cases pass.
 
-```bash
-curl http://localhost:8080/example1 \
-  -H 'Accept: application/sparql-results+json' \
-  --data-urlencode 'query=PREFIX ex: <http://example.com/ns#>
-                          SELECT * WHERE { ?s ex:name ?name }'
-```
+[`docs/r2rml-conformance.md`](docs/r2rml-conformance.md) lists where the loader departs from the Recommendation:
 
-## Supported constructs
+- a referencing object map to blank-node subjects in a row-dependent graph is rejected as unsupported;
+- two term maps that generate the same triple expose it twice, as do child rows that reach one object through
+  different join keys;
+- a blank node generated into one graph both by a constant and by a row-dependent graph map is two nodes;
+- a join condition between R2RML views compares character columns by code points;
+- floating-point numbers in strings keep PostgreSQL's spelling (`1e+20`).
 
-The whole of R2RML: base tables and R2RML views (`rr:sqlQuery`), templates,
-columns and constants in every term-map position (subject, predicate, object
-and graph), natural and overridden datatypes, language tags, blank nodes, named
-and row-dependent graphs, joins, processor-base resolution, IRI-safe template
-substitution, delimited SQL identifiers, and the required data errors. All 63
-official W3C R2RML test cases pass.
+Some choices of the translation:
 
-A few translation decisions are worth knowing about:
-
-- **IRI templates.** A single-placeholder template over an `int2`/`int4`/`int8`
-  column becomes an `IntegerUserIriClass` that retains the source column, so bound
-  IRIs translate back into typed integer comparisons. All other templates (string,
-  repeated-placeholder, compound) keep the full generated-IRI expression, which
-  preserves template and percent-encoding correctness without a separate inverse
-  codec, and which raises a data error for an invalid IRI. Possible safe uses of
-  the engine's other IRI classes are discussed under
-  [Future specialized IRI classes](docs/architecture.md#future-specialized-iri-classes).
-- **Datatypes.** Natural mappings follow the SQL column type. An override to a
-  datatype the SQL type stores natively keeps the engine's native class; any
-  other built-in override is converted lexically and raises a data error when the
-  value is ill-typed; a datatype the engine has no class for (custom datatypes,
-  `xsd:time`, `xsd:hexBinary`) keeps its exact lexical form and datatype IRI.
-  Constant literals keep their exact lexical form. `rr:inverseExpression` is
-  validated then ignored — conformant, since it is an optimization hint that
-  cannot change the generated dataset.
-- **Set semantics.** Every mapping is registered as distinct, so duplicate rows do
-  not produce duplicate triples; for keyed tables the engine drops the needless
-  deduplication. A join is deduplicated per table only: child rows that reach one
-  object through different join keys repeat the triple (a recorded deviation).
-- **Collations.** A character column ordered by a locale collation is read in the
-  `"C"` collation, as SPARQL orders strings by code points.
-
-What remains **rejected**, not silently dropped: catalog-qualified table names
-(the engine's table has no catalog), and a referencing object map to blank-node
-subjects in a row-dependent graph. [`docs/r2rml-conformance.md`](docs/r2rml-conformance.md)
-audits every section of the Recommendation and gives a reason for each open item.
+- **IRI templates.** A template with a single placeholder of an `int2`, `int4` or `int8` column becomes an engine
+  `IntegerUserIriClass`, so a constant IRI in a query becomes a comparison of the integer column. Every other
+  template keeps the whole generated IRI as an SQL expression, which keeps the percent-encoding exact and raises a
+  data error for an invalid IRI, but cannot use an index.
+- **Datatypes.** A natural mapping follows the SQL type of the column. An override to a datatype that the SQL type
+  stores natively keeps the engine's class of that datatype; another override to a built-in datatype converts the
+  lexical form and raises a data error for an ill-typed value; a datatype the engine has no class for (a custom
+  datatype, `xsd:time`, `xsd:hexBinary`) keeps the lexical form and the datatype IRI. Constant literals keep their
+  lexical form. `rr:inverseExpression` is checked and ignored, which R2RML allows.
+- **Collations.** A character column of a locale collation is read in the `"C"` collation, as SPARQL orders strings
+  by code points.
+- **R2RML views.** The query of a view is executed as part of every query that reads it, so a mapping is trusted
+  configuration; connect as a read-only role where that matters.
