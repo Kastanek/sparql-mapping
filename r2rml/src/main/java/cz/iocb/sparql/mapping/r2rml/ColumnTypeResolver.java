@@ -76,6 +76,11 @@ class ColumnTypeResolver
      * (section 10.2); or — when the database orders the values by a collation
      * other than code points, which the engine refuses for a mapped column —
      * the column read in the {@code "C"} collation.
+     *
+     * <p>The engine checks a term column of a join mapping against every table
+     * of the join by its name, so a column is not read bare either when
+     * another resolved table has a column of that name in such a collation;
+     * all logical tables are resolved before any term map is built.
      */
     Column column(SourceTable table, String name) throws R2RMLSchemaException
     {
@@ -85,10 +90,14 @@ class ColumnTypeResolver
         if(length != null)
             return R2RMLSql.paddedChar(column, length);
 
-        if(schema == null || schema.getForeignCollation(table, column) == null)
+        if(schema == null || cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
             return column;
 
-        return R2RMLSql.codePointCollated(column);
+        if(R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+            return R2RMLSql.codePointCollated(column);
+
+        // Only the name collides: the same value, as an expression the check passes by.
+        return R2RMLSql.expression(column.toString(), column.getType());
     }
 
 

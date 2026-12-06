@@ -167,6 +167,16 @@ condition. Character columns are re-collated to `"C"` in the view's projection
 (see Section 10). Nothing is known about a view's keys, so the engine treats its
 rows conservatively.
 
+**Open — a join condition between views compares character columns by code
+points.** *Known limitation.* The re-collated projection is also what a
+`rr:joinCondition` compares, so a join key of a nondeterministic collation, such
+as a case-insensitive ICU collation, no longer matches values its collation
+deems equal: keys `'A'` and `'a'` join in SQL but not in the mapping. Base
+tables are unaffected, as their join conditions compare the plain columns. A
+view could expose each character column twice, in its own collation for joins
+and in `"C"` for terms, at the cost of a wider virtual table for every view; no
+official test case uses a nondeterministic collation.
+
 `rr:sqlVersion` is repeatable and IRI-valued, and must be an identifier the
 section refers to: `rr:SQL2008` or one of the list maintained by the RDB2RDF
 working group (`rr:PostgreSQL`, `rr:MySQL`, `rr:Oracle`, …). An undefined
@@ -337,7 +347,9 @@ Integer types map to `xsd:integer`, `numeric` to `xsd:decimal`, `real` and
 `double precision` to `xsd:double` (a `real` widens through its shortest text
 form, so `90.31` remains `9.031E1` rather than `9.030999755859375E1`), `boolean`
 to `xsd:boolean`, `date` to `xsd:date`, `timestamp` and `timestamptz` to
-`xsd:dateTime`, `time` and `timetz` to `xsd:time`, and `bytea` to
+`xsd:dateTime`, `time` and `timetz` to `xsd:time` (a `timetz` normalised to UTC
+with a `Z` offset, as PostgreSQL allows offsets such as `+15` or `+01:02:03`
+that `xsd:time` cannot represent), and `bytea` to
 `xsd:hexBinary` in uppercase hexadecimal. Character types and every other type
 map to string literals; a `CHAR(n)` value keeps its padding, which PostgreSQL
 drops in any cast of a `bpchar`, by being re-padded to the declared length. The
@@ -366,10 +378,9 @@ datatype IRI.
 
 IRI maps, templates, language-tagged literals, `xsd:string` overrides and
 blank-node column maps share one natural-lexical-form conversion: unzoned
-timestamps get the `T` separator, zoned timestamps are normalised to UTC with a
-`Z` offset, booleans are `true`/`false`, the special floating-point values are
-`INF`, `-INF` and `NaN`, time zones are written `±hh:mm`, and binary values are
-uppercase hexadecimal.
+timestamps get the `T` separator, zoned timestamps and times are normalised to
+UTC with a `Z` offset, booleans are `true`/`false`, the special floating-point
+values are `INF`, `-INF` and `NaN`, and binary values are uppercase hexadecimal.
 
 **Open — floating-point exponents keep PostgreSQL's spelling in string
 contexts.** *Deliberate deviation.* A `double precision` interpolated into a
@@ -396,6 +407,24 @@ The translator implements the predicate-map/object-map cross product, emits
 predicate-object-map graph targets, and uses the parent subject map for
 referencing object maps. SQL null filters abort triples whose subject,
 predicate, object or graph term is empty.
+
+The engine adds the quads of distinct mappings together, so the graph maps of a
+position and the predicate maps of a predicate-object map are made disjoint: a
+row-dependent graph or predicate map leaves out the rows whose IRI a constant
+map, or an earlier row-dependent map, of the same position already generates.
+A row whose graph column names the constant graph, or `rr:defaultGraph` next to
+a constant `rr:defaultGraph`, therefore generates each triple once
+(`RowDependentTermMapIT`).
+
+**Open — distinct object maps, predicate-object maps or triples maps that
+generate one triple repeat it.** *Deliberate deviation.* Each of them registers
+a mapping of its own, so two object maps of one predicate that generate the same
+object, or two triples maps that generate the same triple, expose it twice to a
+query without `DISTINCT`. Making them disjoint would need a condition comparing
+the terms of every pair of such maps — for literals, terms of different classes
+and lexical forms — or reading their union as one distinct virtual table, which
+hides the base tables, keys and indexes from the engine's optimisations. No
+official test case covers it.
 
 Every quad mapping is registered as distinct, so duplicate rows of a table or a
 view, and duplicate rows on either side of a join, generate each triple once.
@@ -453,14 +482,16 @@ are:
 | an undefined `rr:sqlVersion` is rejected | `R2RMLParserTest` |
 | row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
 | a row-dependent `rr:defaultGraph` selects the default graph | `RowDependentTermMapIT` |
+| a row-dependent graph or predicate equal to a constant one generates each triple once | `RowDependentTermMapIT` |
 | blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
 | duplicate rows, including those on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
 | an empty named graph is not enumerated | `GraphMapIT` |
 | invalid generated IRIs raise a data error | `DataErrorIT` |
 | ill-typed override literals raise a data error | `ObjectLiteralIT` |
 | overrides convert lexically and keep the lexical form | `ObjectLiteralIT`, `LiteralClassPickerTest` |
-| `CHAR(n)`, `time`, `timetz`, `bytea` and `real` natural mappings | `ObjectLiteralIT` |
+| `CHAR(n)`, `time`, `timetz` (in UTC), `bytea` and `real` natural mappings | `ObjectLiteralIT` |
 | constant literals keep their lexical form and value | `ObjectLiteralIT` |
 | a column of a locale collation is mapped and ordered by code points | `ObjectLiteralIT`, `SqlQueryIT` |
+| a join is not rejected for a namesake column of a locale collation | `RefObjectMapIT` |
 | a valid, not merely well-formed, language tag is required | `R2RMLParserTest` |
 | unsupported constructs fail with the right exception type | `UnsupportedAndSchemaErrorIT`, `RowDependentTermMapIT` |

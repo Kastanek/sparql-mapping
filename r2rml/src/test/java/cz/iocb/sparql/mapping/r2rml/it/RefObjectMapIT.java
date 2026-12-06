@@ -166,4 +166,22 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
         R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("same logical table"), () -> "message: " + ex.getMessage());
     }
+
+
+    @Test
+    @DisplayName("an unmapped child column in a locale collation does not reject a parent column of the same name")
+    void joinIgnoresTheCollationOfAnUnmappedNamesake() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Parent> rr:logicalTable [ rr:tableName "t.name_parent" ];
+                          rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode ].
+                <#Child> rr:logicalTable [ rr:tableName "t.name_child" ];
+                         rr:subjectMap [ rr:template "http://ex/child/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:parent;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                            rr:joinCondition [ rr:child "pid"; rr:parent "id" ] ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:parent ?o }"), row("<http://ex/child/1>"));
+    }
 }

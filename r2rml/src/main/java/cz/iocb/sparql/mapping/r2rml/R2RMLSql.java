@@ -183,8 +183,9 @@ final class R2RMLSql
                 "(CASE WHEN " + columnSql + " = 'Infinity'::float8 THEN 'INF' WHEN " + columnSql
                         + " = '-Infinity'::float8 THEN '-INF' WHEN " + columnSql
                         + " = 'NaN'::float8 THEN 'NaN' ELSE (" + columnSql + ")::varchar END)";
-            // a zone offset +02 -> +02:00
-            case "timetz" -> "regexp_replace((" + columnSql + ")::varchar, '([+-][0-9]{2})$', '\\1:00')";
+            // in UTC, with the Z zone designator: PostgreSQL allows offsets that xsd:time cannot represent, such
+            // as +15 or +01:02:03
+            case "timetz" -> "regexp_replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, '[+]00$', 'Z')";
             case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> text(columnSql);
         };
@@ -326,6 +327,16 @@ final class R2RMLSql
     private static String viewSubselect(String query)
     {
         return "(" + query + "\n) AS r2rml_query";
+    }
+
+
+    /**
+     * A generated IRI as it is compared with the IRIs of other term maps: null, where the term map generates no term,
+     * reads as the empty string, which no generated IRI is, so that a comparison with it holds.
+     */
+    static String comparableIri(String iriSql)
+    {
+        return text("coalesce(" + iriSql + ", '')");
     }
 
 

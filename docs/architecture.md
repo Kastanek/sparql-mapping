@@ -144,7 +144,11 @@ conservatively and really deduplicates them.
 Predicate and graph maps are general term maps generating IRIs, built like any
 IRI term map below. A row-dependent graph map yields two targets over the same
 rows: the generated named graph, and — for rows whose IRI is `rr:defaultGraph` —
-the default graph (R2RML section 9).
+the default graph (R2RML section 9). The engine adds the quads of distinct
+mappings together, so the constant graphs and predicates of a position come
+first and every row-dependent one leaves out the rows whose IRI an earlier one
+already generates (a null earlier IRI compares as the empty string, which no
+generated IRI is).
 
 ## How a term map becomes an engine mapping
 
@@ -263,7 +267,13 @@ SPARQL compares and orders strings by code points, and the engine refuses a
 mapped character column whose collation orders differently. The loader reads
 such a column through `COLLATE "C"`, and every string expression it generates
 (templates, lexical forms, generated IRIs) is in the `"C"` collation as well.
-Join conditions compare the plain columns, so they stay indexable.
+The engine checks the term columns of a join mapping against every joined table
+by name only, so a column is also read through an expression when any logical
+table of the mapping has a namesake column of such a collation; the loader
+therefore resolves every logical table before it builds a term map. Join
+conditions compare the plain columns, so they stay indexable — except those of
+R2RML views, whose projection is already re-collated (a recorded limitation for
+nondeterministic collations).
 
 ## Error model
 

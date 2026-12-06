@@ -403,11 +403,28 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("TIME and TIME WITH TIME ZONE values map to xsd:time")
+    @DisplayName("TIME and TIME WITH TIME ZONE values map to xsd:time, the latter in UTC")
     void timeValuesMapToXsdTime() throws Exception
     {
         assertEquals("\"10:11:12.5\"^^<" + XSD + "time>", naturalMoreObject("at"));
-        assertEquals("\"10:11:12+02:00\"^^<" + XSD + "time>", naturalMoreObject("atz"));
+        assertEquals("\"08:11:12Z\"^^<" + XSD + "time>", naturalMoreObject("atz"));
+    }
+
+
+    @Test
+    @DisplayName("TIME WITH TIME ZONE values map to xsd:time in UTC, also those of offsets xsd:time cannot represent")
+    void timeWithTimeZoneValuesMapToUtc() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.time_offsets" ];
+                      rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "at" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:v ?o }"),
+                row("<http://ex/t/1>", "\"09:09:09Z\"^^<" + XSD + "time>"),
+                row("<http://ex/t/2>", "\"19:11:12Z\"^^<" + XSD + "time>"),
+                row("<http://ex/t/3>", "\"12:11:12Z\"^^<" + XSD + "time>"));
     }
 
 

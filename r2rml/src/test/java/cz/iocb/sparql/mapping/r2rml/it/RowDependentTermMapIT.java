@@ -170,4 +170,81 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
         R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("row-dependent graph"), ex::getMessage);
     }
+
+
+    @Test
+    @DisplayName("a row-dependent graph map that generates a constant graph adds no second copy of its triples")
+    void rowGraphMapOverlappingAConstantGraph() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}";
+                                      rr:graph <http://example.com/graph/a>; rr:graphMap [ rr:column "g" ] ];
+                      rr:predicateObjectMap [ rr:predicate ex:id; rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?g ?s WHERE { GRAPH ?g { ?s ex:id ?o } }"),
+                row("<" + G + "a>", "<http://ex/row/1>"),
+                row("<" + G + "a>", "<http://ex/row/2>"),
+                row("<" + G + "a>", "<http://ex/row/3>"),
+                row("<" + G + "b>", "<http://ex/row/2>"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }"), row("<http://ex/row/3>"));
+    }
+
+
+    @Test
+    @DisplayName("a row-dependent graph map that generates rr:defaultGraph adds no second copy to a default graph")
+    void rowGraphMapOverlappingTheConstantDefaultGraph() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}";
+                                      rr:graph rr:defaultGraph; rr:graphMap [ rr:column "g" ] ];
+                      rr:predicateObjectMap [ rr:predicate ex:id; rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }"),
+                row("<http://ex/row/1>"), row("<http://ex/row/2>"), row("<http://ex/row/3>"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?g ?s WHERE { GRAPH ?g { ?s ex:id ?o } }"),
+                row("<" + G + "a>", "<http://ex/row/1>"),
+                row("<" + G + "b>", "<http://ex/row/2>"));
+    }
+
+
+    @Test
+    @DisplayName("two row-dependent graph maps generating one graph add one copy, also when the first one is null")
+    void overlappingRowGraphMaps() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [
+                          rr:sqlQuery "SELECT id, CASE WHEN id = 2 THEN NULL ELSE g END AS g1, g AS g2 FROM t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}";
+                                      rr:graphMap [ rr:column "g1" ], [ rr:column "g2" ] ];
+                      rr:predicateObjectMap [ rr:predicate ex:id; rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?g ?s WHERE { GRAPH ?g { ?s ex:id ?o } }"),
+                row("<" + G + "a>", "<http://ex/row/1>"),
+                row("<" + G + "b>", "<http://ex/row/2>"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }"), row("<http://ex/row/3>"));
+    }
+
+
+    @Test
+    @DisplayName("a row-dependent predicate map that generates a constant predicate adds no second copy")
+    void rowPredicateMapOverlappingAConstantPredicate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:predicateMap [ rr:column "p" ];
+                                              rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, "SELECT ?s ?p WHERE { ?s ?p ?o }"),
+                row("<http://ex/row/1>", "<http://example.com/ns#p>"),
+                row("<http://ex/row/2>", "<http://example.com/ns#p>"),
+                row("<http://ex/row/2>", "<http://example.com/ns#q>"),
+                row("<http://ex/row/3>", "<http://example.com/ns#p>"));
+    }
 }

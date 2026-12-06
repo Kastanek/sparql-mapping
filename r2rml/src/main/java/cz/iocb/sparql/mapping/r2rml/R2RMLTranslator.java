@@ -68,6 +68,18 @@ final class R2RMLTranslator
     private record TargetGraph(TermMapping mapping, Iri constant, String sql, Conditions conditions)
     {
         static final TargetGraph DEFAULT = new TargetGraph(null, null, null, NO_CONDITIONS);
+
+        /** The graph for the rows that also satisfy {@code other}. */
+        TargetGraph and(Conditions other)
+        {
+            return new TargetGraph(mapping, constant, sql, Conditions.and(conditions, other));
+        }
+    }
+
+
+    /** A predicate of the generated triples, for the rows satisfying {@code conditions}. */
+    private record TargetPredicate(TermMapping mapping, Conditions conditions)
+    {
     }
 
 
@@ -112,12 +124,18 @@ final class R2RMLTranslator
     {
         Map<String, Resolved> resolvedById = new HashMap<>();
 
+        // Every table is resolved before any term map is built, as ColumnTypeResolver.column
+        // reads a column by the collations of all the tables.
+        Map<String, SourceTable> tables = new HashMap<>();
+        for(TriplesMap tm : triplesMaps)
+            tables.put(tm.id(), resolveTable(config, tm.logicalTable()));
+
         // We need the full term mapping (not just its IriClass) because ref-object maps
         // reuse the parent's subject mapping as-is, and bnode / column / constant
         // subjects don't have a UserIriClass to share.
         for(TriplesMap tm : triplesMaps)
         {
-            SourceTable table = resolveTable(config, tm.logicalTable());
+            SourceTable table = tables.get(tm.id());
             Function<TargetGraph, TermMapping> subject = buildSubject(config, table, tm.subject());
 
             resolvedById.put(tm.id(), new Resolved(tm, table, subject));
@@ -166,14 +184,63 @@ final class R2RMLTranslator
         // predicate x object x graph expansion. If translation becomes a bottleneck,
         // prepare each object once (term mapping or resolved parent + JoinColumns) and
         // reuse it here; addQuadMapping must still run for every combination.
-        for(TermSource predicateMap : pom.predicateMaps())
-        {
-            TermMapping predicate = buildIriTerm(config, resolved.table(), predicateMap);
-
+        for(TargetPredicate predicate : targetPredicates(config, resolved.table(), pom.predicateMaps()))
             for(ObjectMapSpec object : pom.objects())
                 for(TargetGraph graph : graphs)
-                    emitObjectMap(config, resolved, predicate, object, graph, resolvedById);
+                    emitObjectMap(config, resolved, predicate.mapping(), object, graph.and(predicate.conditions()),
+                            resolvedById);
+    }
+
+
+    /**
+     * Maps the predicate maps of a predicate-object map to predicates that generate no triple twice: the engine adds
+     * the quads of the mappings of a pattern together, so a row-dependent predicate leaves out the rows whose
+     * predicate a constant or an earlier row-dependent predicate map already generates (R2RML section 11.1).
+     */
+    private List<TargetPredicate> targetPredicates(SparqlDatabaseConfiguration config, SourceTable table,
+            List<TermSource> predicateMaps) throws R2RMLParseException
+    {
+        List<TermSource> ordered = constantsFirst(predicateMaps);
+        List<TargetPredicate> predicates = new ArrayList<>(ordered.size());
+        List<String> generated = new ArrayList<>(ordered.size());
+
+        for(TermSource predicateMap : ordered)
+        {
+            if(predicateMap instanceof TermSource.ConstantIri constant)
+            {
+                predicates.add(new TargetPredicate(constantIri(constant.iri()), NO_CONDITIONS));
+                generated.add(R2RMLSql.stringLiteral(constant.iri()));
+                continue;
+            }
+
+            IriClassPicker.IriMapping mapping = pickIri(config, table, predicateMap);
+            Conditions conditions = generated.isEmpty() ? NO_CONDITIONS :
+                    config.createAreNotEqualCondition(table, R2RMLSql.text(mapping.sql()),
+                            generated.toArray(String[]::new));
+
+            predicates.add(new TargetPredicate(iriMapping(mapping), conditions));
+            generated.add(R2RMLSql.comparableIri(mapping.sql()));
         }
+
+        return predicates;
+    }
+
+
+    /** The distinct term maps, the constant ones first. */
+    private static List<TermSource> constantsFirst(List<TermSource> termMaps)
+    {
+        LinkedHashSet<TermSource> distinct = new LinkedHashSet<>(termMaps);
+        List<TermSource> ordered = new ArrayList<>(distinct.size());
+
+        for(TermSource termMap : distinct)
+            if(termMap instanceof TermSource.ConstantIri)
+                ordered.add(termMap);
+
+        for(TermSource termMap : distinct)
+            if(!(termMap instanceof TermSource.ConstantIri))
+                ordered.add(termMap);
+
+        return ordered;
     }
 
 
@@ -191,55 +258,75 @@ final class R2RMLTranslator
 
 
     /**
-     * Maps the graph maps of a position to distinct target graphs. Duplicates are collapsed, {@code rr:defaultGraph}
-     * is the default graph, and an empty input yields the default graph alone.
+     * Maps the graph maps of a position to target graphs that receive no triple twice. Duplicates are collapsed,
+     * {@code rr:defaultGraph} is the default graph, and an empty input yields the default graph alone. The engine adds
+     * the quads of the mappings of a pattern together, so a row-dependent graph leaves out the rows whose graph a
+     * constant or an earlier row-dependent graph map already targets (R2RML section 11.1).
      */
     private List<TargetGraph> targetGraphs(SparqlDatabaseConfiguration config, SourceTable table,
             List<TermSource> graphMaps) throws R2RMLParseException
     {
-        LinkedHashSet<TermSource> distinct = new LinkedHashSet<>(graphMaps);
-        if(distinct.isEmpty())
+        List<TermSource> ordered = constantsFirst(graphMaps);
+        if(ordered.isEmpty())
             return List.of(TargetGraph.DEFAULT);
 
-        List<TargetGraph> graphs = new ArrayList<>(distinct.size());
-        for(TermSource graphMap : distinct)
-            graphs.addAll(targetGraph(config, table, graphMap));
-        return graphs;
-    }
+        List<TargetGraph> graphs = new ArrayList<>(ordered.size());
+        List<String> generated = new ArrayList<>(ordered.size());
 
-
-    private List<TargetGraph> targetGraph(SparqlDatabaseConfiguration config, SourceTable table,
-            TermSource graphMap) throws R2RMLParseException
-    {
-        return switch(graphMap)
+        for(TermSource graphMap : ordered)
         {
-            case TermSource.ConstantIri constant when constant.iri().equals(R2RMLVocab.defaultGraph.getURI()) ->
-                List.of(TargetGraph.DEFAULT);
-            case TermSource.ConstantIri constant ->
-                List.of(new TargetGraph(constantIri(constant.iri()), new Iri(constant.iri()), null, NO_CONDITIONS));
-            case TermSource.Template template -> rowGraph(config, table, iriPicker.pick(config, table,
-                    template.value()));
-            case TermSource.Column column -> rowGraph(config, table, iriPicker.pickForColumn(table, column.name()));
-            case TermSource.ConstantLiteral ignored ->
-                throw new R2RMLSyntaxException("a graph map cannot use a literal constant");
-        };
+            switch(graphMap)
+            {
+                case TermSource.ConstantIri constant ->
+                {
+                    graphs.add(constant.iri().equals(R2RMLVocab.defaultGraph.getURI()) ? TargetGraph.DEFAULT :
+                            new TargetGraph(constantIri(constant.iri()), new Iri(constant.iri()), null,
+                                    NO_CONDITIONS));
+                    generated.add(R2RMLSql.stringLiteral(constant.iri()));
+                }
+                case TermSource.ConstantLiteral ignored ->
+                    throw new R2RMLSyntaxException("a graph map cannot use a literal constant");
+                default ->
+                {
+                    IriClassPicker.IriMapping mapping = pickIri(config, table, graphMap);
+                    graphs.addAll(rowGraph(config, table, mapping, generated));
+                    generated.add(R2RMLSql.comparableIri(mapping.sql()));
+                }
+            }
+        }
+
+        return graphs;
     }
 
 
     /**
      * A row-dependent graph map: a row goes to the graph its IRI names, except that the IRI {@code rr:defaultGraph}
-     * names the default graph (R2RML section 9), where its blank nodes are those of the default graph.
+     * names the default graph (R2RML section 9), where its blank nodes are those of the default graph. Rows whose
+     * graph IRI equals one of {@code excluded} are left out.
      */
     private static List<TargetGraph> rowGraph(SparqlDatabaseConfiguration config, SourceTable table,
-            IriClassPicker.IriMapping mapping)
+            IriClassPicker.IriMapping mapping, List<String> excluded)
     {
         String graph = R2RMLSql.text(mapping.sql());
         String defaultGraph = R2RMLSql.stringLiteral(R2RMLVocab.defaultGraph.getURI());
 
-        return List.of(
-                new TargetGraph(iriMapping(mapping), null, mapping.sql(),
-                        config.createAreNotEqualCondition(table, graph, defaultGraph)),
-                new TargetGraph(null, null, null, config.createAreEqualCondition(table, graph, defaultGraph)));
+        List<String> named = new ArrayList<>(excluded.size() + 1);
+        named.add(defaultGraph);
+        named.addAll(excluded);
+
+        List<TargetGraph> graphs = new ArrayList<>(2);
+        graphs.add(new TargetGraph(iriMapping(mapping), null, mapping.sql(),
+                config.createAreNotEqualCondition(table, graph, named.toArray(String[]::new))));
+
+        if(!excluded.contains(defaultGraph))
+        {
+            Conditions isDefault = config.createAreEqualCondition(table, graph, defaultGraph);
+            graphs.add(new TargetGraph(null, null, null, excluded.isEmpty() ? isDefault :
+                    Conditions.and(isDefault,
+                            config.createAreNotEqualCondition(table, graph, excluded.toArray(String[]::new)))));
+        }
+
+        return graphs;
     }
 
 
@@ -398,10 +485,26 @@ final class R2RMLTranslator
         return switch(source)
         {
             case TermSource.ConstantIri constant -> constantIri(constant.iri());
-            case TermSource.Template template -> iriMapping(iriPicker.pick(config, table, template.value()));
-            case TermSource.Column column -> iriMapping(iriPicker.pickForColumn(table, column.name()));
+            case TermSource.Template template -> iriMapping(pickIri(config, table, template));
+            case TermSource.Column column -> iriMapping(pickIri(config, table, column));
             case TermSource.ConstantLiteral ignored ->
                 throw new R2RMLSyntaxException("IRI term type cannot be combined with a literal constant");
+        };
+    }
+
+
+    /** The IRI class mapping of a row-dependent IRI term map. */
+    private IriClassPicker.IriMapping pickIri(SparqlDatabaseConfiguration config, SourceTable table,
+            TermSource source) throws R2RMLParseException
+    {
+        return switch(source)
+        {
+            case TermSource.Template template -> iriPicker.pick(config, table, template.value());
+            case TermSource.Column column -> iriPicker.pickForColumn(table, column.name());
+            case TermSource.ConstantIri constant ->
+                throw new IllegalArgumentException("not a row-dependent term map: " + constant);
+            case TermSource.ConstantLiteral constant ->
+                throw new IllegalArgumentException("not a row-dependent term map: " + constant);
         };
     }
 

@@ -354,3 +354,40 @@ insert into "t"."graph_rows" values
   (1, 'http://example.com/graph/a'),
   (2, 'http://www.w3.org/ns/r2rml#defaultGraph'),
   (3, null);
+
+-- TIME WITH TIME ZONE offsets that xsd:time cannot represent (R2RML 10.2).
+create table "t"."time_offsets"
+(
+  "id" integer primary key,
+  "at" time with time zone
+);
+insert into "t"."time_offsets" values (1, '10:11:12+01:02:03'), (2, '10:11:12+15'), (3, '10:11:12-02');
+
+-- Rows whose row-dependent graph or predicate equals a constant one (R2RML 11.1).
+create table "t"."overlaps"
+(
+  "id" integer primary key,
+  "g"  varchar,
+  "p"  varchar
+);
+insert into "t"."overlaps" values
+  (1, 'http://example.com/graph/a', 'http://example.com/ns#p'),
+  (2, 'http://example.com/graph/b', 'http://example.com/ns#q'),
+  (3, 'http://www.w3.org/ns/r2rml#defaultGraph', null);
+
+-- A join whose child has an unmapped column named like a mapped parent column,
+-- in a locale collation the engine refuses for mapped columns.
+create table "t"."name_parent"
+(
+  "id"   integer primary key,
+  "name" varchar
+);
+insert into "t"."name_parent" values (1, 'p1');
+
+create table "t"."name_child"
+(
+  "id"   integer primary key,
+  "pid"  integer,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."name_child" values (1, 1, 'c1');
