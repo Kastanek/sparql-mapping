@@ -83,7 +83,7 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
                                               rr:graphMap [ rr:column "graph"; rr:termType rr:IRI ] ].
                 """;
 
-        // The column holds relative IRIs, which get the processor base.
+        // relative IRIs in the column get the processor base
         assertRows(loadAndQuery(ttl, "http://base.example/",
                 EX + "SELECT ?g WHERE { GRAPH ?g { <http://ex/thing/1> ex:value ?o } }"),
                 row("<http://base.example/g1>"));
@@ -119,8 +119,7 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:value; rr:objectMap [ rr:column "value" ] ].
                 """;
 
-        // ids 1 and 3 share the property "color" but go to the graphs g1 and g2, so a shared
-        // blank node would carry both of their values
+        // ids 1 and 3 share "color" but are in graphs g1 and g2, so they must not share a blank node
         assertRows(loadAndQuery(ttl, EX + """
                 SELECT ?a ?b WHERE {
                     GRAPH ?g1 { ?s1 ex:value ?a } GRAPH ?g2 { ?s2 ex:value ?b }

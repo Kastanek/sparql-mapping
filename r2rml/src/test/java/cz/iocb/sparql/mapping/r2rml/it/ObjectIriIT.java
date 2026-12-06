@@ -61,7 +61,7 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
 
         List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:deptRef ?o }");
 
-        // Carol's dept_id is NULL, so no object IRI is produced for her row.
+        // Carol's dept_id is NULL, so no object for her
         assertRows(r, row("<http://ex/dept/10>"), row("<http://ex/dept/20>"));
     }
 }

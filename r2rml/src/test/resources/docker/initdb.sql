@@ -1,6 +1,4 @@
--- Schema + data backing the R2RML end-to-end integration tests.
--- One schema `t`, with tables shaped to exercise every R2RML scenario the
--- engine can express (see the *IT test classes for the mapping per table).
+-- Test data of the integration tests (schema t).
 
 create schema uuid;
 create schema pgcrypto;
@@ -14,8 +12,7 @@ create extension "pgsparql";
 create schema "t";
 
 
--- Every SQL column type, for natural SQL->XSD datatype mapping and
--- datatype/language overrides. c_opt is NULL on row 2 (NULL-skip case).
+-- One column per SQL type, for natural mappings and overrides; c_opt is NULL in row 2.
 create table "t"."types"
 (
   "id"        integer primary key,
@@ -41,8 +38,7 @@ insert into "t"."types" values
    'world', null, '2', '00');
 
 
--- varchar primary key: varchar template subject, varchar blank-node subject,
--- rr:class shortcut, named-graph mappings.
+-- varchar primary key: varchar subjects, rr:class, named graphs.
 create table "t"."book"
 (
   "isbn"  varchar primary key,
@@ -54,8 +50,7 @@ insert into "t"."book" values
   ('isbn-2', 'SICP');
 
 
--- Single-column referencing object map (emp.dept_id -> dept.id). Carol's
--- dept_id is NULL so her ex:department triple must be absent.
+-- Single-column join emp.dept_id -> dept.id; Carol's dept_id is NULL.
 create table "t"."dept"
 (
   "id"   integer primary key,
@@ -79,8 +74,7 @@ insert into "t"."emp" values
   (3, 'Carol', null);
 
 
--- Multi-column referencing object map (cell.row_id/col_id -> coord.r/c).
--- Cell 102 references (9,9), which is absent from coord -> no triple.
+-- Two-column join cell.row_id/col_id -> coord.r/c; cell 102 references the missing (9,9).
 create table "t"."coord"
 (
   "id"    integer primary key,
@@ -108,7 +102,7 @@ insert into "t"."cell" values
   (102, 9, 9, 'z');
 
 
--- Column-as-IRI object map (rr:column + rr:termType rr:IRI).
+-- IRI-valued column.
 create table "t"."iri_vals"
 (
   "id"  integer primary key,
@@ -120,7 +114,7 @@ insert into "t"."iri_vals" values
   (2, 'http://example.com/thing/2');
 
 
--- Empty table: a mapping over it must yield zero triples.
+-- Empty table.
 create table "t"."empty"
 (
   "id"   integer primary key,
@@ -128,7 +122,7 @@ create table "t"."empty"
 );
 
 
--- Values from the R2RML IRI-safe template examples (section 7.3).
+-- Values of the IRI-safe template examples (R2RML 7.3).
 create table "t"."template_values"
 (
   "id"    integer primary key,
@@ -144,7 +138,7 @@ insert into "t"."template_values" values
   (6, null);
 
 
--- Delimited identifiers exercise dots, spaces, and escaped double quotes.
+-- Delimited identifiers with dots, spaces and double quotes.
 create schema "quoted.schema";
 create table "quoted.schema"."Table.With.Dot"
 (
@@ -252,10 +246,7 @@ create table "t"."bookXdata"
 insert into "t"."bookXdata" values ('isbn-1', 'decoy');
 
 
--- Engine-next features ---------------------------------------------------------
-
--- RDF set semantics (R2RML 11.1): a keyless table with duplicate rows, and a
--- keyless parent whose duplicate rows make a non-1:1 referencing join.
+-- Duplicate rows (R2RML 11.1): a keyless table, and a keyless parent of a join.
 create table "t"."dup"
 (
   "name" varchar,
@@ -282,8 +273,7 @@ create table "t"."dup_child"
 );
 insert into "t"."dup_child" values (1, 'L');
 
--- A child subject with two join keys whose parents generate the same object:
--- student 1 takes courses A and B, both of the CS department.
+-- Student 1 takes courses A and B, both of the CS department.
 create table "t"."course"
 (
   "id"   varchar primary key,
@@ -299,8 +289,7 @@ create table "t"."enrol"
 );
 insert into "t"."enrol" values (1, 'A'), (1, 'B');
 
--- A character column ordered by a locale collation, which SPARQL's code-point
--- order differs from: the root ICU collation orders 'a' before 'B'.
+-- Locale collation: ICU orders 'a' before 'B', code points do not.
 create table "t"."collated"
 (
   "id"   integer primary key,
@@ -336,7 +325,7 @@ insert into "t"."facts" values
   (2, 'size',  'large', 'g2'),
   (3, 'color', 'blue',  'g2');
 
--- An IRI-valued column holding a string that is not an IRI (R2RML 4.3, 7.4).
+-- An IRI column with a value that is not an IRI (R2RML 4.3).
 create table "t"."bad_iri"
 (
   "id"  integer primary key,
@@ -344,7 +333,7 @@ create table "t"."bad_iri"
 );
 insert into "t"."bad_iri" values (1, 'http://example.com/ok'), (2, 'http://example.com/not ok');
 
--- A row-dependent graph map that generates rr:defaultGraph names the default graph (R2RML 9).
+-- Row-dependent graphs including rr:defaultGraph and NULL (R2RML 9).
 create table "t"."graph_rows"
 (
   "id" integer primary key,
@@ -375,8 +364,7 @@ insert into "t"."overlaps" values
   (2, 'http://example.com/graph/b', 'http://example.com/ns#q'),
   (3, 'http://www.w3.org/ns/r2rml#defaultGraph', null);
 
--- A join whose child has an unmapped column named like a mapped parent column,
--- in a locale collation the engine refuses for mapped columns.
+-- Join where the child has an unmapped column of the parent column's name in a locale collation.
 create table "t"."name_parent"
 (
   "id"   integer primary key,

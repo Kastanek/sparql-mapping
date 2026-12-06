@@ -11,9 +11,9 @@ import java.util.List;
  *                   or a column generating IRIs; at least one
  * @param objects    parsed object maps (one per {@code rr:objectMap} /
  *                   {@code rr:object}); at least one
- * @param graphMaps  the POM-level graph maps (one per {@code rr:graph} /
+ * @param graphMaps  the graph maps of the predicate-object map (one per {@code rr:graph} /
  *                   {@code rr:graphMap}); the constant {@code rr:defaultGraph}
- *                   denotes the default graph. Per §11.1 the emitted triples go
+ *                   denotes the default graph. Per R2RML section 11.1 the emitted triples go
  *                   into the <em>union</em> of these graphs and the subject
  *                   map's graphs (not an override).
  */

@@ -32,7 +32,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
 
         List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }");
 
-        // Carol (id=3) has a NULL dept_id, so the join produces no triple for her.
+        // Carol's dept_id is NULL, so no triple for her
         assertRows(r,
                 row("<http://ex/emp/1>", "<http://ex/dept/10>"),
                 row("<http://ex/emp/2>", "<http://ex/dept/20>"));
@@ -61,7 +61,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
 
         List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:coord ?o }");
 
-        // Cell 102 references (9,9), absent from coord, so it yields no triple.
+        // cell 102 references (9,9), which is not in coord
         assertRows(r,
                 row("<http://ex/cell/100>", "<http://ex/coord/1>"),
                 row("<http://ex/cell/101>", "<http://ex/coord/2>"));

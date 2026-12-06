@@ -104,7 +104,7 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:termType has no effect on constant-valued maps")
     void constantTermTypeIsIgnored() throws Exception
     {
-        // t.book is only there to give the constant mapping a non-empty row source.
+        // t.book only provides rows for the constant mapping
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.book" ];
                       rr:subjectMap [ rr:constant ex:Subject; rr:termType rr:BlankNode ];

@@ -63,8 +63,7 @@ final class IriClassPicker
             String sample = single.prefix() + "0" + single.suffix();
             String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
 
-            // A template whose fixed text is not a valid IRI goes the checked way below, so that
-            // every generated term raises the data error R2RML requires.
+            // an invalid fixed text must raise the data error, so it goes the checked way
             if(engineType != null && isValidIri(prefix + "0" + single.suffix()))
             {
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();

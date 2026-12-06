@@ -28,9 +28,7 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
     @DisplayName("rr:sqlVersion on a base table is rejected as malformed")
     void sqlVersionOnBaseTableRejected()
     {
-        // rr:sqlVersion is only meaningful on an rr:sqlQuery view; combined with
-        // a plain rr:tableName it is malformed R2RML — a syntax error, not an
-        // unsupported-feature error.
+        // malformed, not unsupported: rr:sqlVersion belongs to R2RML views only
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.book"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
                       rr:subjectMap [ rr:template "http://ex/x/{isbn}" ].

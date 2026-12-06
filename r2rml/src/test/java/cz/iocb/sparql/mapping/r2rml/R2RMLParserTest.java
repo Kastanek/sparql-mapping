@@ -34,9 +34,6 @@ class R2RMLParserTest
     @Test
     void sqlQueryParsesToSqlQueryLogicalTable()
     {
-        // rr:sqlQuery is now a first-class parse result: it is only rejected at
-        // translation time (see sqlQueryTranslationRejected), because the
-        // limitation is engine-side, not a parser gap.
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1" ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
@@ -52,8 +49,7 @@ class R2RMLParserTest
     @Test
     void sqlVersionOnBaseTableRejected()
     {
-        // rr:sqlVersion is only meaningful on an rr:sqlQuery view; on a plain
-        // rr:tableName it is malformed.
+        // rr:sqlVersion belongs to R2RML views only
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
@@ -84,7 +80,7 @@ class R2RMLParserTest
     @Test
     void undefinedSqlVersionRejected()
     {
-        // R2RMLTC0003a: a view of an undefined SQL dialect cannot be interpreted.
+        // R2RMLTC0003a: undefined SQL version
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1"; rr:sqlVersion rr:SQL1979 ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
@@ -432,7 +428,7 @@ class R2RMLParserTest
     @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-" })
     void invalidLanguageTagsAreRejected(String tag)
     {
-        // R2RMLTC0015b: "english" is well-formed BCP 47 syntax but no registrable primary language subtag.
+        // R2RMLTC0015b: well-formed, but not a registrable primary subtag
         assertTrue(!R2RMLParser.isValidLanguageTag(tag), tag);
     }
 
@@ -931,7 +927,6 @@ class R2RMLParserTest
             tm1Preds.addAll(iris(pom.predicateMaps()));
         assertEquals(Set.of("http://example.com/ns#name", "http://example.com/ns#department"), tm1Preds);
 
-        // department POM should be a ref-object.
         var deptPom = tm1.predicateObjectMaps().stream()
                 .filter(p -> iris(p.predicateMaps()).contains("http://example.com/ns#department"))
                 .findFirst().orElseThrow();

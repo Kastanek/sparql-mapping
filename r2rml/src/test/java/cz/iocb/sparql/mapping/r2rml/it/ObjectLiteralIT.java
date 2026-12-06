@@ -38,7 +38,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
     static List<Arguments> naturalTypes()
     {
-        // column, expected XSD datatype, expected lexical value (null = don't assert value)
+        // column, datatype, lexical form (null = not checked)
         return List.of(
                 Arguments.of("c_smallint", XSD + "integer",  "7"),
                 Arguments.of("c_int",      XSD + "integer",  "42"),
@@ -389,7 +389,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("character columns of a view without a declared length or a collation map to strings")
     void viewCharacterColumnsWithoutLengthOrCollation() throws Exception
     {
-        // COALESCE over char(n) yields a bpchar without a length; "char" is a character type with no collation
+        // coalesce over char(n) gives bpchar without a length; "char" has no collation
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id, coalesce(code, free) AS code, flag FROM t.natural_more" ];
                       rr:subjectMap [ rr:template "http://ex/n/{id}" ];

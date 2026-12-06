@@ -96,7 +96,7 @@ class ColumnTypeResolver
         if(R2RMLSql.isCollatableSqlType(typeOf(table, name)))
             return R2RMLSql.codePointCollated(column);
 
-        // Only the name collides: the same value, as an expression the check passes by.
+        // only the name collides, a non-character column cannot be collated
         return R2RMLSql.expression(column.toString(), column.getType());
     }
 

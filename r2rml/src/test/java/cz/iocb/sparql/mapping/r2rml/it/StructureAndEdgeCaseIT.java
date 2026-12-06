@@ -63,7 +63,7 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
 
         List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:opt ?o }");
 
-        // id=2 has c_opt = NULL, so only id=1 produces a triple.
+        // c_opt of id 2 is NULL, so only id 1 has a triple
         assertRows(r, row("<http://ex/t/1>", "\"present\"" + STRING));
     }
 

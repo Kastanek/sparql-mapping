@@ -149,7 +149,7 @@ class LiteralClassPickerTest
             assertEquals(datatype, ((ValueColumn) mapping.columns().get(1)).getValue());
         }
 
-        // the lexical spaces R2RML's natural mappings use are guarded; others are kept unchecked
+        // the lexical spaces of the natural mappings are checked, others are not
         assertTrue(sql(picker, "v", XSD + "hexBinary", 0).contains("R2RML data error"));
         assertTrue(sql(picker, "v", XSD + "time", 0).contains("R2RML data error"));
         assertEquals("\"v\"", sql(picker, "v", XSD + "gYear", 0));

@@ -242,8 +242,7 @@ final class LiteralClassPicker
         if(literalClass instanceof DateTimeInZoneClass && sourceSqlType.equals("timestamp"))
             return R2RMLSql.expression(R2RMLSql.atUtc(R2RMLSql.sql(source)), targetType);
 
-        // A real widened to a double keeps the value the real denotes only through its shortest text form:
-        // (90.31::real)::float8 is 90.30999755859375.
+        // through text, as (90.31::real)::float8 is 90.30999755859375
         if(sourceSqlType.equals("float4") && targetType.equals(SqlType.FLOAT8))
             return R2RMLSql.expression(R2RMLSql.text(R2RMLSql.sql(source)), targetType);
 

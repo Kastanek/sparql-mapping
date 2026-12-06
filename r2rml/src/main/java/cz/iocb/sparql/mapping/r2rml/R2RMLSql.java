@@ -36,7 +36,7 @@ final class R2RMLSql
 
 
     /**
-     * Unicode ranges accepted by the existing R2RML IRI encoder without percent encoding.
+     * Unicode ranges that IRI templates keep without percent encoding.
      *
      * <p>These are the {@code ucschar} production of RFC 3987 section 2.2
      * (https://www.rfc-editor.org/rfc/rfc3987#section-2.2).
@@ -172,19 +172,18 @@ final class R2RMLSql
         {
             // 2020-01-01 10:00:00 -> 2020-01-01T10:00:00
             case "timestamp" -> "replace((" + columnSql + ")::varchar, ' ', 'T')";
-            // in UTC, with the Z zone designator
+            // UTC with Z
             case "timestamptz" ->
                 "(replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, ' ', 'T') || 'Z')";
-            // PostgreSQL writes t and f
+            // t/f -> true/false
             case "bool" ->
                 "(CASE WHEN " + columnSql + " THEN 'true' WHEN NOT " + columnSql + " THEN 'false' END)";
-            // XSD spells the special values INF, -INF and NaN
+            // XSD spelling of the special values
             case "float4", "float8" ->
                 "(CASE WHEN " + columnSql + " = 'Infinity'::float8 THEN 'INF' WHEN " + columnSql
                         + " = '-Infinity'::float8 THEN '-INF' WHEN " + columnSql
                         + " = 'NaN'::float8 THEN 'NaN' ELSE (" + columnSql + ")::varchar END)";
-            // in UTC, with the Z zone designator: PostgreSQL allows offsets that xsd:time cannot represent, such
-            // as +15 or +01:02:03
+            // UTC with Z, as PostgreSQL allows offsets like +15 or +01:02:03 that xsd:time does not
             case "timetz" -> "regexp_replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, '[+]00$', 'Z')";
             case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> text(columnSql);

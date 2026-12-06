@@ -63,7 +63,7 @@ class SqlQueryIT extends AbstractR2RMLIntegrationTest
     @DisplayName("a view that cannot stand in a subselect is rejected when the mapping is loaded")
     void viewThatCannotBeNestedRejected()
     {
-        // the comment keeps the semicolon from being the last character, so it is not dropped
+        // the semicolon is not last, so it is not dropped
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT isbn FROM t.book; -- every book" ];
                       rr:subjectMap [ rr:template "http://ex/book/{isbn}"; rr:class ex:Book ].

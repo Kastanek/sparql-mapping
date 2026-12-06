@@ -1,9 +1,6 @@
 name: CI
 
-# A feature branch is built once it has an open pull request, and not before.
-# Keeping `push` narrowed to main and tags is also what stops a PR branch from
-# firing `push` and `pull_request` for the same commit, which would run two
-# complete pipelines and bill both.
+# Branches are built through their pull requests; push builds only main and tags.
 on:
   push:
     branches: [main]
@@ -11,8 +8,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-# One pipeline per ref: pushing again cancels the previous run. Tag builds are
-# never cancelled -- a release must always finish.
+# A new push cancels the running pipeline of the ref, except for tags.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -20,20 +16,12 @@ concurrency:
 env:
   JAVA_VERSION: '25'
 
-  # sparql-engine:0.9.0-SNAPSHOT is not published to any repository, so CI has
-  # to build it from source before this project can resolve it.
+  # sparql-engine is not published, so it is built from this commit.
   ENGINE_REPO: idsm-src/sparql
-  # This is the actual pin. The POM's 0.9.0-SNAPSHOT does not identify an
-  # engine build -- SNAPSHOT is a mutable version, and every commit upstream
-  # produces an artifact by that same name. The commit below is what makes the
-  # pipeline reproducible, so bump it deliberately when moving to a newer
-  # engine, and rebuild your local ~/.m2 copy from the same commit.
   ENGINE_REF: ce4ebe02a57c24b597566395de1189160781f784
 
 jobs:
-  # Stage 1 -- build the engine dependency once and cache it. Every later job
-  # restores this cache instead of rebuilding: GitHub jobs each get a fresh VM,
-  # so without this the engine would be compiled three times over.
+  # Builds the engine once and caches it for the other jobs.
   build-engine:
     name: build engine
     runs-on: ubuntu-latest
@@ -61,15 +49,11 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      # -DskipTests: the engine's own suite needs Docker and is upstream's
-      # responsibility. We consume the engine here, we do not re-test it.
       - name: Install sparql-engine into the local repository
         if: steps.engine-cache.outputs.cache-hit != 'true'
         run: mvn -B -ntp -f sparql -pl engine -am install -DskipTests
 
-  # Stage 2a -- static checks. Compiles main *and* test sources with every
-  # javac lint category enabled and warnings promoted to errors. Both source
-  # sets are warning-free today, so this gate starts green.
+  # Compiles main and test sources with all lint warnings as errors.
   lint:
     name: lint
     needs: build-engine
@@ -85,8 +69,7 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
-      # Restored *after* setup-java, whose maven cache also covers ~/.m2 and
-      # could otherwise hand us a stale engine keyed on unchanged pom hashes.
+      # after setup-java, whose maven cache would restore an older engine
       - name: Restore engine artifacts
         uses: actions/cache/restore@v4
         with:
@@ -100,9 +83,7 @@ jobs:
           -Dmaven.compiler.compilerArgument=-Xlint:all
           -Dmaven.compiler.failOnWarning=true
 
-  # Stage 2b -- fast feedback: Docker-free unit tests only (Surefire).
-  # Overlaps with `verify` by design; this finishes in seconds while the
-  # integration suite is still building its container image.
+  # Unit tests only, no Docker.
   test:
     name: unit tests
     needs: build-engine
@@ -136,9 +117,7 @@ jobs:
           path: r2rml/target/surefire-reports/
           retention-days: 14
 
-  # Stage 2c -- the real gate: `verify` runs Failsafe, which boots a
-  # postgres:16-alpine + pgsparql container built from source via
-  # Testcontainers. Slow (the image build dominates), hence the long timeout.
+  # Unit and integration tests; the pgsparql image build takes most of the time.
   verify:
     name: integration tests
     needs: build-engine
@@ -174,10 +153,7 @@ jobs:
             r2rml/target/failsafe-reports/
           retention-days: 14
 
-  # Stage 3 -- on a v* tag only, publish a GitHub Release with the JARs
-  # attached. The repository is private, so the release page and its downloads
-  # are visible only to people with repository access. Nothing is pushed to a
-  # public package registry.
+  # On a v* tag, publishes a GitHub release with the JARs.
   publish:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -203,8 +179,7 @@ jobs:
           key: engine-${{ env.ENGINE_REF }}
           fail-on-cache-miss: true
 
-      # The tree carries 0.1.0-SNAPSHOT; tag v0.1.0 releases 0.1.0. The POMs
-      # are rewritten in the runner only -- nothing is committed back.
+      # tag v0.1.0 releases 0.1.0; the POMs are changed in the runner only
       - name: Derive release version from tag
         run: >
           mvn -B -ntp versions:set
@@ -212,7 +187,6 @@ jobs:
           -DprocessAllModules
           -DgenerateBackupPoms=false
 
-      # -DskipTests: lint, test and verify all passed on this commit already.
       - name: Build JARs
         run: |
           mvn -B -ntp -pl r2rml package -DskipTests

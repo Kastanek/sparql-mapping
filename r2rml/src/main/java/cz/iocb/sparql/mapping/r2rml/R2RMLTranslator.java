@@ -124,15 +124,11 @@ final class R2RMLTranslator
     {
         Map<String, Resolved> resolvedById = new HashMap<>();
 
-        // Every table is resolved before any term map is built, as ColumnTypeResolver.column
-        // reads a column by the collations of all the tables.
+        // all tables first, ColumnTypeResolver.column needs the collations of all of them
         Map<String, SourceTable> tables = new HashMap<>();
         for(TriplesMap tm : triplesMaps)
             tables.put(tm.id(), resolveTable(config, tm.logicalTable()));
 
-        // We need the full term mapping (not just its IriClass) because ref-object maps
-        // reuse the parent's subject mapping as-is, and bnode / column / constant
-        // subjects don't have a UserIriClass to share.
         for(TriplesMap tm : triplesMaps)
         {
             SourceTable table = tables.get(tm.id());
@@ -180,10 +176,6 @@ final class R2RMLTranslator
             PredicateObjectMap pom, List<TargetGraph> graphs, Map<String, Resolved> resolvedById)
             throws R2RMLParseException
     {
-        // Object mappings and reference-join columns are currently built inside this
-        // predicate x object x graph expansion. If translation becomes a bottleneck,
-        // prepare each object once (term mapping or resolved parent + JoinColumns) and
-        // reuse it here; addQuadMapping must still run for every combination.
         for(TargetPredicate predicate : targetPredicates(config, resolved.table(), pom.predicateMaps()))
             for(ObjectMapSpec object : pom.objects())
                 for(TargetGraph graph : graphs)
@@ -442,8 +434,7 @@ final class R2RMLTranslator
             return;
         }
 
-        // A blank node of a row-dependent graph carries the graph IRI, which the child row
-        // generates, but a join mapping takes the object from the parent table alone.
+        // the blank node would need the graph IRI of the child row, but its value comes from the parent table
         if(graph.sql() != null && parent.triplesMap().subject().termType() == TermType.BLANK_NODE)
             throw new R2RMLUnsupportedException("a referencing object map to the blank-node subjects of "
                     + parentId + " cannot be generated into a row-dependent graph (from " + child.triplesMap().id()
@@ -457,7 +448,7 @@ final class R2RMLTranslator
             parentCols.add(columnTypes.tableColumn(parentTable, SqlIdentifiers.parseColumnName(join.parentColumn())));
         }
 
-        // The graph and the predicate are generated from the child row, like the subject (R2RML section 8).
+        // graph and predicate come from the child row, like the subject
         List<JoinColumns> joinColumns = List.of(new JoinColumns(childCols, parentCols));
         config.addQuadMapping(List.of(childTable, parentTable), joinColumns, 0, graph.mapping(), 0, childSubject, 0,
                 predicate, 1, parentSubject, List.of(graph.conditions(), NO_CONDITIONS), List.of(true, true));

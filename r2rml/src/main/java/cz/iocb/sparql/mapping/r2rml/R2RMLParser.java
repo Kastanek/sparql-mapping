@@ -92,13 +92,12 @@ final class R2RMLParser
                 throw new R2RMLSyntaxException(
                         "rr:inverseExpression must not be empty (subject: " + owner + ")");
 
-            // R2RML 7.7 permits it only on column- or template-valued term maps.
+            // allowed on column- and template-valued term maps only (R2RML 7.7)
             if(!owner.hasProperty(R2RMLVocab.column) && !owner.hasProperty(R2RMLVocab.template))
                 throw new R2RMLSyntaxException("rr:inverseExpression requires a column-valued or "
                         + "template-valued term map (subject: " + owner + ")");
 
-            // Called for its cardinality check only: rr:inverseExpression is
-            // single-valued, so a repeated one is malformed.
+            // only checks that it is single-valued
             singleStatement(owner, R2RMLVocab.inverseExpression);
         }
     }
@@ -183,8 +182,7 @@ final class R2RMLParser
     {
         if(lt.hasProperty(R2RMLVocab.tableName))
         {
-            // rr:sqlVersion identifies the SQL dialect of an rr:sqlQuery view;
-            // it is meaningless on a base table.
+            // rr:sqlVersion belongs to R2RML views only
             if(lt.hasProperty(R2RMLVocab.sqlVersion))
                 throw new R2RMLSyntaxException(
                         "rr:sqlVersion requires rr:sqlQuery (subject: " + lt + ")");
@@ -217,7 +215,7 @@ final class R2RMLParser
 
         TermSource source = parseIriTermSource(sm, "rr:subjectMap");
 
-        // rr:termType has no effect on constant-valued term maps (R2RML 7.4).
+        // rr:termType does not apply to constant-valued term maps (R2RML 7.4)
         TermType termType = source instanceof TermSource.ConstantIri
                 ? TermType.IRI : parseTermType(sm, TermType.IRI);
 
@@ -280,8 +278,6 @@ final class R2RMLParser
 
     private PredicateObjectMap parsePredicateObjectMap(Resource pom) throws R2RMLParseException
     {
-        // A predicate-object map may carry several predicate maps and several
-        // object maps; the emitted triples are their cross product (R2RML §11.1).
         List<TermSource> predicates = parsePredicates(pom);
         List<ObjectMapSpec> objects = parseObjectMaps(pom);
         List<TermSource> graphs = parseGraphs(pom);
@@ -419,8 +415,7 @@ final class R2RMLParser
         language = language == null || language.isEmpty() ? null : language;
 
         String datatypeIri = literal.getDatatypeURI();
-        // Jena assigns xsd:string to plain literals. Preserve only explicitly
-        // meaningful datatypes here; rr:datatype is merged separately below.
+        // Jena types plain literals as xsd:string; rr:datatype is handled below
         if("http://www.w3.org/2001/XMLSchema#string".equals(datatypeIri) || language != null)
             datatypeIri = null;
 
@@ -430,8 +425,7 @@ final class R2RMLParser
 
     private TermType resolveObjectTermType(Resource om, TermSource source) throws R2RMLSyntaxException
     {
-        // Constant-valued term maps derive their RDF term kind from rr:constant;
-        // an rr:termType annotation on them is ignored by definition.
+        // a constant decides its own term type, rr:termType is ignored
         if(source instanceof TermSource.ConstantIri)
             return TermType.IRI;
         if(source instanceof TermSource.ConstantLiteral)

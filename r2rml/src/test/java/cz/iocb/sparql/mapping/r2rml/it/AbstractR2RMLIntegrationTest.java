@@ -40,7 +40,7 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
  */
 abstract class AbstractR2RMLIntegrationTest
 {
-    /** Prefixes shared by the inline mappings; matches the unit tests style. */
+    /** Prefixes shared by the inline mappings. */
     protected static final String PREFIXES = """
             @prefix rr:  <http://www.w3.org/ns/r2rml#>.
             @prefix ex:  <http://example.com/ns#>.
@@ -199,7 +199,6 @@ abstract class AbstractR2RMLIntegrationTest
     }
 
 
-    // ----- assertion helpers --------------------------------------------------
 
     /** One expected row, as canonical node strings. */
     protected static List<String> row(String... cells)
