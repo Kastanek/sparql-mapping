@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.rdf.LangStringLiteral;
 import cz.iocb.sparql.engine.rdf.RdfTerm;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
@@ -21,18 +22,40 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
 
 
-    /** Map one column of t.types as an object literal and return the value for row id=1. */
-    private static RdfTerm objectFor(String column, String extraObjectProps) throws Exception
+    private static final String OBJECT_QUERY = EX + "SELECT ?o WHERE { <http://ex/t/1> ex:v ?o }";
+
+
+    /** A mapping of one column of t.types as an object literal. */
+    private static String objectMapping(String column, String extraObjectProps)
     {
-        String ttl = PREFIXES + ("""
+        return PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "t.types" ];
                       rr:subjectMap [ rr:template "http://ex/t/{id}" ];
                       rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "%s" %s ] ].
                 """).formatted(column, extraObjectProps);
+    }
 
-        List<List<RdfTerm>> r = loadAndQueryTerms(ttl, EX + "SELECT ?o WHERE { <http://ex/t/1> ex:v ?o }");
+
+    /** Map one column of t.types as an object literal and return the value for row id=1. */
+    private static RdfTerm objectFor(String column, String extraObjectProps) throws Exception
+    {
+        List<List<RdfTerm>> r = loadAndQueryTerms(objectMapping(column, extraObjectProps), OBJECT_QUERY);
         assertEquals(1, r.size(), "exactly one object expected for the id=1 subject");
         return r.get(0).get(0);
+    }
+
+
+    /**
+     * Asserts that the mapping of {@link #objectFor} loads, as a data error does not make a mapping invalid, and that
+     * generating the object raises the data error of an ill-typed literal of the datatype.
+     */
+    private static void assertDataError(String column, String extraObjectProps, String datatype) throws Exception
+    {
+        SparqlDatabaseConfiguration config = load(objectMapping(column, extraObjectProps));
+
+        Exception ex = assertThrows(Exception.class, () -> terms(config, OBJECT_QUERY));
+        assertTrue(causeMessages(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + datatype + ">"),
+                () -> "message: " + causeMessages(ex));
     }
 
 
@@ -118,21 +141,9 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
     @Test
     @DisplayName("rr:datatype xsd:integer on a fractional numeric value raises a data error")
-    void datatypeIntegerOnFractionalColumnRaisesADataError()
+    void datatypeIntegerOnFractionalColumnRaisesADataError() throws Exception
     {
-        Exception ex = assertThrows(Exception.class, () -> objectFor("c_numeric", "; rr:datatype xsd:integer"));
-
-        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "integer>"),
-                () -> "message: " + rootMessage(ex));
-    }
-
-
-    private static String rootMessage(Throwable t)
-    {
-        StringBuilder all = new StringBuilder();
-        for(Throwable c = t; c != null; c = c.getCause())
-            all.append(c.getMessage()).append('\n');
-        return all.toString();
+        assertDataError("c_numeric", "; rr:datatype xsd:integer", "integer");
     }
 
 
@@ -193,12 +204,9 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
     @Test
     @DisplayName("a timestamp-to-date override raises a data error")
-    void datatypeDateOnTimestampRaisesADataError()
+    void datatypeDateOnTimestampRaisesADataError() throws Exception
     {
-        Exception ex = assertThrows(Exception.class, () -> objectFor("c_ts", "; rr:datatype xsd:date"));
-
-        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "date>"),
-                () -> "message: " + rootMessage(ex));
+        assertDataError("c_ts", "; rr:datatype xsd:date", "date");
     }
 
 
@@ -206,10 +214,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     @DisplayName("an ill-typed xsd:hexBinary override raises a data error")
     void datatypeHexBinaryRaisesADataErrorWhenIllTyped() throws Exception
     {
-        Exception ex = assertThrows(Exception.class, () -> objectFor("c_bad_hex", "; rr:datatype xsd:hexBinary"));
-
-        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "hexBinary>"),
-                () -> "message: " + rootMessage(ex));
+        assertDataError("c_bad_hex", "; rr:datatype xsd:hexBinary", "hexBinary");
 
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id, c_bad_hex FROM t.types WHERE id = 2" ];
@@ -224,12 +229,9 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
     @Test
     @DisplayName("xsd:boolean on a non-boolean string raises a data error")
-    void datatypeBooleanOnCharacterStorageRaisesADataError()
+    void datatypeBooleanOnCharacterStorageRaisesADataError() throws Exception
     {
-        Exception ex = assertThrows(Exception.class, () -> objectFor("c_varchar", "; rr:datatype xsd:boolean"));
-
-        assertTrue(rootMessage(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + "boolean>"),
-                () -> "message: " + rootMessage(ex));
+        assertDataError("c_varchar", "; rr:datatype xsd:boolean", "boolean");
     }
 
 
