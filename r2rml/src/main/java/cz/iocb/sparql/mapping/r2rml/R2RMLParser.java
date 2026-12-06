@@ -31,10 +31,9 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  * Parses an R2RML Turtle document into immutable {@link TriplesMap} records
  * mirroring the R2RML specification.
  *
- * <p>Three document-wide scans run before any triples map is built, because they
+ * <p>Two document-wide scans run before any triples map is built, because they
  * inspect nodes that per-map parsing never reaches: {@link #scanInverseExpressions}
- * validates the optional {@code rr:inverseExpression} hints,
- * {@link #scanForUnsupported} rejects non-constant graph maps, and
+ * validates the optional {@code rr:inverseExpression} hints, and
  * {@link #scanForMalformedLogicalTable} rejects logical tables that name neither
  * or both of {@code rr:tableName} and {@code rr:sqlQuery}.
  */
@@ -72,7 +71,6 @@ final class R2RMLParser
     List<TriplesMap> parse(Model model) throws R2RMLParseException
     {
         scanInverseExpressions(model);
-        scanForUnsupported(model);
         scanForMalformedLogicalTable(model);
 
         return collectTriplesMaps(model);
@@ -94,40 +92,16 @@ final class R2RMLParser
                 throw new R2RMLSyntaxException(
                         "rr:inverseExpression must not be empty (subject: " + owner + ")");
 
-            // R2RML 7.7 permits it only on column- or template-valued term maps.
+            // allowed on column- and template-valued term maps only (R2RML 7.7)
             if(!owner.hasProperty(R2RMLVocab.column) && !owner.hasProperty(R2RMLVocab.template))
                 throw new R2RMLSyntaxException("rr:inverseExpression requires a column-valued or "
                         + "template-valued term map (subject: " + owner + ")");
 
-            // Called for its cardinality check only: rr:inverseExpression is
-            // single-valued, so a repeated one is malformed.
+            // only checks that it is single-valued
             singleStatement(owner, R2RMLVocab.inverseExpression);
         }
     }
 
-
-    private void scanForUnsupported(Model model) throws R2RMLUnsupportedException
-    {
-        // Non-constant graph maps — engine QuadMapping only supports constant
-        // graphs. A graphMap node with rr:template or rr:column instead of
-        // rr:constant is a non-constant graph map. A graph map hanging off an
-        // object map is skipped here: R2RML does not allow one there at all, so
-        // parseObjectMaps reports it as malformed rather than as unsupported.
-        for(Statement statement : statements(model, R2RMLVocab.graphMap, null))
-        {
-            RDFNode value = statement.getObject();
-
-            if(!value.isResource())
-                continue;
-
-            Resource graphMap = value.asResource();
-            if((graphMap.hasProperty(R2RMLVocab.template) || graphMap.hasProperty(R2RMLVocab.column))
-                    && !model.contains(null, R2RMLVocab.objectMap, statement.getSubject()))
-                throw new R2RMLUnsupportedException(
-                        "non-constant rr:graphMap (rr:template / rr:column) is not supported (subject: "
-                                + statement.getSubject() + ")");
-        }
-    }
 
 
     private void scanForMalformedLogicalTable(Model model) throws R2RMLSyntaxException
@@ -208,8 +182,7 @@ final class R2RMLParser
     {
         if(lt.hasProperty(R2RMLVocab.tableName))
         {
-            // rr:sqlVersion identifies the SQL dialect of an rr:sqlQuery view;
-            // it is meaningless on a base table.
+            // rr:sqlVersion belongs to R2RML views only
             if(lt.hasProperty(R2RMLVocab.sqlVersion))
                 throw new R2RMLSyntaxException(
                         "rr:sqlVersion requires rr:sqlQuery (subject: " + lt + ")");
@@ -224,6 +197,9 @@ final class R2RMLParser
         {
             if(!version.isURIResource())
                 throw new R2RMLSyntaxException("rr:sqlVersion must be an IRI (subject: " + lt + ")");
+            if(!R2RMLVocab.SQL_VERSIONS.contains(version.asResource().getURI()))
+                throw new R2RMLSyntaxException("undefined SQL version identifier <" + version.asResource().getURI()
+                        + "> (subject: " + lt + ")");
             sqlVersions.add(version.asResource().getURI());
         }
 
@@ -237,9 +213,9 @@ final class R2RMLParser
         if(sm == null)
             throw new R2RMLSyntaxException("rr:subjectMap / rr:subject missing on " + tm);
 
-        TermSource source = parseSubjectSource(sm);
+        TermSource source = parseIriTermSource(sm, "rr:subjectMap");
 
-        // rr:termType has no effect on constant-valued term maps (R2RML 7.4).
+        // rr:termType does not apply to constant-valued term maps (R2RML 7.4)
         TermType termType = source instanceof TermSource.ConstantIri
                 ? TermType.IRI : parseTermType(sm, TermType.IRI);
 
@@ -255,26 +231,27 @@ final class R2RMLParser
             classes.add(value.asResource().getURI());
         }
 
-        List<String> graphIris = parseGraphs(sm);
-
-        return new SubjectMap(termType, source, classes, graphIris);
+        return new SubjectMap(termType, source, classes, parseGraphs(sm));
     }
 
 
-    private TermSource parseSubjectSource(Resource subjectMap) throws R2RMLSyntaxException
+    /**
+     * Reads the value source of a term map that may generate IRIs: exactly one of {@code rr:template},
+     * {@code rr:column} and an IRI-valued {@code rr:constant}.
+     */
+    private static TermSource parseIriTermSource(Resource map, String name) throws R2RMLSyntaxException
     {
-        String template = optionalString(subjectMap, R2RMLVocab.template);
-        String column = optionalString(subjectMap, R2RMLVocab.column);
-        RDFNode constant = optionalNode(subjectMap, R2RMLVocab.constant);
+        String template = optionalString(map, R2RMLVocab.template);
+        String column = optionalString(map, R2RMLVocab.column);
+        RDFNode constant = optionalNode(map, R2RMLVocab.constant);
 
         if(constant != null && !constant.isURIResource())
-            throw new R2RMLSyntaxException(
-                    "rr:subjectMap rr:constant must be an IRI (subject: " + subjectMap + ")");
+            throw new R2RMLSyntaxException(name + " rr:constant must be an IRI (subject: " + map + ")");
 
         int sourceCount = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constant != null ? 1 : 0);
         if(sourceCount != 1)
-            throw new R2RMLSyntaxException("rr:subjectMap must specify exactly one of rr:template, rr:column, "
-                    + "rr:constant (subject: " + subjectMap + ")");
+            throw new R2RMLSyntaxException(name + " must specify exactly one of rr:template, rr:column, "
+                    + "rr:constant (subject: " + map + ")");
 
         if(template != null)
             return new TermSource.Template(template);
@@ -284,53 +261,49 @@ final class R2RMLParser
     }
 
 
+    /**
+     * Reads a predicate or graph map, which generates IRIs only (R2RML sections 6.3 and 9): a template or column
+     * map may state rr:termType rr:IRI, nothing else.
+     */
+    private static TermSource parseIriTermMap(Resource map, String name) throws R2RMLSyntaxException
+    {
+        TermSource source = parseIriTermSource(map, name);
+
+        if(!(source instanceof TermSource.ConstantIri) && parseTermType(map, TermType.IRI) != TermType.IRI)
+            throw new R2RMLSyntaxException(name + " rr:termType must be rr:IRI (subject: " + map + ")");
+
+        return source;
+    }
+
+
     private PredicateObjectMap parsePredicateObjectMap(Resource pom) throws R2RMLParseException
     {
-        // A predicate-object map may carry several predicate maps and several
-        // object maps; the emitted triples are their cross product (R2RML §11.1).
-        List<String> predicates = parsePredicates(pom);
+        List<TermSource> predicates = parsePredicates(pom);
         List<ObjectMapSpec> objects = parseObjectMaps(pom);
-        List<String> graphIris = parseGraphs(pom);
+        List<TermSource> graphs = parseGraphs(pom);
 
-        return new PredicateObjectMap(predicates, objects, graphIris);
+        return new PredicateObjectMap(predicates, objects, graphs);
     }
 
 
     /**
-     * Collects every predicate IRI on {@code pom}, accepting both the shortcut
-     * {@code rr:predicate <IRI>} and the verbose {@code rr:predicateMap [ rr:constant <IRI> ]}.
-     * A predicate map is a general term map, so {@code rr:column} and
-     * {@code rr:template} are valid R2RML — but the engine's predicate position
-     * is a {@code ConstantIriMapping}, so they are reported as unsupported
-     * rather than as malformed.
+     * Collects every predicate map on {@code pom}: the shortcut {@code rr:predicate <IRI>} and the verbose
+     * {@code rr:predicateMap}, a general term map generating IRIs from {@code rr:constant}, {@code rr:column} or
+     * {@code rr:template}.
      */
-    private List<String> parsePredicates(Resource pom) throws R2RMLParseException
+    private List<TermSource> parsePredicates(Resource pom) throws R2RMLParseException
     {
-        List<String> predicates = new ArrayList<>();
+        List<TermSource> predicates = new ArrayList<>();
 
         for(RDFNode predicate : values(pom, R2RMLVocab.predicate))
         {
             if(!predicate.isURIResource())
                 throw new R2RMLSyntaxException("rr:predicate must be an IRI (subject: " + pom + ")");
-            predicates.add(predicate.asResource().getURI());
+            predicates.add(new TermSource.ConstantIri(predicate.asResource().getURI()));
         }
 
         for(RDFNode predicateMap : values(pom, R2RMLVocab.predicateMap))
-        {
-            Resource pm = resourceOf(predicateMap, "rr:predicateMap", pom);
-
-            if(pm.hasProperty(R2RMLVocab.column) || pm.hasProperty(R2RMLVocab.template))
-                throw new R2RMLUnsupportedException("non-constant rr:predicateMap (rr:column / rr:template) is "
-                        + "not supported: the engine's predicate position is a constant IRI (subject: " + pm + ")");
-
-            RDFNode constant = optionalNode(pm, R2RMLVocab.constant);
-            if(constant == null)
-                throw new R2RMLSyntaxException("rr:predicateMap must specify exactly one of rr:constant, "
-                        + "rr:column, rr:template (subject: " + pm + ")");
-            if(!constant.isURIResource())
-                throw new R2RMLSyntaxException("rr:predicateMap rr:constant must be an IRI (subject: " + pm + ")");
-            predicates.add(constant.asResource().getURI());
-        }
+            predicates.add(parseIriTermMap(resourceOf(predicateMap, "rr:predicateMap", pom), "rr:predicateMap"));
 
         if(predicates.isEmpty())
             throw new R2RMLSyntaxException(
@@ -442,8 +415,7 @@ final class R2RMLParser
         language = language == null || language.isEmpty() ? null : language;
 
         String datatypeIri = literal.getDatatypeURI();
-        // Jena assigns xsd:string to plain literals. Preserve only explicitly
-        // meaningful datatypes here; rr:datatype is merged separately below.
+        // Jena types plain literals as xsd:string; rr:datatype is handled below
         if("http://www.w3.org/2001/XMLSchema#string".equals(datatypeIri) || language != null)
             datatypeIri = null;
 
@@ -453,8 +425,7 @@ final class R2RMLParser
 
     private TermType resolveObjectTermType(Resource om, TermSource source) throws R2RMLSyntaxException
     {
-        // Constant-valued term maps derive their RDF term kind from rr:constant;
-        // an rr:termType annotation on them is ignored by definition.
+        // a constant decides its own term type, rr:termType is ignored
         if(source instanceof TermSource.ConstantIri)
             return TermType.IRI;
         if(source instanceof TermSource.ConstantLiteral)
@@ -480,11 +451,27 @@ final class R2RMLParser
         }
 
         String language = optionalString(om, R2RMLVocab.language);
-        if(language != null && !LangTagX.checkLanguageTag(language))
+        if(language != null && !isValidLanguageTag(language))
             throw new R2RMLSyntaxException(
-                    "rr:language \"" + language + "\" is not a well-formed language tag (subject: " + om + ")");
+                    "rr:language \"" + language + "\" is not a valid language tag (subject: " + om + ")");
 
         return new LiteralAnnotations(datatypeIri, language);
+    }
+
+
+    /**
+     * A valid BCP 47 language tag, as R2RML section 7.5 requires: well-formed, and with a primary language subtag
+     * that can be registered. BCP 47 reserves the four-letter subtags, and the registry holds no subtag of five to
+     * eight letters, so a tag like {@code "english"} is well-formed but not valid (R2RMLTC0015b). The private-use
+     * {@code x-} and grandfathered {@code i-} prefixes are valid as well.
+     */
+    static boolean isValidLanguageTag(String tag)
+    {
+        if(!LangTagX.checkLanguageTag(tag))
+            return false;
+
+        String primary = tag.split("-", 2)[0];
+        return primary.length() <= 3 || primary.equalsIgnoreCase("x") || primary.equalsIgnoreCase("i");
     }
 
 
@@ -618,34 +605,23 @@ final class R2RMLParser
 
 
     /**
-     * Collects every graph IRI declared on {@code owner}, accepting both the
-     * shortcut {@code rr:graph <IRI>} and the verbose
-     * {@code rr:graphMap [ rr:constant <IRI> ]} (non-constant {@code rr:graphMap}
-     * is rejected earlier by {@link #scanForUnsupported}). Both are repeatable.
-     * {@code rr:defaultGraph} is recorded as a {@code null} element. An empty
-     * result means no graph map was given.
+     * Collects every graph map declared on {@code owner}: the shortcut {@code rr:graph <IRI>} and the verbose
+     * {@code rr:graphMap}, a general term map generating IRIs. Both are repeatable; {@code rr:defaultGraph} stays the
+     * constant it is. An empty result means no graph map was given.
      */
-    private static List<String> parseGraphs(Resource owner) throws R2RMLSyntaxException
+    private static List<TermSource> parseGraphs(Resource owner) throws R2RMLSyntaxException
     {
-        List<String> graphs = new ArrayList<>();
+        List<TermSource> graphs = new ArrayList<>();
 
         for(RDFNode graph : values(owner, R2RMLVocab.graph))
         {
             if(!graph.isURIResource())
                 throw new R2RMLSyntaxException("rr:graph must be an IRI (subject: " + owner + ")");
-            graphs.add(graph.asResource().equals(R2RMLVocab.defaultGraph) ? null : graph.asResource().getURI());
+            graphs.add(new TermSource.ConstantIri(graph.asResource().getURI()));
         }
 
         for(RDFNode value : values(owner, R2RMLVocab.graphMap))
-        {
-            Resource graphMap = resourceOf(value, "rr:graphMap", owner);
-            RDFNode constant = optionalNode(graphMap, R2RMLVocab.constant);
-            if(constant == null || !constant.isURIResource())
-                throw new R2RMLSyntaxException(
-                        "rr:graphMap must contain rr:constant <IRI> (subject: " + graphMap + ")");
-            graphs.add(constant.asResource().equals(R2RMLVocab.defaultGraph)
-                    ? null : constant.asResource().getURI());
-        }
+            graphs.add(parseIriTermMap(resourceOf(value, "rr:graphMap", owner), "rr:graphMap"));
 
         return graphs;
     }

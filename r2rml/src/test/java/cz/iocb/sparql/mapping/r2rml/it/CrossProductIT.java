@@ -3,11 +3,10 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 
 
 /**
- * End-to-end coverage for the predicate x object cross product (R2RML §11.1)
+ * End-to-end coverage for the predicate x object cross product (R2RML section 11.1)
  * and the graph union of subject-map and predicate-object-map graphs.
  */
 @DisplayName("R2RML predicate/object cross product & graph union")
@@ -26,8 +25,8 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        // Both predicates must relate the subject to the same object value.
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        // both predicates relate the subject to the same object
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?p WHERE { <http://ex/book/isbn-1> ?p \"Refactoring\" }");
 
         assertRows(r, row("<http://example.com/ns#title>"), row("<http://example.com/ns#label>"));
@@ -48,7 +47,7 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?o WHERE { <http://ex/book/isbn-1> ex:field ?o }");
 
         assertRows(r, row("\"isbn-1\"" + STRING), row("\"Refactoring\"" + STRING));
@@ -69,8 +68,8 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        // 2 predicates x 2 object maps = 4 triples for isbn-1.
-        List<List<RdfNode>> r = loadAndQuery(ttl,
+        // 2 predicates x 2 object maps = 4 triples for isbn-1
+        List<List<String>> r = loadAndQuery(ttl,
                 EX + "SELECT ?p ?o WHERE { <http://ex/book/isbn-1> ?p ?o }");
 
         assertRows(r,
@@ -95,7 +94,7 @@ class CrossProductIT extends AbstractR2RMLIntegrationTest
                       ].
                 """;
 
-        // The triple must appear in BOTH the subject-map graph and the POM graph.
+        // in both the subject map graph and the predicate-object map graph
         assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { GRAPH ex:sg { ?s ex:title ?o } }"),
                 row("\"Refactoring\"" + STRING), row("\"SICP\"" + STRING));
 

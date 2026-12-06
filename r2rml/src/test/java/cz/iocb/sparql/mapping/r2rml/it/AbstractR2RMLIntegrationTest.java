@@ -15,9 +15,13 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.utility.DockerImageName;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
-import cz.iocb.sparql.engine.request.BNode;
+import cz.iocb.sparql.engine.rdf.BlankNode;
+import cz.iocb.sparql.engine.rdf.DirLangStringLiteral;
+import cz.iocb.sparql.engine.rdf.Iri;
+import cz.iocb.sparql.engine.rdf.LangStringLiteral;
+import cz.iocb.sparql.engine.rdf.RdfTerm;
+import cz.iocb.sparql.engine.rdf.TypedLiteral;
 import cz.iocb.sparql.engine.request.Engine;
-import cz.iocb.sparql.engine.request.RdfNode;
 import cz.iocb.sparql.engine.request.Request;
 import cz.iocb.sparql.engine.request.Result;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
@@ -36,7 +40,7 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
  */
 abstract class AbstractR2RMLIntegrationTest
 {
-    /** Prefixes shared by the inline mappings; matches the unit tests style. */
+    /** Prefixes shared by the inline mappings. */
     protected static final String PREFIXES = """
             @prefix rr:  <http://www.w3.org/ns/r2rml#>.
             @prefix ex:  <http://example.com/ns#>.
@@ -102,34 +106,56 @@ abstract class AbstractR2RMLIntegrationTest
     }
 
 
-    /** Run a SPARQL query and return the rows as canonical {@link RdfNode} lists. */
-    protected static List<List<RdfNode>> rows(SparqlDatabaseConfiguration config, String sparql) throws Exception
+    /** Run a SPARQL query and return the rows as canonical term strings (see {@link #format}). */
+    protected static List<List<String>> rows(SparqlDatabaseConfiguration config, String sparql) throws Exception
     {
         Engine engine = new Engine(config);
 
-        try(Request request = engine.getRequest())
+        try(Request request = engine.getRequest(); Result result = request.execute(sparql))
         {
-            return collect(request.execute(sparql));
+            return collect(result);
         }
     }
 
 
+    /** Run a SPARQL query and return the rows as the engine's result terms. */
+    protected static List<List<RdfTerm>> terms(SparqlDatabaseConfiguration config, String sparql) throws Exception
+    {
+        Engine engine = new Engine(config);
+
+        try(Request request = engine.getRequest(); Result result = request.execute(sparql))
+        {
+            List<List<RdfTerm>> rows = new ArrayList<>();
+            while(result.next())
+                rows.add(Arrays.asList(result.getRow()));
+            return rows;
+        }
+    }
+
+
+    /** Load the mapping and run the query, returning the result terms. */
+    protected static List<List<RdfTerm>> loadAndQueryTerms(String turtle, String sparql) throws Exception
+    {
+        return terms(load(turtle), sparql);
+    }
+
+
     /** Load the mapping and run the query in one step. */
-    protected static List<List<RdfNode>> loadAndQuery(String turtle, String sparql) throws Exception
+    protected static List<List<String>> loadAndQuery(String turtle, String sparql) throws Exception
     {
         return rows(load(turtle), sparql);
     }
 
 
-    protected static List<List<RdfNode>> loadAndQuery(String turtle, String baseIri, String sparql) throws Exception
+    protected static List<List<String>> loadAndQuery(String turtle, String baseIri, String sparql) throws Exception
     {
         return rows(load(turtle, baseIri), sparql);
     }
 
 
-    private static List<List<RdfNode>> collect(Result it) throws java.sql.SQLException
+    private static List<List<String>> collect(Result it) throws java.sql.SQLException
     {
-        List<List<RdfNode>> result = new ArrayList<>();
+        List<List<String>> result = new ArrayList<>();
 
         if(it.getHeads().isEmpty())
         {
@@ -139,24 +165,40 @@ abstract class AbstractR2RMLIntegrationTest
         else
         {
             while(it.next())
-            {
-                RdfNode[] row = it.getRow();
-
-                // Blank-node labels are non-deterministic; normalise to a stable
-                // marker so expected values can mention them by shape ("_:").
-                for(int i = 0; i < row.length; i++)
-                    if(row[i] instanceof BNode)
-                        row[i] = new BNode("");
-
-                result.add(Arrays.asList(row));
-            }
+                result.add(Arrays.stream(it.getRow()).map(AbstractR2RMLIntegrationTest::format).toList());
         }
 
         return result;
     }
 
 
-    // ----- assertion helpers --------------------------------------------------
+    /**
+     * N-Triples-like canonical form of a result term; an unbound value is {@code UNBOUND}. Blank-node labels are
+     * non-deterministic, so they are normalised to a stable marker and expected values mention them by shape
+     * ({@code "_:"}).
+     */
+    protected static String format(RdfTerm term)
+    {
+        return switch(term)
+        {
+            case null -> "UNBOUND";
+            case Iri iri -> "<" + iri.getValue() + ">";
+            case BlankNode ignored -> "_:";
+            case DirLangStringLiteral literal -> quote(literal.getValue()) + "@" + literal.getTag() + "--"
+                    + literal.getDirection().toString().toLowerCase(java.util.Locale.ROOT);
+            case LangStringLiteral literal -> quote(literal.getValue()) + "@" + literal.getTag();
+            case TypedLiteral literal -> quote(literal.getValue()) + "^^<" + literal.getType().getValue() + ">";
+            default -> throw new IllegalArgumentException("unexpected result term " + term);
+        };
+    }
+
+
+    private static String quote(String value)
+    {
+        return "\"" + value.replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\"";
+    }
+
+
 
     /** One expected row, as canonical node strings. */
     protected static List<String> row(String... cells)
@@ -171,36 +213,23 @@ abstract class AbstractR2RMLIntegrationTest
     }
 
 
-    private static List<String> project(List<RdfNode> row)
-    {
-        List<String> cells = new ArrayList<>(row.size());
-        for(RdfNode n : row)
-            cells.add(n == null ? "UNBOUND" : n.toString());
-        return cells;
-    }
-
-
     /** Assert the query result equals the given rows, in any order. */
     @SafeVarargs
-    protected static void assertRows(List<List<RdfNode>> actual, List<String>... expected)
+    protected static void assertRows(List<List<String>> actual, List<String>... expected)
     {
-        List<List<String>> projected = new ArrayList<>();
-        for(List<RdfNode> r : actual)
-            projected.add(project(r));
-
         if(expected.length == 0)
-            assertThat(projected, empty());
+            assertThat(actual, empty());
         else
-            assertThat(projected, containsInAnyOrder(expected));
+            assertThat(actual, containsInAnyOrder(expected));
     }
 
 
     /** Project a single-column result to a flat list of canonical strings. */
-    protected static List<String> column(List<List<RdfNode>> actual)
+    protected static List<String> column(List<List<String>> actual)
     {
         List<String> values = new ArrayList<>();
-        for(List<RdfNode> r : actual)
-            values.add(r.get(0) == null ? "UNBOUND" : r.get(0).toString());
+        for(List<String> r : actual)
+            values.add(r.get(0));
         return values;
     }
 }

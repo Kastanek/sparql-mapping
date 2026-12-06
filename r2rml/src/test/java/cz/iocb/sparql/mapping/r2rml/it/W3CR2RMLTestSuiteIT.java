@@ -46,18 +46,19 @@ import org.apache.tomcat.jdbc.pool.PoolProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
+import org.opentest4j.AssertionFailedError;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
-import cz.iocb.sparql.engine.request.BNode;
+import cz.iocb.sparql.engine.rdf.BlankNode;
+import cz.iocb.sparql.engine.rdf.Iri;
+import cz.iocb.sparql.engine.rdf.LangStringLiteral;
+import cz.iocb.sparql.engine.rdf.RdfTerm;
+import cz.iocb.sparql.engine.rdf.TypedLiteral;
+import cz.iocb.sparql.engine.rdf.Variable;
 import cz.iocb.sparql.engine.request.Engine;
-import cz.iocb.sparql.engine.request.IriNode;
-import cz.iocb.sparql.engine.request.LanguageTaggedLiteral;
-import cz.iocb.sparql.engine.request.LiteralNode;
-import cz.iocb.sparql.engine.request.RdfNode;
 import cz.iocb.sparql.engine.request.Request;
 import cz.iocb.sparql.engine.request.Result;
-import cz.iocb.sparql.engine.request.TypedLiteral;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
 
 
@@ -124,7 +125,14 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
                     String reason = KNOWN_UNSUPPORTED.getProperty(testCase.identifier());
                     assumeTrue(strict || reason == null,
                             () -> "known unsupported: " + reason + " (rerun with -Dr2rml.w3c.strict=true)");
-                    execute(testCase);
+                    try
+                    {
+                        execute(testCase);
+                    }
+                    catch(AssertionFailedError e)
+                    {
+                        throw new AssertionFailedError(testCase.identifier() + ": " + e.getMessage(), e);
+                    }
                 }));
     }
 
@@ -209,9 +217,9 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
 
         while(result.next())
         {
-            Node graph = namedGraph ? jenaNode(result.get("g")) : Quad.defaultGraphNodeGenerated;
-            Quad quad = new Quad(graph, jenaNode(result.get("s")), jenaNode(result.get("p")),
-                    jenaNode(result.get("o")));
+            Node graph = namedGraph ? jenaNode(result.get(new Variable("g"))) : Quad.defaultGraphNodeGenerated;
+            Quad quad = new Quad(graph, jenaNode(result.get(new Variable("s"))), jenaNode(result.get(new Variable("p"))),
+                    jenaNode(result.get(new Variable("o"))));
 
             if(!seen.add(quad))
                 duplicates.add(quad);
@@ -224,25 +232,17 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
     }
 
 
-    private static Node jenaNode(RdfNode node)
+    private static Node jenaNode(RdfTerm term)
     {
-        if(node instanceof IriNode)
-            return NodeFactory.createURI(node.getValue());
-
-        if(node instanceof BNode)
-            return NodeFactory.createBlankNode(node.getValue());
-
-        if(node instanceof LanguageTaggedLiteral literal)
-            return NodeFactory.createLiteralLang(literal.getValue(), literal.getLanguage());
-
-        if(node instanceof TypedLiteral literal)
-            return NodeFactory.createLiteralDT(literal.getValue(),
-                    TypeMapper.getInstance().getSafeTypeByName(literal.getDatatype().getValue()));
-
-        if(node instanceof LiteralNode)
-            return NodeFactory.createLiteralString(node.getValue());
-
-        throw new IllegalArgumentException("unknown engine RDF node " + node.getClass().getName());
+        return switch(term)
+        {
+            case Iri iri -> NodeFactory.createURI(iri.getValue());
+            case BlankNode node -> NodeFactory.createBlankNode(node.getLabel());
+            case LangStringLiteral literal -> NodeFactory.createLiteralLang(literal.getValue(), literal.getTag());
+            case TypedLiteral literal -> NodeFactory.createLiteralDT(literal.getValue(),
+                    TypeMapper.getInstance().getSafeTypeByName(literal.getType().getValue()));
+            default -> throw new IllegalArgumentException("unknown engine RDF term " + term.getClass().getName());
+        };
     }
 
 

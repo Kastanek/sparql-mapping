@@ -5,16 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.DatabaseTable;
+import cz.iocb.sparql.engine.database.SourceTable;
 
 
 class R2RMLTemplateTest
 {
-    private static final Table TABLE = new Table("s", "t");
+    private static final SourceTable TABLE = new DatabaseTable("s", "t");
 
 
     @Test
@@ -23,7 +23,7 @@ class R2RMLTemplateTest
         R2RMLTemplate template = R2RMLTemplate.parse("literal\\{brace\\}\\\\tail");
 
         assertEquals(0, template.columns().size());
-        assertEquals("('literal{brace}\\tail'::varchar)::varchar",
+        assertEquals("(('literal{brace}\\tail'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
@@ -34,7 +34,7 @@ class R2RMLTemplateTest
         R2RMLTemplate template = R2RMLTemplate.parse("constant");
 
         assertEquals(0, template.columns().size());
-        assertEquals("('constant'::varchar)::varchar",
+        assertEquals("(('constant'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
@@ -46,7 +46,7 @@ class R2RMLTemplateTest
 
         assertEquals(List.of("id"), template.columns());
         assertEquals(Optional.empty(), template.singleColumn());
-        assertEquals("((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar",
+        assertEquals("(((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of("id", "int4"))).toString());
     }
 
@@ -66,7 +66,7 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{created}");
 
-        assertEquals("(replace((\"created\")::varchar, ' ', 'T'))::varchar",
+        assertEquals("((replace((\"created\")::varchar, ' ', 'T'))::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString());
     }
 
@@ -81,10 +81,10 @@ class R2RMLTemplateTest
 
     private static ColumnTypeResolver resolver(Map<String, String> columns)
     {
-        return new ColumnTypeResolver((DataSource) null)
+        return new ColumnTypeResolver(null, null)
         {
             @Override
-            String typeOf(Table table, String column) throws R2RMLSchemaException
+            String typeOf(SourceTable table, String column) throws R2RMLSchemaException
             {
                 String type = columns.get(column);
                 if(type == null)

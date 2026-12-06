@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
-import cz.iocb.sparql.engine.request.TypedLiteral;
+import cz.iocb.sparql.engine.rdf.RdfTerm;
+import cz.iocb.sparql.engine.rdf.TypedLiteral;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
@@ -25,26 +25,10 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
 class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
 {
     @Test
-    @DisplayName("rr:sqlQuery logical table is rejected")
-    void sqlQueryRejected()
-    {
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT * FROM t.book" ];
-                      rr:subjectMap [ rr:template "http://ex/x/{isbn}" ].
-                """;
-
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("sqlQuery"), () -> "message: " + ex.getMessage());
-    }
-
-
-    @Test
     @DisplayName("rr:sqlVersion on a base table is rejected as malformed")
     void sqlVersionOnBaseTableRejected()
     {
-        // rr:sqlVersion is only meaningful on an rr:sqlQuery view; combined with
-        // a plain rr:tableName it is malformed R2RML — a syntax error, not an
-        // unsupported-feature error.
+        // malformed, not unsupported: rr:sqlVersion belongs to R2RML views only
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "t.book"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
                       rr:subjectMap [ rr:template "http://ex/x/{isbn}" ].
@@ -52,23 +36,6 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
 
         R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("sqlVersion"), () -> "message: " + ex.getMessage());
-    }
-
-
-    @Test
-    @DisplayName("non-constant rr:graphMap is rejected")
-    void nonConstantGraphMapRejected()
-    {
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.book" ];
-                      rr:subjectMap [
-                          rr:template "http://ex/x/{isbn}";
-                          rr:graphMap [ rr:template "http://ex/g/{isbn}" ];
-                      ].
-                """;
-
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("graphMap"), () -> "message: " + ex.getMessage());
     }
 
 
@@ -185,10 +152,11 @@ class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:year; rr:object "2000"^^xsd:gYear ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, "SELECT ?y WHERE { ?s <http://example.com/ns#year> ?y } LIMIT 1");
+        List<List<RdfTerm>> r = loadAndQueryTerms(ttl,
+                "SELECT ?y WHERE { ?s <http://example.com/ns#year> ?y } LIMIT 1");
 
         TypedLiteral lit = assertInstanceOf(TypedLiteral.class, r.get(0).get(0));
         assertEquals("2000", lit.getValue());
-        assertEquals("http://www.w3.org/2001/XMLSchema#gYear", lit.getDatatype().getValue());
+        assertEquals("http://www.w3.org/2001/XMLSchema#gYear", lit.getType().getValue());
     }
 }

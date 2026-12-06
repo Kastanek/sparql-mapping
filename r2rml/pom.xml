@@ -73,7 +73,7 @@
 
   <build>
     <plugins>
-      <!-- Surefire (mvn test): fast, Docker-free unit tests only. -->
+      <!-- mvn test: unit tests, no Docker -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
@@ -86,9 +86,7 @@
         </configuration>
       </plugin>
 
-      <!-- Failsafe (mvn verify): the database-backed integration tests (*IT),
-           which boot a pgsparql Testcontainer. Bound to integration-test/verify
-           so container teardown still runs even when a test fails. -->
+      <!-- mvn verify: integration tests (*IT) against a pgsparql container -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>

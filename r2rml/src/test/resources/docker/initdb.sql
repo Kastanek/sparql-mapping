@@ -1,6 +1,4 @@
--- Schema + data backing the R2RML end-to-end integration tests.
--- One schema `t`, with tables shaped to exercise every R2RML scenario the
--- engine can express (see the *IT test classes for the mapping per table).
+-- Test data of the integration tests (schema t).
 
 create schema uuid;
 create schema pgcrypto;
@@ -14,8 +12,7 @@ create extension "pgsparql";
 create schema "t";
 
 
--- Every SQL column type, for natural SQL->XSD datatype mapping and
--- datatype/language overrides. c_opt is NULL on row 2 (NULL-skip case).
+-- One column per SQL type, for natural mappings and overrides; c_opt is NULL in row 2.
 create table "t"."types"
 (
   "id"        integer primary key,
@@ -41,8 +38,7 @@ insert into "t"."types" values
    'world', null, '2', '00');
 
 
--- varchar primary key: varchar template subject, varchar blank-node subject,
--- rr:class shortcut, named-graph mappings.
+-- varchar primary key: varchar subjects, rr:class, named graphs.
 create table "t"."book"
 (
   "isbn"  varchar primary key,
@@ -54,8 +50,7 @@ insert into "t"."book" values
   ('isbn-2', 'SICP');
 
 
--- Single-column referencing object map (emp.dept_id -> dept.id). Carol's
--- dept_id is NULL so her ex:department triple must be absent.
+-- Single-column join emp.dept_id -> dept.id; Carol's dept_id is NULL.
 create table "t"."dept"
 (
   "id"   integer primary key,
@@ -79,8 +74,7 @@ insert into "t"."emp" values
   (3, 'Carol', null);
 
 
--- Multi-column referencing object map (cell.row_id/col_id -> coord.r/c).
--- Cell 102 references (9,9), which is absent from coord -> no triple.
+-- Two-column join cell.row_id/col_id -> coord.r/c; cell 102 references the missing (9,9).
 create table "t"."coord"
 (
   "id"    integer primary key,
@@ -108,7 +102,7 @@ insert into "t"."cell" values
   (102, 9, 9, 'z');
 
 
--- Column-as-IRI object map (rr:column + rr:termType rr:IRI).
+-- IRI-valued column.
 create table "t"."iri_vals"
 (
   "id"  integer primary key,
@@ -120,7 +114,7 @@ insert into "t"."iri_vals" values
   (2, 'http://example.com/thing/2');
 
 
--- Empty table: a mapping over it must yield zero triples.
+-- Empty table.
 create table "t"."empty"
 (
   "id"   integer primary key,
@@ -128,7 +122,7 @@ create table "t"."empty"
 );
 
 
--- Values from the R2RML IRI-safe template examples (section 7.3).
+-- Values of the IRI-safe template examples (R2RML 7.3).
 create table "t"."template_values"
 (
   "id"    integer primary key,
@@ -144,7 +138,7 @@ insert into "t"."template_values" values
   (6, null);
 
 
--- Delimited identifiers exercise dots, spaces, and escaped double quotes.
+-- Delimited identifiers with dots, spaces and double quotes.
 create schema "quoted.schema";
 create table "quoted.schema"."Table.With.Dot"
 (
@@ -250,3 +244,138 @@ create table "t"."bookXdata"
 );
 
 insert into "t"."bookXdata" values ('isbn-1', 'decoy');
+
+
+-- Duplicate rows (R2RML 11.1): a keyless table, and a keyless parent of a join.
+create table "t"."dup"
+(
+  "name" varchar,
+  "city" varchar
+);
+insert into "t"."dup" values
+  ('Bob', 'London'),
+  ('Bob', 'London'),
+  ('Ann', 'Paris');
+
+create table "t"."dup_parent"
+(
+  "code"  varchar,
+  "label" varchar
+);
+insert into "t"."dup_parent" values
+  ('L', 'London'),
+  ('L', 'London');
+
+create table "t"."dup_child"
+(
+  "id"   integer primary key,
+  "code" varchar
+);
+insert into "t"."dup_child" values (1, 'L');
+
+-- Student 1 takes courses A and B, both of the CS department.
+create table "t"."course"
+(
+  "id"   varchar primary key,
+  "dept" varchar
+);
+insert into "t"."course" values ('A', 'CS'), ('B', 'CS');
+
+create table "t"."enrol"
+(
+  "student" integer,
+  "course"  varchar references "t"."course"("id"),
+  primary key ("student", "course")
+);
+insert into "t"."enrol" values (1, 'A'), (1, 'B');
+
+-- Locale collation: ICU orders 'a' before 'B', code points do not.
+create table "t"."collated"
+(
+  "id"   integer primary key,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."collated" values (1, 'a'), (2, 'B'), (3, 'c');
+
+-- Natural mappings of CHAR(n), TIME, TIME WITH TIME ZONE and BYTEA (R2RML 10.2).
+create table "t"."natural_more"
+(
+  "id"   integer primary key,
+  "code" char(6),
+  "at"   time,
+  "atz"  time with time zone,
+  "bin"  bytea,
+  "f4"   real,
+  "free" bpchar,
+  "flag" "char"
+);
+insert into "t"."natural_more" values (1, 'ab', time '10:11:12.5', time with time zone '10:11:12+02',
+  '\x0aff'::bytea, 90.31, 'xy', 'y');
+
+-- Row-dependent predicates and graphs (R2RML 6.3, 9).
+create table "t"."facts"
+(
+  "id"       integer primary key,
+  "property" varchar,
+  "value"    varchar,
+  "graph"    varchar
+);
+insert into "t"."facts" values
+  (1, 'color', 'red',   'g1'),
+  (2, 'size',  'large', 'g2'),
+  (3, 'color', 'blue',  'g2');
+
+-- An IRI column with a value that is not an IRI (R2RML 4.3).
+create table "t"."bad_iri"
+(
+  "id"  integer primary key,
+  "uri" varchar
+);
+insert into "t"."bad_iri" values (1, 'http://example.com/ok'), (2, 'http://example.com/not ok');
+
+-- Row-dependent graphs including rr:defaultGraph and NULL (R2RML 9).
+create table "t"."graph_rows"
+(
+  "id" integer primary key,
+  "g"  varchar
+);
+insert into "t"."graph_rows" values
+  (1, 'http://example.com/graph/a'),
+  (2, 'http://www.w3.org/ns/r2rml#defaultGraph'),
+  (3, null);
+
+-- TIME WITH TIME ZONE offsets that xsd:time cannot represent (R2RML 10.2).
+create table "t"."time_offsets"
+(
+  "id" integer primary key,
+  "at" time with time zone
+);
+insert into "t"."time_offsets" values (1, '10:11:12+01:02:03'), (2, '10:11:12+15'), (3, '10:11:12-02');
+
+-- Rows whose row-dependent graph or predicate equals a constant one (R2RML 11.1).
+create table "t"."overlaps"
+(
+  "id" integer primary key,
+  "g"  varchar,
+  "p"  varchar
+);
+insert into "t"."overlaps" values
+  (1, 'http://example.com/graph/a', 'http://example.com/ns#p'),
+  (2, 'http://example.com/graph/b', 'http://example.com/ns#q'),
+  (3, 'http://www.w3.org/ns/r2rml#defaultGraph', null);
+
+-- Join where the child has an unmapped column of the parent column's name in a locale collation.
+create table "t"."name_parent"
+(
+  "id"   integer primary key,
+  "name" varchar
+);
+insert into "t"."name_parent" values (1, 'p1');
+
+create table "t"."name_child"
+(
+  "id"   integer primary key,
+  "pid"  integer,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."name_child" values (1, 1, 'c1');
