@@ -11,34 +11,12 @@ import cz.iocb.sparql.engine.rdf.RdfTerm;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
-import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
 
 
-/**
- * End-to-end negative tests: the full {@link cz.iocb.sparql.mapping.r2rml.R2RMLLoader}
- * (including live schema introspection) must reject out-of-scope constructs and
- * schema mismatches with the right exception type. The schema-mismatch cases can
- * only be exercised against a real database, which is why they live here rather
- * than in the parser unit tests.
- */
-@DisplayName("R2RML loader — unsupported constructs & schema errors")
-class UnsupportedAndSchemaErrorIT extends AbstractR2RMLIntegrationTest
+/** Mappings that the loader rejects as it resolves them against the database. */
+@DisplayName("Mappings that do not fit the database")
+class SchemaErrorIT extends AbstractR2RMLIntegrationTest
 {
-    @Test
-    @DisplayName("rr:sqlVersion on a base table is rejected as malformed")
-    void sqlVersionOnBaseTableRejected()
-    {
-        // malformed, not unsupported: rr:sqlVersion belongs to R2RML views only
-        String ttl = PREFIXES + """
-                <#TM> rr:logicalTable [ rr:tableName "t.book"; rr:sqlVersion <http://www.w3.org/ns/r2rml#SQL2008> ];
-                      rr:subjectMap [ rr:template "http://ex/x/{isbn}" ].
-                """;
-
-        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("sqlVersion"), () -> "message: " + ex.getMessage());
-    }
-
-
     @Test
     @DisplayName("reference to a non-existent table is rejected")
     void missingTableRejected()
