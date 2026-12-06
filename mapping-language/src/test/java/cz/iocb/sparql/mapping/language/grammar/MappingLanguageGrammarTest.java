@@ -1,0 +1,162 @@
+package cz.iocb.sparql.mapping.language.grammar;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.antlr.v4.runtime.BaseErrorListener;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+
+
+/**
+ * Keeps the grammar and the design examples in step: every {@code design/examples/*.map} must parse, every
+ * {@code design/examples/invalid/*.map} must not. The design view's playground runs the same grammar, generated for
+ * JavaScript.
+ */
+class MappingLanguageGrammarTest
+{
+    private static final Path EXAMPLES = Path.of("design", "examples");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*\\}");
+
+
+    static Stream<Path> validExamples() throws IOException
+    {
+        return mapFiles(EXAMPLES);
+    }
+
+
+    static Stream<Path> invalidExamples() throws IOException
+    {
+        return mapFiles(EXAMPLES.resolve("invalid"));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validExamples")
+    void exampleParses(Path file) throws IOException
+    {
+        assertEquals(List.of(), syntaxErrors(Files.readString(file)), file + " must match the grammar");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidExamples")
+    void rejectedExampleFails(Path file) throws IOException
+    {
+        assertFalse(syntaxErrors(Files.readString(file)).isEmpty(), file + " must not match the grammar");
+    }
+
+
+    @Test
+    void examplesExist() throws IOException
+    {
+        assertFalse(validExamples().toList().isEmpty(), "no valid examples in " + EXAMPLES);
+        assertFalse(invalidExamples().toList().isEmpty(), "no invalid examples in " + EXAMPLES.resolve("invalid"));
+    }
+
+
+    @Test
+    void keywordsAreCaseInsensitiveAndMayNameColumns()
+    {
+        String text = """
+                prefix ex: <http://example.org/>
+                Mapping Target ex:a(source) ex:p ex:b(class, "First Name") . Source hr.people
+                """;
+
+        assertEquals(List.of(), syntaxErrors(text));
+    }
+
+
+    /**
+     * Syntax errors of a document, including those of the placeholders inside template tokens, which are parsed on
+     * their own with the {@code placeholder} rule.
+     */
+    static List<String> syntaxErrors(String text)
+    {
+        List<String> errors = new ArrayList<>();
+        CommonTokenStream tokens = tokens(text, errors);
+        parser(tokens, errors).document();
+
+        for(Token token : tokens.getTokens())
+        {
+            if(token.getType() != MappingLanguageLexer.IRI_TEMPLATE
+                    && token.getType() != MappingLanguageLexer.PNAME_TEMPLATE)
+                continue;
+
+            Matcher matcher = PLACEHOLDER.matcher(token.getText());
+
+            while(matcher.find())
+            {
+                List<String> inner = new ArrayList<>();
+                MappingLanguageParser parser = parser(tokens(matcher.group(), inner), inner);
+                parser.placeholder();
+
+                if(parser.getCurrentToken().getType() != Token.EOF)
+                    inner.add("trailing input after the placeholder");
+
+                inner.forEach(e -> errors.add(token.getLine() + ":" + token.getCharPositionInLine() + " placeholder "
+                        + matcher.group() + ": " + e));
+            }
+        }
+
+        return errors;
+    }
+
+
+    private static CommonTokenStream tokens(String text, List<String> errors)
+    {
+        MappingLanguageLexer lexer = new MappingLanguageLexer(CharStreams.fromString(text));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(collector(errors));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        tokens.fill();
+        return tokens;
+    }
+
+
+    private static MappingLanguageParser parser(CommonTokenStream tokens, List<String> errors)
+    {
+        MappingLanguageParser parser = new MappingLanguageParser(tokens);
+        parser.removeErrorListeners();
+        parser.addErrorListener(collector(errors));
+        return parser;
+    }
+
+
+    private static BaseErrorListener collector(List<String> errors)
+    {
+        return new BaseErrorListener()
+        {
+            @Override
+            public void syntaxError(Recognizer<?, ?> recognizer, Object symbol, int line, int column, String message,
+                    RecognitionException e)
+            {
+                errors.add(line + ":" + column + " " + message);
+            }
+        };
+    }
+
+
+    private static Stream<Path> mapFiles(Path directory) throws IOException
+    {
+        try(Stream<Path> files = Files.list(directory))
+        {
+            return files.filter(p -> p.toString().endsWith(".map")).sorted().toList().stream();
+        }
+    }
+}

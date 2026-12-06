@@ -1,0 +1,6 @@
+# Rejected: malformed placeholder (Q4)
+# A width is % and a number: {id%6} or {id%6+}.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id%}

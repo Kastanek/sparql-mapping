@@ -1,0 +1,9 @@
+# IRI classes of the HR example, kept aside (D5) and imported by hr.map (Q10).
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)                          ex:person/{id%6}
+IRI CLASS ex:dept(code varchar PATTERN "[A-Z]{2,4}")  ex:dept/{code}
+IRI CLASS ex:project(dept varchar, no int4)           ex:project/{dept}/{no}
+IRI CLASS ex:country(id int4)                         <http://www.wikidata.org/entity/{id->geo.countries(id,qid)}>
+IRI CLASS ex:role(code varchar)                       ENUM { 'dev' -> ex:Developer, 'mgr' -> ex:Manager }

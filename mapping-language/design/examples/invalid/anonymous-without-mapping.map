@@ -1,0 +1,11 @@
+# Rejected: target without MAPPING (D1)
+# Every mapping starts with MAPPING; the id after it is optional.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+TARGET
+    ex:person(id) ex:name xsd:string(name) .
+SOURCE hr.people
