@@ -66,7 +66,7 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{created}");
 
-        assertEquals("((replace((\"created\")::varchar, ' ', 'T'))::varchar COLLATE \"C\")",
+        assertEquals("(((to_json(\"created\") #>> '{}'))::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString());
     }
 

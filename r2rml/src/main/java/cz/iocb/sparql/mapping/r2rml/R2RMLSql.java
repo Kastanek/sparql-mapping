@@ -170,11 +170,9 @@ final class R2RMLSql
     {
         return switch(sqlType)
         {
-            // 2020-01-01 10:00:00 -> 2020-01-01T10:00:00
-            case "timestamp" -> "replace((" + columnSql + ")::varchar, ' ', 'T')";
+            case "date", "timestamp" -> isoText(columnSql);
             // UTC with Z
-            case "timestamptz" ->
-                "(replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, ' ', 'T') || 'Z')";
+            case "timestamptz" -> "(" + isoText(atUtc("(" + columnSql + ")")) + " || 'Z')";
             // t/f -> true/false
             case "bool" ->
                 "(CASE WHEN " + columnSql + " THEN 'true' WHEN NOT " + columnSql + " THEN 'false' END)";
@@ -188,6 +186,16 @@ final class R2RMLSql
             case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> text(columnSql);
         };
+    }
+
+
+    /**
+     * A date or timestamp in the ISO 8601 form of XML Schema (2020-01-01T10:00:00), which PostgreSQL writes to JSON
+     * whatever the {@code DateStyle} of the session.
+     */
+    private static String isoText(String sql)
+    {
+        return "(to_json(" + sql + ") #>> '{}')";
     }
 
 
