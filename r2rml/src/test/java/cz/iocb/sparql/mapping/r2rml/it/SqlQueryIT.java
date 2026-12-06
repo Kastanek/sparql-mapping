@@ -46,6 +46,35 @@ class SqlQueryIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("a view whose last line is a comment is read in full")
+    void trailingLineComment() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT isbn FROM t.book -- every book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}"; rr:class ex:Book ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Book }"),
+                row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
+    }
+
+
+    @Test
+    @DisplayName("a view that cannot stand in a subselect is rejected when the mapping is loaded")
+    void viewThatCannotBeNestedRejected()
+    {
+        // the comment keeps the semicolon from being the last character, so it is not dropped
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT isbn FROM t.book; -- every book" ];
+                      rr:subjectMap [ rr:template "http://ex/book/{isbn}"; rr:class ex:Book ].
+                """;
+
+        R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("invalid rr:sqlQuery"), ex::getMessage);
+    }
+
+
+    @Test
     @DisplayName("a referencing object map joins a view with a base table")
     void viewJoinsBaseTable() throws Exception
     {

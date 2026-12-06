@@ -378,6 +378,31 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("a BPCHAR value without a declared length has no padding to keep")
+    void unboundedCharValueIsNotPadded() throws Exception
+    {
+        assertEquals("\"xy\"^^<" + XSD + "string>", naturalMoreObject("free"));
+    }
+
+
+    @Test
+    @DisplayName("character columns of a view without a declared length or a collation map to strings")
+    void viewCharacterColumnsWithoutLengthOrCollation() throws Exception
+    {
+        // COALESCE over char(n) yields a bpchar without a length; "char" is a character type with no collation
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id, coalesce(code, free) AS code, flag FROM t.natural_more" ];
+                      rr:subjectMap [ rr:template "http://ex/n/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:code; rr:objectMap [ rr:column "code" ] ];
+                      rr:predicateObjectMap [ rr:predicate ex:flag; rr:objectMap [ rr:column "flag" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?c ?f WHERE { ?s ex:code ?c; ex:flag ?f }"),
+                row(literal("ab"), literal("y")));
+    }
+
+
+    @Test
     @DisplayName("TIME and TIME WITH TIME ZONE values map to xsd:time")
     void timeValuesMapToXsdTime() throws Exception
     {

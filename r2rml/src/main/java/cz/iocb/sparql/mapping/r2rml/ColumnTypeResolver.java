@@ -31,6 +31,9 @@ import cz.iocb.sparql.engine.database.TableColumn;
  */
 class ColumnTypeResolver
 {
+    /** PostgreSQL's limit on the declared length of a character type. */
+    private static final int MAX_CHAR_LENGTH = 10_485_760;
+
     private final DataSource datasource;
     private final DatabaseSchema schema;
     private final Map<SourceTable, Map<String, String>> cache = new HashMap<>();
@@ -122,7 +125,8 @@ class ColumnTypeResolver
     {
         Map<String, String> cols = new LinkedHashMap<>();
 
-        try(Connection c = datasource.getConnection(); PreparedStatement statement = c.prepareStatement(query))
+        try(Connection c = datasource.getConnection();
+                PreparedStatement statement = c.prepareStatement(R2RMLSql.viewColumnsQuery(query)))
         {
             ResultSetMetaData md = statement.getMetaData();
             if(md == null)
@@ -139,8 +143,7 @@ class ColumnTypeResolver
                     throw new R2RMLSchemaException(
                             "rr:sqlQuery result has the duplicate column name \"" + name + "\": " + query);
 
-                if(cols.get(name).equals("bpchar") && md.getPrecision(index) > 0)
-                    charLengths.computeIfAbsent(table, key -> new HashMap<>()).put(name, md.getPrecision(index));
+                recordCharLength(table, name, cols.get(name), md.getPrecision(index));
             }
         }
         catch(SQLException e)
@@ -185,8 +188,7 @@ class ColumnTypeResolver
                     String name = rs.getString("COLUMN_NAME");
                     cols.put(name, rs.getString("TYPE_NAME").toLowerCase());
 
-                    if(cols.get(name).equals("bpchar") && rs.getInt("COLUMN_SIZE") > 0)
-                        charLengths.computeIfAbsent(table, key -> new HashMap<>()).put(name, rs.getInt("COLUMN_SIZE"));
+                    recordCharLength(table, name, cols.get(name), rs.getInt("COLUMN_SIZE"));
                 }
             }
 
@@ -199,6 +201,17 @@ class ColumnTypeResolver
         {
             throw new R2RMLSchemaException("failed to introspect table " + table + ": " + e.getMessage(), e);
         }
+    }
+
+
+    /**
+     * Records the declared length of a {@code CHAR(n)} column. A {@code bpchar} without one, which the driver reports
+     * as {@link Integer#MAX_VALUE}, has no padding to keep.
+     */
+    private void recordCharLength(SourceTable table, String column, String type, int length)
+    {
+        if(type.equals("bpchar") && length > 0 && length <= MAX_CHAR_LENGTH)
+            charLengths.computeIfAbsent(table, key -> new HashMap<>()).put(column, length);
     }
 
 

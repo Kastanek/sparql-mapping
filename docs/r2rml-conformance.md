@@ -158,7 +158,10 @@ every generated statement that reads it declares it in a `WITH` clause. The
 loader prepares the query, without executing it, to read the result columns and
 their types; a query the database cannot prepare, a result with duplicate column
 names (which R2RML forbids) and an unnamed computed column are rejected when the
-mapping is loaded. A trailing semicolon is dropped. Views of the same query text
+mapping is loaded. A trailing semicolon is dropped, and a query may end in a line
+comment. The query is prepared inside the subselect the engine reads it from, so
+one that cannot stand there, such as a semicolon followed by a comment, is
+rejected when the mapping is loaded too. Views of the same query text
 are one logical table, so a referencing object map between them needs no join
 condition. Character columns are re-collated to `"C"` in the view's projection
 (see Section 10). Nothing is known about a view's keys, so the engine treats its

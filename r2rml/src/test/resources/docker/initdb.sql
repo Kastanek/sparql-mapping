@@ -299,10 +299,12 @@ create table "t"."natural_more"
   "at"   time,
   "atz"  time with time zone,
   "bin"  bytea,
-  "f4"   real
+  "f4"   real,
+  "free" bpchar,
+  "flag" "char"
 );
 insert into "t"."natural_more" values (1, 'ab', time '10:11:12.5', time with time zone '10:11:12+02',
-  '\x0aff'::bytea, 90.31);
+  '\x0aff'::bytea, 90.31, 'xy', 'y');
 
 -- Row-dependent predicates and graphs (R2RML 6.3, 9).
 create table "t"."facts"

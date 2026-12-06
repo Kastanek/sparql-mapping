@@ -119,8 +119,15 @@ final class R2RMLSql
 
     static boolean isCharacterSqlType(String sqlType)
     {
+        return isCollatableSqlType(sqlType) || sqlType.equals("char");
+    }
+
+
+    /** A character type that takes a collation; the single-byte {@code "char"} is a character type that does not. */
+    static boolean isCollatableSqlType(String sqlType)
+    {
         return sqlType.equals("varchar") || sqlType.equals("text") || sqlType.equals("bpchar")
-                || sqlType.equals("char") || sqlType.equals("name");
+                || sqlType.equals("name");
     }
 
 
@@ -282,7 +289,7 @@ final class R2RMLSql
 
     /**
      * The query of an R2RML view (section 5.2) as an engine virtual table reads it: the user's query in a subselect,
-     * its character columns in the {@code "C"} collation.
+     * its collatable character columns in the {@code "C"} collation.
      *
      * @param columns the result columns with their database type names, in order
      */
@@ -293,12 +300,32 @@ final class R2RMLSql
         for(Map.Entry<TableColumn, String> column : columns.entrySet())
         {
             TableColumn tableColumn = column.getKey();
-            projection.add(isCharacterSqlType(column.getValue()) ?
+            projection.add(isCollatableSqlType(column.getValue()) ?
                     "r2rml_query." + tableColumn + " COLLATE \"C\" AS " + tableColumn :
                     "r2rml_query." + tableColumn);
         }
 
-        return "SELECT " + String.join(", ", projection) + " FROM (" + query + ") AS r2rml_query";
+        return "SELECT " + String.join(", ", projection) + " FROM " + viewSubselect(query);
+    }
+
+
+    /**
+     * Every result column of an R2RML view, read through the same subselect as {@link #viewQuery}, so that preparing
+     * it checks that the query can stand there.
+     */
+    static String viewColumnsQuery(String query)
+    {
+        return "SELECT * FROM " + viewSubselect(query);
+    }
+
+
+    /**
+     * The user's query as a subselect. The parenthesis closing it is on a line of its own, as the query may end in a
+     * line comment.
+     */
+    private static String viewSubselect(String query)
+    {
+        return "(" + query + "\n) AS r2rml_query";
     }
 
 
