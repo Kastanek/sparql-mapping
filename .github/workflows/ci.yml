@@ -3,12 +3,13 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   # sparql-engine is not published, so it is built from this commit of its next branch.
@@ -60,3 +61,50 @@ jobs:
             r2rml/target/surefire-reports/
             r2rml/target/failsafe-reports/
           retention-days: 14
+
+  # A v* tag publishes a GitHub release with the JARs, after the tests pass.
+  publish:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # saved by the verify job
+      - name: Restore the engine
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/cz/iocb
+          key: engine-${{ env.ENGINE_REF }}
+          fail-on-cache-miss: true
+
+      # tag v0.1.0 releases 0.1.0; the POMs are changed in the runner only
+      - name: Set the version from the tag
+        run: >
+          mvn -B -ntp versions:set
+          -DnewVersion="${GITHUB_REF_NAME#v}"
+          -DprocessAllModules
+          -DgenerateBackupPoms=false
+
+      - name: Build the JARs
+        run: mvn -B -ntp -pl r2rml package source:jar javadoc:jar -DskipTests
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          --title "$GITHUB_REF_NAME"
+          --generate-notes
+          r2rml/target/*.jar
