@@ -762,6 +762,7 @@ class R2RMLParserTest
     @CsvSource(delimiter = '|', value = {
             "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype disagrees",
             "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype with a language-tagged constant",
+            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language with a typed constant",
             "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language disagrees"
     })
     void conflictingConstantLiteralAnnotationsAreRejected(String objectMap, String message)

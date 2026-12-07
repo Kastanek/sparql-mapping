@@ -476,8 +476,11 @@ final class R2RMLParser
             if(annotations.datatypeIri() != null && !annotations.datatypeIri().equals(constant.datatypeIri()))
                 throw new R2RMLSyntaxException("rr:datatype disagrees with constant literal's datatype "
                         + "(subject: " + om + ")");
+            if(annotations.language() != null)
+                throw new R2RMLSyntaxException(
+                        "rr:language with a typed constant literal is invalid (subject: " + om + ")");
 
-            return new LiteralAnnotations(constant.datatypeIri(), annotations.language());
+            return new LiteralAnnotations(constant.datatypeIri(), null);
         }
 
         return annotations;
