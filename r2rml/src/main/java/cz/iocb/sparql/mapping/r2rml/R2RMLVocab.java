@@ -8,13 +8,14 @@ import org.apache.jena.rdf.model.Resource;
 import org.apache.jena.rdf.model.ResourceFactory;
 
 
-/**
- * Constants for the R2RML and RDF vocabularies used by the loader.
- */
+/** The terms of the R2RML, RDF and XML Schema vocabularies that the loader uses. */
 final class R2RMLVocab
 {
     static final String RR = "http://www.w3.org/ns/r2rml#";
     static final String RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    static final String XSD = "http://www.w3.org/2001/XMLSchema#";
+
+    static final String XSD_STRING = XSD + "string";
 
     static final String RDF_TYPE = RDF + "type";
     static final String RDF_LANG_STRING = RDF + "langString";

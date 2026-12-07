@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
  * End-to-end coverage for the predicate x object cross product (R2RML section 11.1)
  * and the graph union of subject-map and predicate-object-map graphs.
  */
-@DisplayName("R2RML predicate/object cross product & graph union")
+@DisplayName("Cross product of predicate and object maps, and union of graphs")
 class CrossProductIT extends AbstractR2RMLIntegrationTest
 {
     @Test

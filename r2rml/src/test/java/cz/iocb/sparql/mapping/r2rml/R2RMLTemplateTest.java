@@ -2,12 +2,12 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 
@@ -22,7 +22,7 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("literal\\{brace\\}\\\\tail");
 
-        assertEquals(0, template.columns().size());
+        assertEquals(Optional.empty(), template.singleColumn());
         assertEquals("(('literal{brace}\\tail'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
@@ -33,18 +33,17 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("constant");
 
-        assertEquals(0, template.columns().size());
+        assertEquals(Optional.empty(), template.singleColumn());
         assertEquals("(('constant'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
 
     @Test
-    void repeatedColumnIsResolvedOnceButUsedTwice() throws Exception
+    void repeatedColumnIsUsedTwice() throws Exception
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{id}-{id}");
 
-        assertEquals(List.of("id"), template.columns());
         assertEquals(Optional.empty(), template.singleColumn());
         assertEquals("(((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of("id", "int4"))).toString());
@@ -99,6 +98,13 @@ class R2RMLTemplateTest
                 if(type == null)
                     throw new R2RMLSchemaException("unknown column " + column);
                 return type;
+            }
+
+
+            @Override
+            Column column(SourceTable table, String name) throws R2RMLSchemaException
+            {
+                return tableColumn(table, name);
             }
         };
     }

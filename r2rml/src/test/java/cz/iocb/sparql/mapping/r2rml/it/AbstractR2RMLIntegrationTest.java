@@ -1,14 +1,13 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.empty;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.apache.tomcat.jdbc.pool.PoolProperties;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -223,14 +222,17 @@ abstract class AbstractR2RMLIntegrationTest
     }
 
 
-    /** Assert the query result equals the given rows, in any order. */
+    /** Asserts that the query result has exactly the given rows, in any order. */
     @SafeVarargs
     protected static void assertRows(List<List<String>> actual, List<String>... expected)
     {
-        if(expected.length == 0)
-            assertThat(actual, empty());
-        else
-            assertThat(actual, containsInAnyOrder(expected));
+        assertEquals(sorted(List.of(expected)), sorted(actual));
+    }
+
+
+    private static List<List<String>> sorted(List<List<String>> rows)
+    {
+        return rows.stream().sorted(Comparator.comparing(List::toString)).toList();
     }
 
 

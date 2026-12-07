@@ -4,8 +4,6 @@ import java.io.InputStream;
 import java.sql.SQLException;
 import java.util.List;
 import javax.sql.DataSource;
-import org.apache.jena.irix.IRIException;
-import org.apache.jena.irix.IRIx;
 import org.apache.jena.rdf.model.Model;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
@@ -14,29 +12,25 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
 /**
- * Loads an R2RML mapping document and produces a {@link SparqlDatabaseConfiguration}
- * usable by the IDSM SPARQL engine.
- * The document base resolves mapping-document IRIs; the processor base resolves
- * generated IRIs.
+ * Loads an R2RML mapping into a {@link SparqlDatabaseConfiguration} of the IDSM SPARQL engine. The document base
+ * resolves the relative IRIs of the mapping document; the processor base resolves the relative IRIs that the mapping
+ * generates.
  */
 public class R2RMLLoader
 {
+    /** The base IRI used when the caller gives none. */
     public static final String DEFAULT_BASE_IRI = "http://iocb.cz/r2rml/";
 
 
     /**
-     * Translate an R2RML mapping into an engine configuration, using
-     * {@link #DEFAULT_BASE_IRI} as both the document and the processor base.
+     * Loads an R2RML mapping with {@link #DEFAULT_BASE_IRI} as both the document and the processor base.
      *
-     * @param service     service IRI; may be null
-     * @param datasource  live JDBC pool — required for schema introspection
-     *                    while picking IRI classes / datatypes
-     * @param r2rmlTurtle R2RML mapping document in Turtle syntax
-     * @return a configured {@link SparqlDatabaseConfiguration}
-     * @throws SQLException        on database errors while building the
-     *                             configuration's own schema cache
-     * @throws R2RMLParseException on syntactically invalid, unsupported, or
-     *                             schema-mismatched R2RML
+     * @param service the service IRI, or null
+     * @param datasource the database of the mapping, from which the loader reads the types of the mapped columns
+     * @param r2rmlTurtle the mapping document in Turtle, which the caller closes
+     * @return the configuration
+     * @throws SQLException if the engine cannot read the schema of the database
+     * @throws R2RMLParseException if the mapping is not valid R2RML, does not fit the database, or cannot be executed
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle)
             throws SQLException, R2RMLParseException
@@ -45,10 +39,7 @@ public class R2RMLLoader
     }
 
 
-    /**
-     * Translate an R2RML mapping using {@code baseIri} as both the document and
-     * the processor base.
-     */
+    /** Loads an R2RML mapping with {@code baseIri} as both the document and the processor base. */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle,
             String baseIri) throws SQLException, R2RMLParseException
     {
@@ -57,13 +48,11 @@ public class R2RMLLoader
 
 
     /**
-     * Translate an R2RML mapping with independent document and processor bases.
+     * Loads an R2RML mapping with separate document and processor bases.
      *
-     * @param documentBaseIri  base for relative IRIs written in the mapping
-     *                         document; overridden by a {@code @base} directive
-     *                         in the document itself
-     * @param processorBaseIri base for relative IRIs generated from database
-     *                         values
+     * @param documentBaseIri the base of the relative IRIs written in the mapping document, unless the document sets
+     *            its own by {@code @base}
+     * @param processorBaseIri the base of the relative IRIs generated from database values
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle,
             String documentBaseIri, String processorBaseIri) throws SQLException, R2RMLParseException
@@ -76,11 +65,10 @@ public class R2RMLLoader
 
 
     /**
-     * Translate an already parsed mapping graph.
+     * Loads a parsed R2RML mapping graph, which is not modified.
      *
-     * @param mapping          the R2RML mapping graph
-     * @param processorBaseIri base for relative IRIs generated from database
-     *                         values
+     * @param mapping the mapping graph
+     * @param processorBaseIri the base of the relative IRIs generated from database values
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, Model mapping,
             String processorBaseIri) throws SQLException, R2RMLParseException
@@ -118,15 +106,7 @@ public class R2RMLLoader
 
     private static void validateBaseIri(String baseIri, String role) throws R2RMLSyntaxException
     {
-        try
-        {
-            IRIx iri = IRIx.create(baseIri);
-            if(!iri.isAbsolute() || iri.hasViolations())
-                throw new R2RMLSyntaxException(role + " base IRI must be a valid absolute IRI: '" + baseIri + "'");
-        }
-        catch(IRIException | NullPointerException e)
-        {
-            throw new R2RMLSyntaxException(role + " base IRI must be a valid absolute IRI: '" + baseIri + "'", e);
-        }
+        if(!IriClassPicker.isValidAbsoluteIri(baseIri))
+            throw new R2RMLSyntaxException(role + " base IRI must be a valid absolute IRI: '" + baseIri + "'");
     }
 }

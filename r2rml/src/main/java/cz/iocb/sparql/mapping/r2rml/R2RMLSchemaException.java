@@ -1,9 +1,8 @@
 package cz.iocb.sparql.mapping.r2rml;
 
 /**
- * Thrown when the R2RML mapping references a table or column that does not
- * exist in the live database schema, or when the database cannot be queried
- * for schema metadata.
+ * Thrown when the mapping does not fit the database: it references a table or column that does not exist, or an R2RML
+ * view the database rejects, or the database cannot be read.
  */
 public class R2RMLSchemaException extends R2RMLParseException
 {

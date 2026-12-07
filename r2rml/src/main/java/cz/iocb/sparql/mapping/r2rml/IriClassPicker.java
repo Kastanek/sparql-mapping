@@ -36,7 +36,7 @@ final class IriClassPicker
     }
 
 
-    private static final Pattern ABSOLUTE_IRI = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
+    private static final Pattern ABSOLUTE_IRI = Pattern.compile(R2RMLSql.ABSOLUTE_IRI_PATTERN);
 
     private final ColumnTypeResolver columnTypes;
     private final String baseIri;
@@ -64,7 +64,7 @@ final class IriClassPicker
             String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
 
             // an invalid fixed text must raise the data error, so it goes the checked way
-            if(engineType != null && isValidIri(prefix + "0" + single.suffix()))
+            if(engineType != null && isValidAbsoluteIri(prefix + "0" + single.suffix()))
             {
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
@@ -126,8 +126,12 @@ final class IriClassPicker
     }
 
 
-    private static boolean isValidIri(String iri)
+    /** Whether the string is a valid absolute IRI, as RFC 3987 defines it. */
+    static boolean isValidAbsoluteIri(String iri)
     {
+        if(iri == null)
+            return false;
+
         try
         {
             IRIx parsed = IRIx.create(iri);

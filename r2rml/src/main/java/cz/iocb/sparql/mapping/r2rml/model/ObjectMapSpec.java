@@ -3,48 +3,25 @@ package cz.iocb.sparql.mapping.r2rml.model;
 import java.util.List;
 
 
-/**
- * The two forms an R2RML object map can take: a {@link TermObject}
- * that generates a value, or a {@link RefObject} that reuses another triples
- * map's subjects.
- */
+/** An object map: a term map ({@link TermObject}) or a referencing object map ({@link RefObject}). */
 public sealed interface ObjectMapSpec
 {
     /**
-     * {@link TermType} says whether the source generates an IRI,
-     * literal, or blank node; {@code datatypeIri} and {@code language} refine
-     * literals and are mutually exclusive.
+     * A term map generating the object. The datatype and the language refine a literal and exclude each other; both
+     * are null for other term types.
      */
     record TermObject(TermType termType, TermSource source, String datatypeIri, String language)
             implements ObjectMapSpec
     {
-        public TermObject
-        {
-            if(termType == null || source == null)
-                throw new IllegalArgumentException("TermObject requires a term type and source");
-
-            if(source instanceof TermSource.ConstantIri && termType != TermType.IRI)
-                throw new IllegalArgumentException("an IRI constant requires IRI term type");
-
-            if(source instanceof TermSource.ConstantLiteral && termType != TermType.LITERAL)
-                throw new IllegalArgumentException("a literal constant requires Literal term type");
-
-            if(language != null && termType != TermType.LITERAL)
-                throw new IllegalArgumentException("rr:language requires Literal term type");
-
-            if(language != null && datatypeIri != null)
-                throw new IllegalArgumentException("rr:language and rr:datatype are mutually exclusive");
-
-            if(datatypeIri != null && termType != TermType.LITERAL)
-                throw new IllegalArgumentException("rr:datatype requires Literal term type");
-        }
     }
 
-    /**
-     * Referencing object map:
-     * {@code [ rr:parentTriplesMap <#TM>; rr:joinCondition [ rr:child "CC"; rr:parent "PC" ] ]}.
-     * The objects are the parent map's subjects, joined on the child/parent column
-     * pairs representing a foreign key across two tables.
-     */
-    record RefObject(String parentTriplesMapId, List<JoinCondition> joins) implements ObjectMapSpec {}
+
+    /** A referencing object map, whose objects are the subjects of the parent triples map joined on {@code joins}. */
+    record RefObject(String parentTriplesMapId, List<JoinCondition> joins) implements ObjectMapSpec
+    {
+        public RefObject
+        {
+            joins = List.copyOf(joins);
+        }
+    }
 }

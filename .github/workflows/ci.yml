@@ -1,6 +1,5 @@
 name: CI
 
-# Branches are built through their pull requests; push builds only main and tags.
 on:
   push:
     branches: [main]
@@ -8,156 +7,66 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A new push cancels the running pipeline of the ref, except for tags.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  JAVA_VERSION: '25'
-
-  # sparql-engine is not published, so it is built from this commit.
-  ENGINE_REPO: idsm-src/sparql
+  # sparql-engine is not published, so it is built from this commit of its next branch.
   ENGINE_REF: 4e6e749fa6a07bdf720c1aff6083f4312ffe0dbc
 
 jobs:
-  # Builds the engine once and caches it for the other jobs.
-  build-engine:
-    name: build engine
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Restore cached engine artifacts
-        id: engine-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/cz/iocb
-          key: engine-${{ env.ENGINE_REF }}
-
-      - name: Check out sparql engine
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.ENGINE_REPO }}
-          ref: ${{ env.ENGINE_REF }}
-          path: sparql
-
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Install sparql-engine into the local repository
-        if: steps.engine-cache.outputs.cache-hit != 'true'
-        run: mvn -B -ntp -f sparql -pl engine -am install -DskipTests
-
-  # Compiles main and test sources with all lint warnings as errors.
-  lint:
-    name: lint
-    needs: build-engine
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
-
-      # after setup-java, whose maven cache would restore an older engine
-      - name: Restore engine artifacts
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository/cz/iocb
-          key: engine-${{ env.ENGINE_REF }}
-          fail-on-cache-miss: true
-
-      - name: Compile with warnings as errors
-        run: >
-          mvn -B -ntp -pl r2rml test-compile
-          -Dmaven.compiler.compilerArgument=-Xlint:all
-          -Dmaven.compiler.failOnWarning=true
-
-  # Unit tests only, no Docker.
-  test:
-    name: unit tests
-    needs: build-engine
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
-
-      - name: Restore engine artifacts
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.m2/repository/cz/iocb
-          key: engine-${{ env.ENGINE_REF }}
-          fail-on-cache-miss: true
-
-      - name: Run unit tests
-        run: mvn -B -ntp -pl r2rml test
-
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: surefire-reports
-          path: r2rml/target/surefire-reports/
-          retention-days: 14
-
-  # Unit and integration tests; the pgsparql image build takes most of the time.
   verify:
-    name: integration tests
-    needs: build-engine
+    name: build and test
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: '25'
           cache: maven
 
-      - name: Restore engine artifacts
-        uses: actions/cache/restore@v4
+      # after setup-java, whose maven cache would restore an older engine
+      - name: Restore the engine
+        id: engine
+        uses: actions/cache@v4
         with:
           path: ~/.m2/repository/cz/iocb
           key: engine-${{ env.ENGINE_REF }}
-          fail-on-cache-miss: true
 
-      - name: Run unit + integration tests
-        run: mvn -B -ntp -pl r2rml verify
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet https://github.com/idsm-src/sparql.git sparql
+          git -C sparql checkout --quiet "$ENGINE_REF"
+          mvn -B -ntp -f sparql -pl engine -am install -DskipTests
+
+      # the integration tests build the pgsparql image, which takes most of the time
+      - name: Unit and integration tests, with compiler warnings as errors
+        run: >
+          mvn -B -ntp -pl r2rml verify
+          -Dmaven.compiler.compilerArgument=-Xlint:all
+          -Dmaven.compiler.failOnWarning=true
 
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: failsafe-reports
+          name: test-reports
           path: |
             r2rml/target/surefire-reports/
             r2rml/target/failsafe-reports/
           retention-days: 14
 
-  # On a v* tag, publishes a GitHub release with the JARs.
+  # A v* tag publishes a GitHub release with the JARs, after the tests pass.
   publish:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, test, verify]
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -165,14 +74,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
+          java-version: '25'
           cache: maven
 
-      - name: Restore engine artifacts
+      # saved by the verify job
+      - name: Restore the engine
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/cz/iocb
@@ -180,19 +90,17 @@ jobs:
           fail-on-cache-miss: true
 
       # tag v0.1.0 releases 0.1.0; the POMs are changed in the runner only
-      - name: Derive release version from tag
+      - name: Set the version from the tag
         run: >
           mvn -B -ntp versions:set
           -DnewVersion="${GITHUB_REF_NAME#v}"
           -DprocessAllModules
           -DgenerateBackupPoms=false
 
-      - name: Build JARs
-        run: |
-          mvn -B -ntp -pl r2rml package -DskipTests
-          mvn -B -ntp -pl r2rml source:jar javadoc:jar -Dmaven.javadoc.failOnError=false
+      - name: Build the JARs
+        run: mvn -B -ntp -pl r2rml package source:jar javadoc:jar -DskipTests
 
-      - name: Create release
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >

@@ -1,12 +1,9 @@
 package cz.iocb.sparql.mapping.r2rml.model;
 
 /**
- * R2RML {@code rr:termType} — IRI, Literal, or BlankNode.
- *
- * <p>Defaults per the R2RML spec: subject maps default to {@link #IRI}; object
- * maps default to {@link #LITERAL} when their term source is {@code rr:column}
- * or a literal constant, and to {@link #IRI} when the source is
- * {@code rr:template} or an IRI constant.
+ * The term type of a term map ({@code rr:termType}). A subject map generates IRIs unless it states otherwise; an
+ * object map generates literals when it is column-valued or has a language tag or a datatype, and IRIs otherwise
+ * (R2RML section 7.4). A constant has its own term type.
  */
 public enum TermType
 {

@@ -12,19 +12,8 @@ import cz.iocb.sparql.engine.database.TableColumn;
 
 
 /**
- * Every SQL fragment the loader generates. The engine takes a term map's columns as SQL code, so what R2RML requires
- * beyond what the engine's classes do — its lexical forms, IRI encoding, data errors, the code-point collation the
- * engine assumes — is written in SQL, and only here; the translators compose these functions and never SQL text.
- *
- * <p>The fragments are grouped as:
- * <ul>
- * <li>basics: string literals, casts, concatenation and the engine's expression columns;</li>
- * <li>column access: the {@code "C"} collation and {@code CHAR(n)} padding;</li>
- * <li>lexical forms of SQL values (R2RML section 10.2);</li>
- * <li>IRIs: template encoding and the checked general IRI (sections 7.3, 4.3);</li>
- * <li>data errors and the checked literals (section 10.3);</li>
- * <li>views, graphs and blank nodes (sections 5.2, 9).</li>
- * </ul>
+ * The SQL that the loader generates: what R2RML requires beyond the engine's classes (lexical forms, IRI encoding,
+ * data errors, the code-point collation), the queries of views, and the queries reading the database's metadata.
  *
  * <p>A checked value is bound once in a subselect, {@code SELECT CASE WHEN x IS NULL OR <x valid> THEN x ELSE <data
  * error> END FROM (SELECT (<value>)::varchar AS x)}, so that a large template expression is written once.
@@ -36,12 +25,7 @@ final class R2RMLSql
     }
 
 
-    /**
-     * Unicode ranges that IRI templates keep without percent encoding.
-     *
-     * <p>These are the {@code ucschar} production of RFC 3987 section 2.2
-     * (https://www.rfc-editor.org/rfc/rfc3987#section-2.2).
-     */
+    /** The ranges that IRI templates keep without percent-encoding: the {@code ucschar} of RFC 3987, section 2.2. */
     private static final List<CodePointRange> UNENCODED_UNICODE_RANGES = List.of(
             new CodePointRange(0xA0, 0xD7FF),
             new CodePointRange(0xF900, 0xFDCF),
@@ -64,7 +48,7 @@ final class R2RMLSql
     private static final String UNENCODED_UNICODE_SQL = unencodedUnicodeSql();
 
     /** An IRI scheme followed by its colon, which makes an IRI absolute (RFC 3987). */
-    private static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
+    static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
 
     /** The schema of the relation an unqualified name denotes, found through the search path as a query finds it. */
     static final String SEARCH_PATH_SCHEMA_QUERY = "SELECT n.nspname FROM pg_catalog.pg_class c "
@@ -339,7 +323,6 @@ final class R2RMLSql
     {
         return "SELECT * FROM " + table;
     }
-
 
 
     /**

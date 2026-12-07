@@ -12,8 +12,6 @@
   </modules>
 
   <properties>
-    <maven.compiler.source>21</maven.compiler.source>
-    <maven.compiler.target>21</maven.compiler.target>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>utf-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>utf-8</project.reporting.outputEncoding>
@@ -23,7 +21,6 @@
     <junit.version>6.0.2</junit.version>
     <testcontainers.version>1.21.4</testcontainers.version>
     <postgresql.version>42.7.9</postgresql.version>
-    <tomcat.version>9.0.113</tomcat.version>
-    <hamcrest.version>3.0</hamcrest.version>
+    <tomcat.version>11.0.29</tomcat.version>
   </properties>
 </project>

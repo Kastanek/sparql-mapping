@@ -3,12 +3,10 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -21,7 +19,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -64,22 +61,14 @@ import cz.iocb.sparql.mapping.r2rml.R2RMLParseException;
 
 
 /**
- * Manifest-driven harness for the official W3C RDB2RDF test-suite snapshot.
- *
- * <p>The unmodified W3C archive is kept in the test resources. This class reads
- * its RDF manifests, creates one isolated PostgreSQL schema per input database,
- * loads each R2RML mapping, materializes the virtual dataset through SPARQL, and
- * compares it with the expected N-Quads dataset modulo blank-node labels.
- *
- * <p>Known unsupported cases are reported as skipped in the regular build. Run
- * with {@code -Dr2rml.w3c.strict=true} to execute them too and expose every
- * unsupported feature as an ordinary test failure.
+ * The R2RML cases of the official W3C test suite, read from the manifests of its unmodified archive. Each input
+ * database gets a PostgreSQL schema of its own; each mapping is loaded, its dataset is read through SPARQL and compared
+ * with the expected N-Quads up to the labels of blank nodes, or the error the case expects is checked.
  */
 @DisplayName("Official W3C R2RML test suite")
 class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
 {
     private static final String ARCHIVE = "/w3c-rdb2rdf/rdb2rdf-ts.zip";
-    private static final String EXCLUSIONS = "/w3c-rdb2rdf/known-unsupported.properties";
     private static final String BASE_IRI = "http://example.com/base/";
     private static final String RDB2RDF = "http://purl.org/NET/rdb2rdf-test#";
     private static final String DCTERMS = "http://purl.org/dc/elements/1.1/";
@@ -96,7 +85,6 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
 
     private static final Map<String, byte[]> FILES = readArchive();
     private static final List<OfficialTestCase> TEST_CASES = readTestCases();
-    private static final Properties KNOWN_UNSUPPORTED = readKnownUnsupported();
     private static final Map<String, TestDatabase> DATABASES = new HashMap<>();
 
 
@@ -109,23 +97,15 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
         Set<String> ids = new HashSet<>();
         for(OfficialTestCase testCase : TEST_CASES)
             assertTrue(ids.add(testCase.identifier()), "duplicate W3C test identifier " + testCase.identifier());
-
-        for(String excluded : KNOWN_UNSUPPORTED.stringPropertyNames())
-            assertTrue(ids.contains(excluded), "unknown test in known-unsupported.properties: " + excluded);
     }
 
 
     @TestFactory
     Stream<DynamicTest> officialR2rmlTestCases()
     {
-        boolean strict = Boolean.getBoolean("r2rml.w3c.strict");
-
         return TEST_CASES.stream().map(testCase -> DynamicTest.dynamicTest(
-                testCase.identifier() + " — " + testCase.title(),
+                testCase.identifier() + ": " + testCase.title(),
                 () -> {
-                    String reason = KNOWN_UNSUPPORTED.getProperty(testCase.identifier());
-                    assumeTrue(strict || reason == null,
-                            () -> "known unsupported: " + reason + " (rerun with -Dr2rml.w3c.strict=true)");
                     try
                     {
                         execute(testCase);
@@ -366,24 +346,6 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
 
         result.sort(Comparator.comparing(OfficialTestCase::identifier));
         return List.copyOf(result);
-    }
-
-
-    private static Properties readKnownUnsupported()
-    {
-        Properties properties = new Properties();
-
-        try(InputStream input = requiredResource(EXCLUSIONS);
-                InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8))
-        {
-            properties.load(reader);
-        }
-        catch(IOException exception)
-        {
-            throw new ExceptionInInitializerError(exception);
-        }
-
-        return properties;
     }
 
 

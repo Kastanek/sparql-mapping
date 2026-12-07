@@ -306,7 +306,7 @@ class R2RMLParserTest
 
 
     @Test
-    void explicitDefaultGraphUsesTheInternalNullSentinel() throws R2RMLParseException
+    void explicitDefaultGraphIsTheDefaultGraph() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -583,7 +583,7 @@ class R2RMLParserTest
     @Test
     void malformedTurtleRaisesSyntaxException()
     {
-        String ttl = "@prefix rr <broken>"; // no colon — RIOT rejects this
+        String ttl = "@prefix rr <broken>"; // no colon
 
         assertRejected("invalid R2RML Turtle", ttl);
     }
@@ -762,6 +762,7 @@ class R2RMLParserTest
     @CsvSource(delimiter = '|', value = {
             "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype disagrees",
             "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype with a language-tagged constant",
+            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language with a typed constant",
             "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language disagrees"
     })
     void conflictingConstantLiteralAnnotationsAreRejected(String objectMap, String message)
@@ -1008,7 +1009,7 @@ class R2RMLParserTest
     {
         try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
         {
-            return new R2RMLParser().parse(in);
+            return new R2RMLParser().parse(in, R2RMLLoader.DEFAULT_BASE_IRI);
         }
         catch(java.io.IOException e)
         {

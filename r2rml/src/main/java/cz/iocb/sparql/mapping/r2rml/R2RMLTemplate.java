@@ -124,14 +124,6 @@ final class R2RMLTemplate
     }
 
 
-    /** Returns the distinct column names referenced by the template's placeholders. */
-    List<String> columns()
-    {
-        return parts.stream().filter(ColumnPart.class::isInstance).map(ColumnPart.class::cast).map(ColumnPart::name)
-                .distinct().toList();
-    }
-
-
     /** Returns the fixed text around a template containing exactly one placeholder occurrence. */
     Optional<SingleColumn> singleColumn()
     {

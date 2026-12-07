@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.Conditions;
@@ -40,23 +41,17 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
 /**
- * Walks parsed {@link TriplesMap}s and emits {@code addQuadMapping} /
- * {@code addIriClass} / {@code addVirtualTable} calls on a target
- * {@link SparqlDatabaseConfiguration}.
+ * Adds the quad mappings, IRI classes and virtual tables of parsed {@link TriplesMap}s to a
+ * {@link SparqlDatabaseConfiguration}. It runs in two passes, so that a referencing object map can use the subject
+ * mapping of its parent triples map wherever the parent is in the document.
  *
- * <p>Runs in two passes so that an object map of shape
- * {@code rr:objectMap [ rr:parentTriplesMap <#TM> ]} can reuse the parent
- * TriplesMap's subject mapping.
+ * <p>Every quad mapping is registered as distinct: an RDF graph is a set, so duplicate rows of a logical table must not
+ * expose duplicate triples (R2RML section 11.1). The engine leaves the deduplication out where a key of the table
+ * implies it.
  *
- * <p>Every quad mapping is registered as distinct: an RDF graph is a set, so
- * duplicate rows of a logical table must not expose duplicate triples (R2RML
- * section 11.1). The engine leaves the deduplication out where a key of the
- * table implies it.
- *
- * <p>Blank nodes are scoped to the graph they are generated into (R2RML
- * section 9.1): every constant target graph gets its own blank-node segment,
- * and a blank node generated into a row-dependent graph carries the graph IRI
- * in its value, so a blank-node term map yields one mapping per graph.
+ * <p>Blank nodes are scoped to the graph they are generated into (R2RML section 9.1): every constant target graph gets
+ * a blank-node segment of its own, and a blank node generated into a row-dependent graph carries the graph IRI in its
+ * value, so a blank-node term map yields one mapping per graph.
  */
 final class R2RMLTranslator
 {
@@ -93,6 +88,8 @@ final class R2RMLTranslator
     private static final int ROW_GRAPH_SEGMENT = Integer.MAX_VALUE;
 
     private static final Conditions NO_CONDITIONS = new Conditions(true);
+
+    private static final Pattern TRAILING_SEMICOLONS = Pattern.compile("(?:\\s*;)+$");
 
     private final IriClassPicker iriPicker;
     private final LiteralClassPicker literalPicker;
@@ -250,10 +247,9 @@ final class R2RMLTranslator
 
 
     /**
-     * Maps the graph maps of a position to target graphs that receive no triple twice. Duplicates are collapsed,
-     * {@code rr:defaultGraph} is the default graph, and an empty input yields the default graph alone. The engine adds
-     * the quads of the mappings of a pattern together, so a row-dependent graph leaves out the rows whose graph a
-     * constant or an earlier row-dependent graph map already targets (R2RML section 11.1).
+     * Maps the graph maps of a position to target graphs that receive no triple twice, as {@link #targetPredicates}
+     * does for predicates. Duplicates are collapsed, {@code rr:defaultGraph} is the default graph, and no graph maps
+     * yield the default graph alone.
      */
     private List<TargetGraph> targetGraphs(SparqlDatabaseConfiguration config, SourceTable table,
             List<TermSource> graphMaps) throws R2RMLParseException
@@ -276,8 +272,6 @@ final class R2RMLTranslator
                                     NO_CONDITIONS));
                     generated.add(R2RMLSql.stringLiteral(constant.iri()));
                 }
-                case TermSource.ConstantLiteral ignored ->
-                    throw new R2RMLSyntaxException("a graph map cannot use a literal constant");
                 default ->
                 {
                     IriClassPicker.IriMapping mapping = pickIri(config, table, graphMap);
@@ -349,9 +343,8 @@ final class R2RMLTranslator
                 TermMapping subject = buildIriTerm(config, table, sm.source());
                 yield graph -> subject;
             }
-            case BLANK_NODE -> buildBlankNode(table, sm.source(),
-                    "blank-node subject map must use rr:column or rr:template");
-            case LITERAL -> throw new R2RMLSyntaxException("subject map cannot have rr:termType rr:Literal");
+            case BLANK_NODE -> buildBlankNode(table, sm.source());
+            case LITERAL -> throw new IllegalStateException("a subject map generates no literals");
         };
     }
 
@@ -462,8 +455,7 @@ final class R2RMLTranslator
         {
             case IRI -> buildIriTerm(config, table, spec.source());
             case LITERAL -> buildLiteralObject(config, table, spec);
-            case BLANK_NODE -> buildBlankNode(table, spec.source(),
-                    "blank-node object map must use rr:column or rr:template").apply(graph);
+            case BLANK_NODE -> buildBlankNode(table, spec.source()).apply(graph);
         };
 
         addTriples(config, table, graph, subject, predicate, object);
@@ -473,14 +465,10 @@ final class R2RMLTranslator
     private TermMapping buildIriTerm(SparqlDatabaseConfiguration config, SourceTable table, TermSource source)
             throws R2RMLParseException
     {
-        return switch(source)
-        {
-            case TermSource.ConstantIri constant -> constantIri(constant.iri());
-            case TermSource.Template template -> iriMapping(pickIri(config, table, template));
-            case TermSource.Column column -> iriMapping(pickIri(config, table, column));
-            case TermSource.ConstantLiteral ignored ->
-                throw new R2RMLSyntaxException("IRI term type cannot be combined with a literal constant");
-        };
+        if(source instanceof TermSource.ConstantIri constant)
+            return constantIri(constant.iri());
+
+        return iriMapping(pickIri(config, table, source));
     }
 
 
@@ -492,10 +480,7 @@ final class R2RMLTranslator
         {
             case TermSource.Template template -> iriPicker.pick(config, table, template.value());
             case TermSource.Column column -> iriPicker.pickForColumn(table, column.name());
-            case TermSource.ConstantIri constant ->
-                throw new IllegalArgumentException("not a row-dependent term map: " + constant);
-            case TermSource.ConstantLiteral constant ->
-                throw new IllegalArgumentException("not a row-dependent term map: " + constant);
+            default -> throw new IllegalStateException("not a row-dependent term map: " + source);
         };
     }
 
@@ -513,8 +498,7 @@ final class R2RMLTranslator
                 yield literalPicker.pickTemplate(value, spec.datatypeIri(), spec.language()).toTermMapping();
             }
             case TermSource.ConstantLiteral constant -> buildConstantLiteral(config, spec, constant.lexicalForm());
-            case TermSource.ConstantIri ignored -> throw new R2RMLSyntaxException(
-                    "LITERAL object map must specify rr:template, rr:column, or a literal rr:constant");
+            case TermSource.ConstantIri constant -> throw new IllegalStateException("not a literal: " + constant);
         };
     }
 
@@ -530,7 +514,7 @@ final class R2RMLTranslator
             return new ConstantLiteralMapping(BuiltinClasses.rdfLangString,
                     new LangStringLiteral(lexicalForm, spec.language().toLowerCase(Locale.ROOT)));
 
-        Iri datatypeIri = new Iri(spec.datatypeIri() != null ? spec.datatypeIri() : LiteralClassPicker.XSD + "string");
+        Iri datatypeIri = new Iri(spec.datatypeIri() != null ? spec.datatypeIri() : R2RMLVocab.XSD_STRING);
         Literal literal = new TypedLiteral(lexicalForm, datatypeIri);
         Datatype datatype = config.getDatatype(datatypeIri);
 
@@ -539,17 +523,14 @@ final class R2RMLTranslator
     }
 
 
-    private Function<TargetGraph, TermMapping> buildBlankNode(SourceTable table, TermSource source,
-            String invalidSourceMessage) throws R2RMLParseException
+    private Function<TargetGraph, TermMapping> buildBlankNode(SourceTable table, TermSource source)
+            throws R2RMLParseException
     {
         return switch(source)
         {
             case TermSource.Column column -> blankNodeMapping(blankNodeForColumn(table, column.name()));
             case TermSource.Template template -> blankNodeMapping(blankNodeForTemplate(table, template.value()));
-            case TermSource.ConstantIri ignored ->
-                throw new R2RMLSyntaxException(invalidSourceMessage);
-            case TermSource.ConstantLiteral ignored ->
-                throw new R2RMLSyntaxException(invalidSourceMessage);
+            default -> throw new IllegalStateException("a blank-node term map is row-dependent: " + source);
         };
     }
 
@@ -581,7 +562,7 @@ final class R2RMLTranslator
      */
     private SourceTable resolveView(SparqlDatabaseConfiguration config, String sqlQuery) throws R2RMLParseException
     {
-        String query = sqlQuery.strip().replaceFirst("(?:\\s*;)+$", "");
+        String query = TRAILING_SEMICOLONS.matcher(sqlQuery.strip()).replaceFirst("");
 
         VirtualTable existing = views.get(query);
         if(existing != null)
