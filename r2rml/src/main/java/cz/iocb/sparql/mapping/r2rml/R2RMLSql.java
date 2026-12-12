@@ -2,7 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import org.postgresql.core.Parser;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
@@ -237,8 +237,9 @@ final class R2RMLSql
     static String checkedIri(String value, String baseIri)
     {
         return "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
-                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_iri")
-                + " END FROM (SELECT CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "' THEN r2rml_value ELSE "
+                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_value")
+                + " END FROM (SELECT r2rml_value, CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "'"
+                + " AND sparql.iri_string(''::varchar, r2rml_value) IS NOT NULL THEN r2rml_value ELSE "
                 + stringLiteral(baseIri) + " || r2rml_value END AS r2rml_iri FROM (SELECT " + text(value)
                 + " AS r2rml_value) AS r2rml_v) AS r2rml_r";
     }
@@ -285,25 +286,10 @@ final class R2RMLSql
 
     // Views, graphs and blank nodes
 
-    /**
-     * The query of an R2RML view (section 5.2) as an engine virtual table reads it: the user's query in a subselect,
-     * its collatable character columns in the {@code "C"} collation.
-     *
-     * @param columns the result columns with their database type names, in order
-     */
-    static String viewQuery(String query, Map<TableColumn, String> columns)
+    /** Preserve SQL collations for joins. Only term expressions are collated for SPARQL. */
+    static String viewQuery(String query)
     {
-        List<String> projection = new ArrayList<>(columns.size());
-
-        for(Map.Entry<TableColumn, String> column : columns.entrySet())
-        {
-            TableColumn tableColumn = column.getKey();
-            projection.add(isCollatableSqlType(column.getValue()) ?
-                    "r2rml_query." + tableColumn + " COLLATE \"C\" AS " + tableColumn :
-                    "r2rml_query." + tableColumn);
-        }
-
-        return "SELECT " + String.join(", ", projection) + " FROM " + viewSubselect(query);
+        return "SELECT * FROM " + viewSubselect(query);
     }
 
 
@@ -314,7 +300,31 @@ final class R2RMLSql
      */
     static String viewColumnsQuery(String query)
     {
-        return "SELECT * FROM " + viewSubselect(query.replace("?", "??"));
+        if(query.indexOf('?') < 0)
+            return viewQuery(query);
+
+        // Skip the same quoted tokens and comments as pgjdbc when it recognises parameter markers.
+        char[] sql = query.toCharArray();
+        StringBuilder escaped = new StringBuilder();
+        int start = 0;
+        for(int i = 0; i < sql.length; i++)
+        {
+            switch(sql[i])
+            {
+                case '\'' -> i = Parser.parseSingleQuotes(sql, i, true);
+                case '"' -> i = Parser.parseDoubleQuotes(sql, i);
+                case '$' -> i = Parser.parseDollarQuotes(sql, i);
+                case '-' -> i = Parser.parseLineComment(sql, i);
+                case '/' -> i = Parser.parseBlockComment(sql, i);
+                case '?' ->
+                {
+                    escaped.append(query, start, i).append("??");
+                    start = i + 1;
+                }
+            }
+        }
+
+        return viewQuery(escaped.append(query, start, query.length()).toString());
     }
 
 
@@ -332,16 +342,6 @@ final class R2RMLSql
     private static String viewSubselect(String query)
     {
         return "(" + query + "\n) AS r2rml_query";
-    }
-
-
-    /**
-     * A generated IRI as it is compared with the IRIs of other term maps: null, where the term map generates no term,
-     * reads as the empty string, which no generated IRI is, so that a comparison with it holds.
-     */
-    static String comparableIri(String iriSql)
-    {
-        return text("coalesce(" + iriSql + ", '')");
     }
 
 

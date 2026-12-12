@@ -226,7 +226,11 @@ abstract class AbstractR2RMLIntegrationTest
     @SafeVarargs
     protected static void assertRows(List<List<String>> actual, List<String>... expected)
     {
-        assertEquals(sorted(List.of(expected)), sorted(actual));
+        List<List<String>> rows = new ArrayList<>(expected.length);
+        for(List<String> row : expected)
+            rows.add(row);
+
+        assertEquals(sorted(rows), sorted(actual));
     }
 
 

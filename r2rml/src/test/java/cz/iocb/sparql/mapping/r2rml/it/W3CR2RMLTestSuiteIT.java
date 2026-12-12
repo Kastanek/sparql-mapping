@@ -58,6 +58,8 @@ import cz.iocb.sparql.engine.request.Request;
 import cz.iocb.sparql.engine.request.Result;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
 import cz.iocb.sparql.mapping.r2rml.R2RMLParseException;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
 /**
@@ -141,8 +143,10 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
         }
         else
         {
-            assertThrows(R2RMLParseException.class, () -> loadMapping(testCase, database),
+            R2RMLParseException error = assertThrows(R2RMLParseException.class, () -> loadMapping(testCase, database),
                     "the non-conforming mapping must be rejected when it is loaded");
+            assertTrue(error instanceof R2RMLSyntaxException || error instanceof R2RMLSchemaException,
+                    () -> "unexpected rejection: " + error);
         }
     }
 
@@ -272,7 +276,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
             throw exception;
         }
 
-        TestDatabase database = new TestDatabase(schema, datasource);
+        TestDatabase database = new TestDatabase(datasource);
         DATABASES.put(testCase.databaseIdentifier(), database);
         return database;
     }
@@ -448,7 +452,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
     }
 
 
-    private record TestDatabase(String schema, DataSource datasource)
+    private record TestDatabase(DataSource datasource)
     {
     }
 }

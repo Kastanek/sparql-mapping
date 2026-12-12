@@ -1,82 +1,53 @@
-# W3C R2RML Test-Suite Status
+# W3C R2RML Test Suite
 
-The `r2rml` module runs the 63 R2RML cases in the official [R2RML and Direct
-Mapping Test Cases](https://www.w3.org/TR/rdb2rdf-test-cases/) snapshot. The
-harness reads the suite's RDF manifests instead of duplicating the cases in
-Java. For each case it:
+The `r2rml` module runs the 63 R2RML cases of the official
+[R2RML and Direct Mapping Test Cases](https://www.w3.org/TR/rdb2rdf-test-cases/). The harness
+`W3CR2RMLTestSuiteIT` reads the RDF manifests and creates one PostgreSQL schema per database
+identifier. Cases using that identifier share the initialized schema. Each mapping uses the suite's
+base IRI `http://example.com/base/`.
 
-1. creates an isolated PostgreSQL schema and executes the associated SQL script;
-2. loads the associated R2RML mapping with the mandated
-   `http://example.com/base/` base IRI;
-3. materializes the default and named graphs through SPARQL;
-4. compares the result with the expected N-Quads dataset using RDF dataset
-   isomorphism, including blank-node identity; or
-5. verifies that a case declared erroneous by the manifest raises an error.
-
-The materializer also rejects duplicate quad rows. An RDF graph is a set of
-triples, so exposing the same quad more than once through a basic graph pattern
-is a conformance failure even though inserting the rows into a Jena dataset
-would otherwise hide it.
+| Manifest expectation | Harness check |
+|---|---|
+| Expected dataset | Compare default and named graphs with the expected N-Quads up to blank-node labels and reject repeated quads. |
+| Invalid mapping | Require `R2RMLSyntaxException` or `R2RMLSchemaException` at load time. |
+| Data error | Require successful loading followed by an R2RML data error when reading the dataset. |
 
 ## Result
 
-Last verified: 2026-11-21, against the `next` branch of `sparql-engine`
-(`ce4ebe02`) and `pgsparql` `next` (`743e225`).
+All 63 cases passed on 2026-12-12 with engine `4e6e749f`, `pgsparql` `743e225` and PostgreSQL 16 Alpine.
+The local run used Maven 3.9.12 and JDK 26.0.1 on macOS arm64.
 
-| Status | Cases |
+| Expectation | Cases |
 |---|---:|
-| Pass the official expectation | 63 |
-| Known unsupported | 0 |
-| Total official R2RML cases | 63 |
-
-Every official R2RML case passes; `known-unsupported.properties` is empty. Some
-are negative tests. A pass for such a case means that the processor correctly
-rejected the invalid mapping, or raised the data error the case requires, when
-the output was accessed.
-
-On the earlier engine baseline (`develop`, verified 2026-08-06) 39 cases passed
-and 24 were known unsupported. The engine's `next` branch removed the blocking
-limitations, and the loader now implements the corresponding constructs:
-
-| Former limitation | Official cases | Resolved by |
-|---|---|---|
-| Query-backed logical tables (`rr:sqlQuery`) | `R2RMLTC0002d`, `R2RMLTC0002i`, `R2RMLTC0002j`, `R2RMLTC0003b`, `R2RMLTC0009c`, `R2RMLTC0009d`, `R2RMLTC0011a`, `R2RMLTC0014a`, `R2RMLTC0014b`, `R2RMLTC0014c`, `R2RMLTC0014d`, `R2RMLTC0015a`, `R2RMLTC0019a` | each view is an engine virtual table |
-| Duplicate source rows visible as duplicate triples | `R2RMLTC0005a`, `R2RMLTC0005b`, `R2RMLTC0012a`, `R2RMLTC0012b`, `R2RMLTC0012e` | every quad mapping is registered as distinct |
-| Template-valued `rr:graphMap` | `R2RMLTC0008a` | graph maps are general term maps |
-| Floating-point natural lexical forms | `R2RMLTC0016b` | a `real` widens to `xsd:double` through its shortest text form |
-| Binary natural mapping | `R2RMLTC0016e` | `bytea` maps to `xsd:hexBinary` as an exact typed literal |
-| SQL `CHAR` right-padding | `R2RMLTC0018a` | `CHAR(n)` values are re-padded to their declared length |
-| Invalid generated IRI does not raise a data error | `R2RMLTC0019b`, `R2RMLTC0020b` | generated IRIs are checked by `sparql.iri_string` |
-
-Supporting `rr:sqlQuery` also turned one former pass for the wrong reason into a
-real check: `R2RMLTC0003a` (an undefined `rr:sqlVersion` identifier) used to be
-rejected only because every view was; the parser now validates the identifier.
-Likewise `R2RMLTC0015b` (`rr:language "english"`) now fails because the tag is
-not a valid BCP 47 tag, rather than because its view was unsupported.
+| the expected dataset | 50 |
+| the mapping is rejected | 11 |
+| a data error | 2 |
+| **Total** | **63** |
 
 ## Running the suite
 
-The regular build treats known unsupported cases as skipped:
-
 ```sh
-mvn -pl r2rml verify
+mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT
 ```
 
-Strict mode executes all 63 cases, making any case listed as known unsupported
-an ordinary test failure (with the list empty, both modes run the same cases):
+A failure names the case, for example `R2RMLTC0015b: ...`.
 
-```sh
-mvn -pl r2rml verify -Dit.test=W3CR2RMLTestSuiteIT -Dr2rml.w3c.strict=true
-```
+## Notes
 
-The W3C snapshot targets SQL:2008, while the harness uses PostgreSQL. The
-vendored archive remains byte-for-byte unchanged. At execution time only the
-D016 binary fixture is translated from `VARBINARY` and SQL binary literals to
-PostgreSQL `bytea` and `decode(..., 'hex')`. The remaining PostgreSQL-specific
-differences are handled by the loader's PostgreSQL profile rather than by
-rewriting expected RDF terms.
+The archive of the suite (`r2rml/src/test/resources/w3c-rdb2rdf/rdb2rdf-ts.zip`) is kept unchanged; its SHA-256 is
+in the README of that directory. The suite targets SQL:2008, and only one fixture needs translating to PostgreSQL:
+the binary column of database D016, whose `VARBINARY` type and binary literals become `bytea` and
+`decode(..., 'hex')` when the harness runs the script. The expected RDF is never rewritten.
 
-This suite is standardized end-to-end evidence, but it is not exhaustive. It does
-not exercise, for example, row-dependent predicate maps, blank-node scope across
-target graphs, or catalog-qualified table names; the focused integration tests
-cited in `docs/r2rml-conformance.md` cover those.
+For each expected dataset the harness issues two SPARQL queries, one for the default graph and a
+`GRAPH ?g` query for named graphs. It checks for repeated quads before inserting them into the Jena dataset.
+The 64 checks reported by Failsafe include one manifest check in addition to the 63 cases.
+
+The rejection cases test the category of the outcome. A rejection can occur before the rule named by a fixture
+is reached. In `R2RMLTC0002h`, PostgreSQL folds the unquoted `ID` to `id` and cannot resolve the quoted
+column `"ID"`. The view therefore fails before the duplicate column check. The separate
+`SqlQueryIT.duplicateColumnNamesRejected` test isolates that rule.
+
+These results describe the archived cases. Bound IRIs, joins between SPARQL patterns, aggregate multiplicity,
+graph-scoped blank nodes and PostgreSQL-specific behavior need separate tests. See the
+[implementation coverage notes](r2rml-conformance.md).

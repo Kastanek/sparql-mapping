@@ -2,16 +2,14 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.regex.Pattern;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
-import cz.iocb.sparql.engine.database.Conditions;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
@@ -30,13 +28,13 @@ import cz.iocb.sparql.engine.rdf.Iri;
 import cz.iocb.sparql.engine.rdf.LangStringLiteral;
 import cz.iocb.sparql.engine.rdf.Literal;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
+import cz.iocb.sparql.mapping.r2rml.QuadSource.Graph;
 import cz.iocb.sparql.mapping.r2rml.model.JoinCondition;
 import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
 import cz.iocb.sparql.mapping.r2rml.model.PredicateObjectMap;
 import cz.iocb.sparql.mapping.r2rml.model.SubjectMap;
 import cz.iocb.sparql.mapping.r2rml.model.TermSource;
-import cz.iocb.sparql.mapping.r2rml.model.TermType;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
@@ -45,56 +43,21 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  * {@link SparqlDatabaseConfiguration}. It runs in two passes, so that a referencing object map can use the subject
  * mapping of its parent triples map wherever the parent is in the document.
  *
- * <p>Every quad mapping is registered as distinct: an RDF graph is a set, so duplicate rows of a logical table must not
- * expose duplicate triples (R2RML section 11.1). The engine leaves the deduplication out where a key of the table
- * implies it.
- *
- * <p>Blank nodes are scoped to the graph they are generated into (R2RML section 9.1): every constant target graph gets
- * a blank-node segment of its own, and a blank node generated into a row-dependent graph carries the graph IRI in its
- * value, so a blank-node term map yields one mapping per graph.
+ * <p>{@link QuadSource} combines overlapping sources and scopes blank nodes before registration.
  */
 final class R2RMLTranslator
 {
-    /**
-     * A target graph of the generated triples: the default graph (no mapping), a constant named graph, or a graph
-     * generated per row, whose IRI is the SQL expression {@code sql}. The triples go to the graph from the rows
-     * satisfying {@code conditions}.
-     */
-    private record TargetGraph(TermMapping mapping, Iri constant, String sql, Conditions conditions)
-    {
-        static final TargetGraph DEFAULT = new TargetGraph(null, null, null, NO_CONDITIONS);
-
-        /** The graph for the rows that also satisfy {@code other}. */
-        TargetGraph and(Conditions other)
-        {
-            return new TargetGraph(mapping, constant, sql, Conditions.and(conditions, other));
-        }
-    }
-
-
-    /** A predicate of the generated triples, for the rows satisfying {@code conditions}. */
-    private record TargetPredicate(TermMapping mapping, Conditions conditions)
+    private record Resolved(TriplesMap triplesMap, SourceTable table, TermMapping subject)
     {
     }
 
-
-    /** A subject term map, resolved per target graph. */
-    private record Resolved(TriplesMap triplesMap, SourceTable table, Function<TargetGraph, TermMapping> subject)
-    {
-    }
-
-
-    /** The blank-node segment of the blank nodes generated into row-dependent graphs. */
-    private static final int ROW_GRAPH_SEGMENT = Integer.MAX_VALUE;
-
-    private static final Conditions NO_CONDITIONS = new Conditions(true);
 
     private static final Pattern TRAILING_SEMICOLONS = Pattern.compile("(?:\\s*;)+$");
 
     private final IriClassPicker iriPicker;
     private final LiteralClassPicker literalPicker;
     private final ColumnTypeResolver columnTypes;
-    private final Map<Iri, Integer> blankNodeSegments = new HashMap<>();
+    private final Set<QuadSource> sources = new LinkedHashSet<>();
     private final Map<String, VirtualTable> views = new HashMap<>();
 
 
@@ -112,6 +75,15 @@ final class R2RMLTranslator
 
         for(TriplesMap tm : tms)
             emitTriplesMap(config, resolvedById.get(tm.id()), resolvedById);
+
+        try
+        {
+            QuadSource.register(config, sources);
+        }
+        catch(IllegalArgumentException e)
+        {
+            throw new R2RMLUnsupportedException("the engine refused a quad mapping: " + e.getMessage(), e);
+        }
     }
 
 
@@ -129,7 +101,7 @@ final class R2RMLTranslator
         for(TriplesMap tm : triplesMaps)
         {
             SourceTable table = tables.get(tm.id());
-            Function<TargetGraph, TermMapping> subject = buildSubject(config, table, tm.subject());
+            TermMapping subject = buildSubject(config, table, tm.subject());
 
             resolvedById.put(tm.id(), new Resolved(tm, table, subject));
         }
@@ -145,173 +117,53 @@ final class R2RMLTranslator
         TriplesMap tm = resolved.triplesMap();
         List<TermSource> subjectGraphs = tm.subject().graphMaps();
 
-        emitSubjectClasses(config, resolved, targetGraphs(config, resolved.table(), subjectGraphs));
+        for(Graph graph : targetGraphs(config, resolved.table(), subjectGraphs))
+            for(String classIri : tm.subject().classes())
+                sources.add(new QuadSource(resolved.table(), graph, resolved.subject(),
+                        constantIri(R2RMLVocab.RDF_TYPE), constantIri(classIri)));
 
         for(PredicateObjectMap pom : tm.predicateObjectMaps())
         {
-            List<TargetGraph> graphs = targetGraphs(config, resolved.table(), concat(subjectGraphs, pom.graphMaps()));
-            emitPredicateObjectMap(config, resolved, pom, graphs, resolvedById);
-        }
-    }
-
-
-    private static void emitSubjectClasses(SparqlDatabaseConfiguration config, Resolved resolved,
-            List<TargetGraph> graphs)
-    {
-        ConstantIriMapping rdfType = constantIri(R2RMLVocab.RDF_TYPE);
-
-        for(String classIri : resolved.triplesMap().subject().classes())
-        {
-            ConstantIriMapping classMapping = constantIri(classIri);
-            for(TargetGraph graph : graphs)
-                addTriples(config, resolved.table(), graph, resolved.subject().apply(graph), rdfType, classMapping);
-        }
-    }
-
-
-    private void emitPredicateObjectMap(SparqlDatabaseConfiguration config, Resolved resolved,
-            PredicateObjectMap pom, List<TargetGraph> graphs, Map<String, Resolved> resolvedById)
-            throws R2RMLParseException
-    {
-        for(TargetPredicate predicate : targetPredicates(config, resolved.table(), pom.predicateMaps()))
-            for(ObjectMapSpec object : pom.objects())
-                for(TargetGraph graph : graphs)
-                    emitObjectMap(config, resolved, predicate.mapping(), object, graph.and(predicate.conditions()),
-                            resolvedById);
-    }
-
-
-    /**
-     * Maps the predicate maps of a predicate-object map to predicates that generate no triple twice: the engine adds
-     * the quads of the mappings of a pattern together, so a row-dependent predicate leaves out the rows whose
-     * predicate a constant or an earlier row-dependent predicate map already generates (R2RML section 11.1).
-     */
-    private List<TargetPredicate> targetPredicates(SparqlDatabaseConfiguration config, SourceTable table,
-            List<TermSource> predicateMaps) throws R2RMLParseException
-    {
-        List<TermSource> ordered = constantsFirst(predicateMaps);
-        List<TargetPredicate> predicates = new ArrayList<>(ordered.size());
-        List<String> generated = new ArrayList<>(ordered.size());
-
-        for(TermSource predicateMap : ordered)
-        {
-            if(predicateMap instanceof TermSource.ConstantIri constant)
+            List<Graph> graphs = targetGraphs(config, resolved.table(), concat(subjectGraphs, pom.graphMaps()));
+            for(TermSource source : new LinkedHashSet<>(pom.predicateMaps()))
             {
-                predicates.add(new TargetPredicate(constantIri(constant.iri()), NO_CONDITIONS));
-                generated.add(R2RMLSql.stringLiteral(constant.iri()));
-                continue;
+                TermMapping predicate = buildIriTerm(config, resolved.table(), source);
+                for(ObjectMapSpec object : new LinkedHashSet<>(pom.objects()))
+                    for(Graph graph : graphs)
+                        switch(object)
+                        {
+                            case ObjectMapSpec.TermObject term ->
+                                emitTermObject(config, resolved.table(), resolved.subject(), predicate, term, graph);
+                            case ObjectMapSpec.RefObject ref ->
+                                emitRefObject(config, resolved, predicate, ref, graph, resolvedById);
+                        }
             }
-
-            IriClassPicker.IriMapping mapping = pickIri(config, table, predicateMap);
-            Conditions conditions = generated.isEmpty() ? NO_CONDITIONS :
-                    config.createAreNotEqualCondition(table, R2RMLSql.text(mapping.sql()),
-                            generated.toArray(String[]::new));
-
-            predicates.add(new TargetPredicate(iriMapping(mapping), conditions));
-            generated.add(R2RMLSql.comparableIri(mapping.sql()));
-        }
-
-        return predicates;
-    }
-
-
-    /** The distinct term maps, the constant ones first. */
-    private static List<TermSource> constantsFirst(List<TermSource> termMaps)
-    {
-        LinkedHashSet<TermSource> distinct = new LinkedHashSet<>(termMaps);
-        List<TermSource> ordered = new ArrayList<>(distinct.size());
-
-        for(TermSource termMap : distinct)
-            if(termMap instanceof TermSource.ConstantIri)
-                ordered.add(termMap);
-
-        for(TermSource termMap : distinct)
-            if(!(termMap instanceof TermSource.ConstantIri))
-                ordered.add(termMap);
-
-        return ordered;
-    }
-
-
-    private void emitObjectMap(SparqlDatabaseConfiguration config, Resolved resolved, TermMapping predicate,
-            ObjectMapSpec object, TargetGraph graph, Map<String, Resolved> resolvedById) throws R2RMLParseException
-    {
-        switch(object)
-        {
-            case ObjectMapSpec.TermObject term ->
-                emitTermObject(config, resolved.table(), resolved.subject().apply(graph), predicate, term, graph);
-            case ObjectMapSpec.RefObject ref ->
-                emitRefObject(config, resolved, predicate, ref, graph, resolvedById);
         }
     }
 
 
-    /**
-     * Maps the graph maps of a position to target graphs that receive no triple twice, as {@link #targetPredicates}
-     * does for predicates. Duplicates are collapsed, {@code rr:defaultGraph} is the default graph, and no graph maps
-     * yield the default graph alone.
-     */
-    private List<TargetGraph> targetGraphs(SparqlDatabaseConfiguration config, SourceTable table,
+    private List<Graph> targetGraphs(SparqlDatabaseConfiguration config, SourceTable table,
             List<TermSource> graphMaps) throws R2RMLParseException
     {
-        List<TermSource> ordered = constantsFirst(graphMaps);
-        if(ordered.isEmpty())
-            return List.of(TargetGraph.DEFAULT);
+        if(graphMaps.isEmpty())
+            return List.of(Graph.DEFAULT);
 
-        List<TargetGraph> graphs = new ArrayList<>(ordered.size());
-        List<String> generated = new ArrayList<>(ordered.size());
-
-        for(TermSource graphMap : ordered)
+        List<Graph> graphs = new ArrayList<>();
+        for(TermSource source : new LinkedHashSet<>(graphMaps))
         {
-            switch(graphMap)
+            if(source instanceof TermSource.ConstantIri constant)
             {
-                case TermSource.ConstantIri constant ->
-                {
-                    graphs.add(constant.iri().equals(R2RMLVocab.defaultGraph.getURI()) ? TargetGraph.DEFAULT :
-                            new TargetGraph(constantIri(constant.iri()), new Iri(constant.iri()), null,
-                                    NO_CONDITIONS));
-                    generated.add(R2RMLSql.stringLiteral(constant.iri()));
-                }
-                default ->
-                {
-                    IriClassPicker.IriMapping mapping = pickIri(config, table, graphMap);
-                    graphs.addAll(rowGraph(config, table, mapping, generated));
-                    generated.add(R2RMLSql.comparableIri(mapping.sql()));
-                }
+                graphs.add(constant.iri().equals(R2RMLVocab.defaultGraph.getURI()) ? Graph.DEFAULT
+                        : new Graph(constantIri(constant.iri()), null));
+            }
+            else
+            {
+                IriClassPicker.IriMapping iri = pickIri(config, table, source);
+                String selector = R2RMLSql.text(iri.sql());
+                graphs.add(new Graph(iriMapping(iri), selector));
+                graphs.add(new Graph(null, selector));
             }
         }
-
-        return graphs;
-    }
-
-
-    /**
-     * A row-dependent graph map: a row goes to the graph its IRI names, except that the IRI {@code rr:defaultGraph}
-     * names the default graph (R2RML section 9), where its blank nodes are those of the default graph. Rows whose
-     * graph IRI equals one of {@code excluded} are left out.
-     */
-    private static List<TargetGraph> rowGraph(SparqlDatabaseConfiguration config, SourceTable table,
-            IriClassPicker.IriMapping mapping, List<String> excluded)
-    {
-        String graph = R2RMLSql.text(mapping.sql());
-        String defaultGraph = R2RMLSql.stringLiteral(R2RMLVocab.defaultGraph.getURI());
-
-        List<String> named = new ArrayList<>(excluded.size() + 1);
-        named.add(defaultGraph);
-        named.addAll(excluded);
-
-        List<TargetGraph> graphs = new ArrayList<>(2);
-        graphs.add(new TargetGraph(iriMapping(mapping), null, mapping.sql(),
-                config.createAreNotEqualCondition(table, graph, named.toArray(String[]::new))));
-
-        if(!excluded.contains(defaultGraph))
-        {
-            Conditions isDefault = config.createAreEqualCondition(table, graph, defaultGraph);
-            graphs.add(new TargetGraph(null, null, null, excluded.isEmpty() ? isDefault :
-                    Conditions.and(isDefault,
-                            config.createAreNotEqualCondition(table, graph, excluded.toArray(String[]::new)))));
-        }
-
         return graphs;
     }
 
@@ -325,24 +177,12 @@ final class R2RMLTranslator
     }
 
 
-    /** Registers the triples of one logical table as a distinct quad mapping. */
-    private static void addTriples(SparqlDatabaseConfiguration config, SourceTable table, TargetGraph graph,
-            TermMapping subject, TermMapping predicate, TermMapping object)
-    {
-        config.addQuadMapping(table, graph.mapping(), subject, predicate, object, graph.conditions(), true);
-    }
-
-
-    private Function<TargetGraph, TermMapping> buildSubject(SparqlDatabaseConfiguration config, SourceTable table,
-            SubjectMap sm) throws R2RMLParseException
+    private TermMapping buildSubject(SparqlDatabaseConfiguration config, SourceTable table, SubjectMap sm)
+            throws R2RMLParseException
     {
         return switch(sm.termType())
         {
-            case IRI ->
-            {
-                TermMapping subject = buildIriTerm(config, table, sm.source());
-                yield graph -> subject;
-            }
+            case IRI -> buildIriTerm(config, table, sm.source());
             case BLANK_NODE -> buildBlankNode(table, sm.source());
             case LITERAL -> throw new IllegalStateException("a subject map generates no literals");
         };
@@ -375,33 +215,18 @@ final class R2RMLTranslator
     }
 
 
-    /**
-     * The blank-node mapping of the value in the graph: equal values yield one blank node within a graph and
-     * distinct blank nodes across graphs (R2RML section 9.1). A constant graph has a segment of its own; in a
-     * row-dependent graph, the value is prefixed by the graph IRI, which contains no space.
-     */
-    private Function<TargetGraph, TermMapping> blankNodeMapping(Column value)
+    private static String effectiveQuery(LogicalTable table)
     {
-        return graph -> {
-            if(graph.sql() == null)
-                return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(blankNodeSegment(graph)),
-                        List.of(value));
-
-            Column scoped = R2RMLSql.varchar(R2RMLSql.graphScopedValue(graph.sql(), R2RMLSql.sql(value)));
-            return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(ROW_GRAPH_SEGMENT),
-                    List.of(scoped));
+        return switch(table)
+        {
+            case LogicalTable.BaseTableName base -> "SELECT * FROM " + base.tableName();
+            case LogicalTable.SqlQuery view -> TRAILING_SEMICOLONS.matcher(view.query().strip()).replaceFirst("");
         };
     }
 
 
-    private int blankNodeSegment(TargetGraph graph)
-    {
-        return blankNodeSegments.computeIfAbsent(graph.constant(), key -> blankNodeSegments.size());
-    }
-
-
     private void emitRefObject(SparqlDatabaseConfiguration config, Resolved child, TermMapping predicate,
-            ObjectMapSpec.RefObject spec, TargetGraph graph, Map<String, Resolved> resolvedById)
+            ObjectMapSpec.RefObject spec, Graph graph, Map<String, Resolved> resolvedById)
             throws R2RMLParseException
     {
         String parentId = spec.parentTriplesMapId();
@@ -412,26 +237,24 @@ final class R2RMLTranslator
 
         SourceTable childTable = child.table();
         SourceTable parentTable = parent.table();
-        TermMapping childSubject = child.subject().apply(graph);
-        TermMapping parentSubject = parent.subject().apply(graph);
+        TermMapping childSubject = child.subject();
+        TermMapping parentSubject = parent.subject();
         List<JoinCondition> joins = spec.joins();
 
         if(joins.isEmpty())
         {
-            if(!childTable.equals(parentTable))
+            if(!childTable.equals(parentTable) && !effectiveQuery(child.triplesMap().logicalTable())
+                    .equals(effectiveQuery(parent.triplesMap().logicalTable())))
                 throw new R2RMLSyntaxException("rr:parentTriplesMap without rr:joinCondition requires the "
                         + "child and parent triples maps to share the same logical table (child table " + childTable
                         + ", parent table " + parentTable + ", from " + child.triplesMap().id() + ")");
 
-            addTriples(config, childTable, graph, childSubject, predicate, parentSubject);
+            if(!childTable.equals(parentTable))
+                parentSubject = buildSubject(config, childTable, parent.triplesMap().subject());
+
+            sources.add(new QuadSource(childTable, graph, childSubject, predicate, parentSubject));
             return;
         }
-
-        // the blank node would need the graph IRI of the child row, but its value comes from the parent table
-        if(graph.sql() != null && parent.triplesMap().subject().termType() == TermType.BLANK_NODE)
-            throw new R2RMLUnsupportedException("a referencing object map to the blank-node subjects of "
-                    + parentId + " cannot be generated into a row-dependent graph (from " + child.triplesMap().id()
-                    + ")");
 
         List<Column> childCols = new ArrayList<>(joins.size());
         List<Column> parentCols = new ArrayList<>(joins.size());
@@ -441,24 +264,22 @@ final class R2RMLTranslator
             parentCols.add(columnTypes.tableColumn(parentTable, SqlIdentifiers.parseColumnName(join.parentColumn())));
         }
 
-        // graph and predicate come from the child row, like the subject
-        List<JoinColumns> joinColumns = List.of(new JoinColumns(childCols, parentCols));
-        config.addQuadMapping(List.of(childTable, parentTable), joinColumns, 0, graph.mapping(), 0, childSubject, 0,
-                predicate, 1, parentSubject, List.of(graph.conditions(), NO_CONDITIONS), List.of(true, true));
+        sources.add(new QuadSource(childTable, graph, childSubject, predicate, parentSubject, parentTable,
+                new JoinColumns(childCols, parentCols)));
     }
 
 
     private void emitTermObject(SparqlDatabaseConfiguration config, SourceTable table, TermMapping subject,
-            TermMapping predicate, ObjectMapSpec.TermObject spec, TargetGraph graph) throws R2RMLParseException
+            TermMapping predicate, ObjectMapSpec.TermObject spec, Graph graph) throws R2RMLParseException
     {
         TermMapping object = switch(spec.termType())
         {
             case IRI -> buildIriTerm(config, table, spec.source());
             case LITERAL -> buildLiteralObject(config, table, spec);
-            case BLANK_NODE -> buildBlankNode(table, spec.source()).apply(graph);
+            case BLANK_NODE -> buildBlankNode(table, spec.source());
         };
 
-        addTriples(config, table, graph, subject, predicate, object);
+        sources.add(new QuadSource(table, graph, subject, predicate, object));
     }
 
 
@@ -523,15 +344,15 @@ final class R2RMLTranslator
     }
 
 
-    private Function<TargetGraph, TermMapping> buildBlankNode(SourceTable table, TermSource source)
-            throws R2RMLParseException
+    private TermMapping buildBlankNode(SourceTable table, TermSource source) throws R2RMLParseException
     {
-        return switch(source)
+        Column value = switch(source)
         {
-            case TermSource.Column column -> blankNodeMapping(blankNodeForColumn(table, column.name()));
-            case TermSource.Template template -> blankNodeMapping(blankNodeForTemplate(table, template.value()));
+            case TermSource.Column column -> blankNodeForColumn(table, column.name());
+            case TermSource.Template template -> blankNodeForTemplate(table, template.value());
             default -> throw new IllegalStateException("a blank-node term map is row-dependent: " + source);
         };
+        return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(0), List.of(value));
     }
 
 
@@ -548,7 +369,7 @@ final class R2RMLTranslator
         return switch(logicalTable)
         {
             case LogicalTable.BaseTableName(String tableName) -> parseTableRef(tableName);
-            case LogicalTable.SqlQuery sq -> resolveView(config, sq.query());
+            case LogicalTable.SqlQuery sq -> resolveView(config, effectiveQuery(sq));
         };
     }
 
@@ -560,10 +381,8 @@ final class R2RMLTranslator
      * nullability, so the optimiser treats them conservatively. Character columns are read in the {@code "C"}
      * collation, as SPARQL compares and orders strings by code points.
      */
-    private SourceTable resolveView(SparqlDatabaseConfiguration config, String sqlQuery) throws R2RMLParseException
+    private SourceTable resolveView(SparqlDatabaseConfiguration config, String query) throws R2RMLParseException
     {
-        String query = TRAILING_SEMICOLONS.matcher(sqlQuery.strip()).replaceFirst("");
-
         VirtualTable existing = views.get(query);
         if(existing != null)
             return existing;
@@ -571,15 +390,10 @@ final class R2RMLTranslator
         VirtualTable table = new VirtualTable("r2rml_view_" + views.size());
         Map<String, String> columns = columnTypes.describeQuery(table, query);
 
-        Map<TableColumn, String> tableColumns = new LinkedHashMap<>(columns.size());
-
-        for(Map.Entry<String, String> column : columns.entrySet())
-            tableColumns.put(new TableColumn(column.getKey(), SqlType.of(column.getValue())), column.getValue());
-
-        VirtualTableDefinition definition = new VirtualTableDefinition(R2RMLSql.viewQuery(query, tableColumns));
-
-        for(TableColumn column : tableColumns.keySet())
+        VirtualTableDefinition definition = new VirtualTableDefinition(R2RMLSql.viewQuery(query));
+        for(Map.Entry<String, String> entry : columns.entrySet())
         {
+            TableColumn column = new TableColumn(entry.getKey(), SqlType.of(entry.getValue()));
             definition.addColumn(column);
             definition.addNullableColumn(column);
         }
