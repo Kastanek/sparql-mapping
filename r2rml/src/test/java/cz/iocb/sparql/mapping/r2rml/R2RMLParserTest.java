@@ -422,19 +422,21 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996" })
+    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996",
+            "qaa-Qaaa-QM", "en-US-u-ca-gregory", "zh-cmn-Hans" })
     void validLanguageTagsAreAccepted(String tag)
     {
-        assertTrue(R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(LanguageTags.valid(tag), tag);
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-" })
+    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-", "zz", "en-Abcd",
+            "de-1901-1901", "en-u-ca-u-nu" })
     void invalidLanguageTagsAreRejected(String tag)
     {
         // R2RMLTC0015b: well-formed, but not a registrable primary subtag
-        assertTrue(!R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(!LanguageTags.valid(tag), tag);
     }
 
 

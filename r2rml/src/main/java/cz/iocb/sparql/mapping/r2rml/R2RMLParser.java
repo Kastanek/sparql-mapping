@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.apache.jena.langtagx.LangTagX;
 import org.apache.jena.rdf.model.Literal;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
@@ -415,27 +414,11 @@ final class R2RMLParser
         }
 
         String language = optionalString(om, R2RMLVocab.language);
-        if(language != null && !isValidLanguageTag(language))
+        if(language != null && !LanguageTags.valid(language))
             throw new R2RMLSyntaxException(
                     "rr:language \"" + language + "\" is not a valid language tag (subject: " + om + ")");
 
         return new LiteralAnnotations(datatypeIri, language);
-    }
-
-
-    /**
-     * A valid BCP 47 language tag, as R2RML section 7.5 requires: well-formed, and with a primary language subtag
-     * that can be registered. BCP 47 reserves the four-letter subtags, and the registry holds no subtag of five to
-     * eight letters, so a tag like {@code "english"} is well-formed but not valid (R2RMLTC0015b). The private-use
-     * {@code x-} and grandfathered {@code i-} prefixes are valid as well.
-     */
-    static boolean isValidLanguageTag(String tag)
-    {
-        if(!LangTagX.checkLanguageTag(tag))
-            return false;
-
-        String primary = tag.split("-", 2)[0];
-        return primary.length() <= 3 || primary.equalsIgnoreCase("x") || primary.equalsIgnoreCase("i");
     }
 
 
