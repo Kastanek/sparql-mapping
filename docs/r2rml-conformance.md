@@ -110,10 +110,13 @@ these.
 The loader prepares the view as a subquery and reads its result metadata.
 Preparation catches SQL errors, duplicate labels and PostgreSQL's unnamed
 expression label `?column?`. Assign explicit aliases to computed columns.
-A trailing semicolon is removed. During metadata lookup, the loader uses the
-PostgreSQL JDBC parser to skip quoted strings, delimited names and comments
-when escaping `?` operators. The virtual table keeps the original query text
-apart from surrounding whitespace and the terminator.
+The loader strips surrounding whitespace and trailing semicolons and
+passes the same subquery to JDBC and the engine. A quoted question mark
+in a string or column name is preserved. The PostgreSQL JDBC driver treats
+a bare `?` as a parameter marker during preparation. A view using the
+JSONB operator `data ? 'key'` can therefore fail with `R2RMLSchemaException`.
+Use `jsonb_exists(data, 'key')` for this check. See `DatabaseIntrospectionIT`
+and `SqlQueryIT`.
 
 View joins use the query's collation. Character values read as RDF terms
 use the code-point collation. `SqlQueryIT` tests both ordering and a join

@@ -142,7 +142,7 @@ class ColumnTypeResolver
 
         try
         {
-            for(ResultColumn column : describe(table, R2RMLSql.viewColumnsQuery(query)))
+            for(ResultColumn column : describe(table, R2RMLSql.viewQuery(query)))
             {
                 if(column.name() == null || column.name().isEmpty() || column.name().equals("?column?"))
                     throw new R2RMLSchemaException("rr:sqlQuery result column " + (cols.size() + 1)

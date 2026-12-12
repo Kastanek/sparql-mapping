@@ -143,8 +143,9 @@ An `rr:sqlQuery` becomes a `VirtualTable` named `r2rml_view_<n>`, which the
 engine declares in a `WITH` clause of every statement that reads it. The loader
 prepares the query (without executing it) to read its result columns and their
 types. The loader rejects duplicate labels, PostgreSQL's unnamed expression label
-and unrecognized SQL version identifiers. It uses the PostgreSQL JDBC parser
-to distinguish operator question marks from quoted content during preparation.
+and unrecognized SQL version identifiers. Preparation and execution use the same
+subquery. JDBC can interpret a bare `?` operator as a parameter during preparation,
+so a view using it may fail to load.
 The view keeps SQL collations for joins. Term mappings apply code-point
 collation to character values.
 

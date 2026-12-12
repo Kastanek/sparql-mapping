@@ -200,11 +200,11 @@ class SqlQueryIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    void questionMarksInIdentifiersAndJsonOperatorsCanCoexist() throws Exception
+    void quotedQuestionMarksSurviveMetadataLookup() throws Exception
     {
         String ttl = PREFIXES + """
                 <#T> rr:logicalTable [ rr:sqlQuery \"""SELECT '?' || $$?$$ AS "a?b"
-                                  WHERE '["?"]'::jsonb ? '?' /* ? */\""" ];
+                                  WHERE jsonb_exists('["?"]'::jsonb, '?') /* ? */\""" ];
                      rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column '"a?b"' ] ].
                 """;
 

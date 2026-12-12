@@ -2,7 +2,6 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.postgresql.core.Parser;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
@@ -286,45 +285,10 @@ final class R2RMLSql
 
     // Views, graphs and blank nodes
 
-    /** Preserve SQL collations for joins. Only term expressions are collated for SPARQL. */
+    /** Use the same subquery for JDBC metadata and the virtual table. A final line comment must end before ')'. */
     static String viewQuery(String query)
     {
-        return "SELECT * FROM " + viewSubselect(query);
-    }
-
-
-    /**
-     * Every result column of an R2RML view, read through the same subselect as {@link #viewQuery}, so that preparing
-     * it checks that the query can stand there. The driver takes a {@code ?} for a parameter of a prepared statement
-     * and {@code ??} for the operator, as in {@code jsonb ? 'key'}.
-     */
-    static String viewColumnsQuery(String query)
-    {
-        if(query.indexOf('?') < 0)
-            return viewQuery(query);
-
-        // Skip the same quoted tokens and comments as pgjdbc when it recognises parameter markers.
-        char[] sql = query.toCharArray();
-        StringBuilder escaped = new StringBuilder();
-        int start = 0;
-        for(int i = 0; i < sql.length; i++)
-        {
-            switch(sql[i])
-            {
-                case '\'' -> i = Parser.parseSingleQuotes(sql, i, true);
-                case '"' -> i = Parser.parseDoubleQuotes(sql, i);
-                case '$' -> i = Parser.parseDollarQuotes(sql, i);
-                case '-' -> i = Parser.parseLineComment(sql, i);
-                case '/' -> i = Parser.parseBlockComment(sql, i);
-                case '?' ->
-                {
-                    escaped.append(query, start, i).append("??");
-                    start = i + 1;
-                }
-            }
-        }
-
-        return viewQuery(escaped.append(query, start, query.length()).toString());
+        return "SELECT * FROM (" + query + "\n) AS r2rml_query";
     }
 
 
@@ -332,16 +296,6 @@ final class R2RMLSql
     static String tableColumnsQuery(DatabaseTable table)
     {
         return "SELECT * FROM " + table;
-    }
-
-
-    /**
-     * The user's query as a subselect. The parenthesis closing it is on a line of its own, as the query may end in a
-     * line comment.
-     */
-    private static String viewSubselect(String query)
-    {
-        return "(" + query + "\n) AS r2rml_query";
     }
 
 
