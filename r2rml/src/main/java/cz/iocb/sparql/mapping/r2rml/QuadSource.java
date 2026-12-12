@@ -20,6 +20,8 @@ import cz.iocb.sparql.engine.mapping.ParametrisedIriMapping;
 import cz.iocb.sparql.engine.mapping.ParametrisedTermMapping;
 import cz.iocb.sparql.engine.mapping.TermMapping;
 import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
+import cz.iocb.sparql.engine.mapping.classes.ClassRelations;
+import cz.iocb.sparql.engine.mapping.classes.ResourceClass;
 import cz.iocb.sparql.engine.mapping.classes.StrBlankNodeInSegmentClass;
 
 
@@ -77,7 +79,7 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
                 for(var iterator = remaining.iterator(); iterator.hasNext();)
                 {
                     QuadSource other = iterator.next();
-                    if(current.mayOverlap(other))
+                    if(current.mayOverlap(config, other))
                     {
                         group.add(other);
                         iterator.remove();
@@ -93,20 +95,31 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
     }
 
 
-    private boolean mayOverlap(QuadSource other)
+    private boolean mayOverlap(ClassRelations relations, QuadSource other)
     {
-        return compatible(graph.mapping(), other.graph.mapping()) && compatible(predicate, other.predicate)
-                && compatible(subject, other.subject) && compatible(object, other.object);
+        return compatible(relations, graph.mapping(), other.graph.mapping())
+                && compatible(relations, predicate, other.predicate)
+                && compatible(relations, subject, other.subject)
+                && compatible(relations, object, other.object);
     }
 
 
-    private static boolean compatible(TermMapping a, TermMapping b)
+    /** Only separate sources when the terms in at least one position cannot be equal. */
+    private static boolean compatible(ClassRelations relations, TermMapping a, TermMapping b)
     {
         if(a == null || b == null)
             return a == b;
         if(a instanceof ConstantMapping && b instanceof ConstantMapping)
             return a.equals(b);
-        return kind(a) == kind(b);
+        if(kind(a) != kind(b))
+            return false;
+
+        // A constant IRI gets its class only when a request is available.
+        if(a instanceof ConstantIriMapping || b instanceof ConstantIriMapping)
+            return true;
+
+        // The configuration records possible overlaps between integer templates, e.g. /a{n} and /a1{m}.
+        return !ResourceClass.areDisjunct(relations, a.getResourceClass(null), b.getResourceClass(null));
     }
 
 
@@ -128,10 +141,14 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         if(join == null)
             return true;
 
-        // A key represented by the subject and a unique parent lookup give at most one row per subject.
-        // A parent blank node in a generated graph needs columns of both sides even then.
-        return !(graph.mapping() != null && graph.selector() != null && kind(object) == Kind.BLANK)
-                && !(subject instanceof ConstantMapping)
+        // A direct join takes each term from one side. Scoping a parent blank node to a generated
+        // graph needs both the graph from the child row and the value from the parent row.
+        if(graph.mapping() != null && graph.selector() != null && kind(object) == Kind.BLANK)
+            return false;
+
+        // Distinct rows on each side can still produce the same quad through different join keys.
+        // A subject that identifies a child row and a unique parent lookup rule out that case.
+        return !(subject instanceof ConstantMapping)
                 && config.getDatabaseSchema().isKey(table, Set.copyOf(subject.getColumns(null)))
                 && config.getDatabaseSchema().isKey(parent, Set.copyOf(join.getRightColumns()));
     }
@@ -204,6 +221,11 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
     }
 
 
+    /**
+     * Project one branch of the union. The child supplies the graph, subject and predicate. For a reference,
+     * the parent supplies the object. Keep matching keys only in the inner queries so that two paths to the
+     * same RDF terms compare equal when the outer query removes duplicates.
+     */
     private String query()
     {
         String graphColumn = graph.mapping() == null ? "" : sql(graph.mapping()) + " AS g, ";

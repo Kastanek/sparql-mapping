@@ -1,7 +1,11 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
 
 
 /**
@@ -110,6 +114,63 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
                 """;
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:p ?o }"), row("<http://example.com/ns#o>"));
+    }
+
+
+    @Test
+    void disjointSubjectTemplatesKeepTheirIntegerKeys() throws Exception
+    {
+        var config = load(PREFIXES + """
+                <#E> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/employee/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                <#D> rr:logicalTable [ rr:tableName "t.dept" ];
+                     rr:subjectMap [ rr:template "http://ex/department/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """);
+
+        // A UNION would give the same answer but hide both integer keys behind text expressions.
+        assertEquals(2, config.getMappings(null).size());
+        for(var mapping : config.getMappings(null))
+        {
+            assertInstanceOf(IntegerUserIriClass.class, mapping.getSubject().getResourceClass(null));
+            assertInstanceOf(TableColumn.class, mapping.getSubject().getColumns(null).getFirst());
+        }
+        assertRows(rows(config, EX + "SELECT ?n WHERE { <http://ex/employee/1> ex:name ?n }"), row(literal("Alice")));
+    }
+
+
+    @Test
+    void extendedPrefixCanStillGenerateTheSameIri() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:sqlQuery "SELECT 12 AS id" ];
+                     rr:subjectMap [ rr:template "http://ex/a{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                <#B> rr:logicalTable [ rr:sqlQuery "SELECT 2 AS id" ];
+                     rr:subjectMap [ rr:template "http://ex/a1{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:p ex:o }"), row("<http://ex/a12>"));
+    }
+
+
+    @Test
+    void disjointLiteralClassesKeepSeparateMappings() throws Exception
+    {
+        var config = load(PREFIXES + """
+                <#T> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p;
+                         rr:objectMap [ rr:column "name"; rr:language "en" ],
+                                      [ rr:column "name"; rr:language "cs" ],
+                                      [ rr:column "name" ], [ rr:column "id" ] ].
+                """);
+
+        assertEquals(4, config.getMappings(null).size());
+        assertRows(rows(config, EX + "SELECT ?o WHERE { <http://ex/1> ex:p ?o }"),
+                row("\"Alice\"@en"), row("\"Alice\"@cs"), row(literal("Alice")), row("\"1\"" + INTEGER));
     }
 
 
