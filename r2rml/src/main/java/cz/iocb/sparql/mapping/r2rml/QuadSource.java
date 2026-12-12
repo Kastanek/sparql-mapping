@@ -64,6 +64,7 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
 
     /** Connected components of possible overlap. A row-dependent predicate can connect several constant ones. */
     static void register(SparqlDatabaseConfiguration config, Set<QuadSource> sources)
+            throws R2RMLUnsupportedException
     {
         Set<QuadSource> remaining = new LinkedHashSet<>(sources);
         int index = 0;
@@ -154,7 +155,7 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
     }
 
 
-    private void registerDirectly(SparqlDatabaseConfiguration config)
+    private void registerDirectly(SparqlDatabaseConfiguration config) throws R2RMLUnsupportedException
     {
         TermMapping g = graph.mapping();
         TermMapping s = scoped(subject, g);
@@ -162,10 +163,12 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         Conditions filter = graph.conditions(config, table);
 
         if(join == null)
-            config.addQuadMapping(table, g, s, predicate, o, filter, true);
+            R2RMLTranslator.registerWithEngine("a quad mapping",
+                    () -> config.addQuadMapping(table, g, s, predicate, o, filter, true));
         else
-            config.addQuadMapping(List.of(table, parent), List.of(join), 0, g, 0, s, 0, predicate, 1, o,
-                    List.of(filter, new Conditions(true)), List.of(true, true));
+            R2RMLTranslator.registerWithEngine("a join mapping",
+                    () -> config.addQuadMapping(List.of(table, parent), List.of(join), 0, g, 0, s, 0, predicate, 1, o,
+                            List.of(filter, new Conditions(true)), List.of(true, true)));
     }
 
 
@@ -182,6 +185,7 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
 
     /** Project only RDF terms, leaving join keys behind. UNION compares the complete projected rows. */
     private static void registerUnion(SparqlDatabaseConfiguration config, List<QuadSource> group, VirtualTable table)
+            throws R2RMLUnsupportedException
     {
         QuadSource first = group.getFirst();
         String query = String.join(" UNION ", group.stream().map(QuadSource::query).toList());
@@ -198,12 +202,12 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         }
 
         TermMapping graph = first.graph.mapping() == null ? null : projected(definition, "g", Kind.IRI);
-        TermMapping subject = projected(definition, "s", kind(first.subject));
+        TermMapping subject = scoped(projected(definition, "s", kind(first.subject)), graph);
         TermMapping predicate = projected(definition, "p", Kind.IRI);
-        TermMapping object = projected(definition, "o", kind(first.object));
-        config.addVirtualTable(table, definition);
-        config.addQuadMapping(table, graph, scoped(subject, graph), predicate, scoped(object, graph),
-                new Conditions(true), false);
+        TermMapping object = scoped(projected(definition, "o", kind(first.object)), graph);
+        R2RMLTranslator.registerWithEngine("virtual table " + table, () -> config.addVirtualTable(table, definition));
+        R2RMLTranslator.registerWithEngine("a quad mapping",
+                () -> config.addQuadMapping(table, graph, subject, predicate, object, new Conditions(true), false));
     }
 
 

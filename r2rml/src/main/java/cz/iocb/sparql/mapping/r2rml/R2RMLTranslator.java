@@ -76,13 +76,20 @@ final class R2RMLTranslator
         for(TriplesMap tm : tms)
             emitTriplesMap(config, resolvedById.get(tm.id()), resolvedById);
 
+        QuadSource.register(config, sources);
+    }
+
+
+    /** Only translate rejections from the engine's registration calls. Translator invariants must still fail loudly. */
+    static void registerWithEngine(String component, Runnable registration) throws R2RMLUnsupportedException
+    {
         try
         {
-            QuadSource.register(config, sources);
+            registration.run();
         }
         catch(IllegalArgumentException e)
         {
-            throw new R2RMLUnsupportedException("the engine refused a quad mapping: " + e.getMessage(), e);
+            throw new R2RMLUnsupportedException("the engine refused " + component + ": " + e.getMessage(), e);
         }
     }
 
@@ -398,7 +405,7 @@ final class R2RMLTranslator
             definition.addNullableColumn(column);
         }
 
-        config.addVirtualTable(table, definition);
+        registerWithEngine("R2RML view " + table, () -> config.addVirtualTable(table, definition));
         views.put(query, table);
         return table;
     }

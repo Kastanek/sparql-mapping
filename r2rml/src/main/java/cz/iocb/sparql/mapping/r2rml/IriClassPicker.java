@@ -93,6 +93,7 @@ final class IriClassPicker
      * {@code 5}); classes of the same template and different SQL types share all their common numbers.
      */
     private IntegerUserIriClass integerClass(SparqlDatabaseConfiguration config, IntegerTemplate descriptor)
+            throws R2RMLUnsupportedException
     {
         IntegerUserIriClass existing = integerClasses.get(descriptor);
         if(existing != null)
@@ -101,13 +102,14 @@ final class IriClassPicker
         IntegerUserIriClass iriClass = new IntegerUserIriClass("r2rml:integer-template:" + integerClasses.size(),
                 descriptor.sqlType(), descriptor.prefix(), 0, integerPattern(descriptor.sqlType()),
                 descriptor.suffix());
-        config.addIriClass(iriClass);
+        R2RMLTranslator.registerWithEngine("IRI class " + iriClass.getResourceName(), () -> config.addIriClass(iriClass));
 
         for(Map.Entry<IntegerTemplate, IntegerUserIriClass> other : integerClasses.entrySet())
         {
             String otherPrefix = other.getKey().prefix();
             if(otherPrefix.startsWith(descriptor.prefix()) || descriptor.prefix().startsWith(otherPrefix))
-                config.addIriClassOverlap(other.getValue(), iriClass);
+                R2RMLTranslator.registerWithEngine("IRI class overlap",
+                        () -> config.addIriClassOverlap(other.getValue(), iriClass));
         }
 
         integerClasses.put(descriptor, iriClass);
