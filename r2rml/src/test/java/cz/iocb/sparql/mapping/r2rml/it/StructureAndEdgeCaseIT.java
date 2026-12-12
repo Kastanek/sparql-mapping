@@ -5,7 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 
-@DisplayName("R2RML structure & edge cases")
+@DisplayName("Structure and edge cases")
 class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
 {
     @Test

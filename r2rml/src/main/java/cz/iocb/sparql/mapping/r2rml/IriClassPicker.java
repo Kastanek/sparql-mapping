@@ -36,7 +36,7 @@ final class IriClassPicker
     }
 
 
-    private static final Pattern ABSOLUTE_IRI = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
+    private static final Pattern ABSOLUTE_IRI = Pattern.compile(R2RMLSql.ABSOLUTE_IRI_PATTERN);
 
     private final ColumnTypeResolver columnTypes;
     private final String baseIri;
@@ -63,8 +63,9 @@ final class IriClassPicker
             String sample = single.prefix() + "0" + single.suffix();
             String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
 
-            // an invalid fixed text must raise the data error, so it goes the checked way
-            if(engineType != null && isValidIri(prefix + "0" + single.suffix()))
+            // A signed number is safe in a path, query or fragment, except inside a percent escape.
+            // A sample alone cannot prove this for a port or an IP literal.
+            if(engineType != null && safeIntegerPosition(prefix) && isValidAbsoluteIri(prefix + "0" + single.suffix()))
             {
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
@@ -92,6 +93,7 @@ final class IriClassPicker
      * {@code 5}); classes of the same template and different SQL types share all their common numbers.
      */
     private IntegerUserIriClass integerClass(SparqlDatabaseConfiguration config, IntegerTemplate descriptor)
+            throws R2RMLUnsupportedException
     {
         IntegerUserIriClass existing = integerClasses.get(descriptor);
         if(existing != null)
@@ -100,13 +102,14 @@ final class IriClassPicker
         IntegerUserIriClass iriClass = new IntegerUserIriClass("r2rml:integer-template:" + integerClasses.size(),
                 descriptor.sqlType(), descriptor.prefix(), 0, integerPattern(descriptor.sqlType()),
                 descriptor.suffix());
-        config.addIriClass(iriClass);
+        R2RMLTranslator.registerWithEngine("IRI class " + iriClass.getResourceName(), () -> config.addIriClass(iriClass));
 
         for(Map.Entry<IntegerTemplate, IntegerUserIriClass> other : integerClasses.entrySet())
         {
             String otherPrefix = other.getKey().prefix();
             if(otherPrefix.startsWith(descriptor.prefix()) || descriptor.prefix().startsWith(otherPrefix))
-                config.addIriClassOverlap(other.getValue(), iriClass);
+                R2RMLTranslator.registerWithEngine("IRI class overlap",
+                        () -> config.addIriClassOverlap(other.getValue(), iriClass));
         }
 
         integerClasses.put(descriptor, iriClass);
@@ -126,8 +129,12 @@ final class IriClassPicker
     }
 
 
-    private static boolean isValidIri(String iri)
+    /** Whether the string is a valid absolute IRI, as RFC 3987 defines it. */
+    static boolean isValidAbsoluteIri(String iri)
     {
+        if(iri == null)
+            return false;
+
         try
         {
             IRIx parsed = IRIx.create(iri);
@@ -137,6 +144,21 @@ final class IriClassPicker
         {
             return false;
         }
+    }
+
+
+    private static boolean safeIntegerPosition(String prefix)
+    {
+        int start = prefix.indexOf(':') + 1;
+        if(start == 0 || prefix.endsWith("%") || prefix.length() >= 2 && prefix.charAt(prefix.length() - 2) == '%')
+            return false;
+
+        if(!prefix.startsWith("//", start))
+            return true;
+
+        int authority = start + 2;
+        return prefix.indexOf('/', authority) >= 0 || prefix.indexOf('?', authority) >= 0
+                || prefix.indexOf('#', authority) >= 0;
     }
 
 

@@ -41,7 +41,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("rr:column subject — the column value is itself the IRI")
+    @DisplayName("a column-valued subject map gives the subject IRI")
     void columnSubject() throws Exception
     {
         String ttl = PREFIXES + """
@@ -57,7 +57,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("rr:subject constant shortcut — every row shares one subject IRI")
+    @DisplayName("the rr:subject shortcut gives every row one subject")
     void constantSubjectShortcut() throws Exception
     {
         String ttl = PREFIXES + """

@@ -17,6 +17,7 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import cz.iocb.sparql.mapping.r2rml.model.LogicalTable;
 import cz.iocb.sparql.mapping.r2rml.model.ObjectMapSpec;
@@ -222,14 +223,14 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "rr:predicate \"literal\"",
-            "rr:predicateMap [ rr:constant \"literal\" ]",
-            "rr:predicateMap [ ]"
+    @CsvSource(delimiter = '|', value = {
+            "rr:predicate \"literal\"                      | rr:predicate must be an IRI",
+            "rr:predicateMap [ rr:constant \"literal\" ]   | rr:predicateMap rr:constant must be an IRI",
+            "rr:predicateMap [ ]                           | rr:predicateMap must specify exactly one of"
     })
-    void invalidPredicateMapsAreRejected(String predicate)
+    void invalidPredicateMapsAreRejected(String predicate, String message)
     {
-        assertThrows(R2RMLSyntaxException.class, () -> parse(predicateObjectMapping(predicate)));
+        assertRejected(message, predicateObjectMapping(predicate));
     }
 
 
@@ -305,7 +306,7 @@ class R2RMLParserTest
 
 
     @Test
-    void explicitDefaultGraphUsesTheInternalNullSentinel() throws R2RMLParseException
+    void explicitDefaultGraphIsTheDefaultGraph() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -421,19 +422,21 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996" })
+    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996",
+            "qaa-Qaaa-QM", "en-US-u-ca-gregory", "zh-cmn-Hans" })
     void validLanguageTagsAreAccepted(String tag)
     {
-        assertTrue(R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(LanguageTags.valid(tag), tag);
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-" })
+    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-", "zz", "en-Abcd",
+            "de-1901-1901", "en-u-ca-u-nu" })
     void invalidLanguageTagsAreRejected(String tag)
     {
         // R2RMLTC0015b: well-formed, but not a registrable primary subtag
-        assertTrue(!R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(!LanguageTags.valid(tag), tag);
     }
 
 
@@ -449,7 +452,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("mutually exclusive", ttl);
     }
 
 
@@ -465,7 +468,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("must specify exactly one of", ttl);
     }
 
 
@@ -582,9 +585,9 @@ class R2RMLParserTest
     @Test
     void malformedTurtleRaisesSyntaxException()
     {
-        String ttl = "@prefix rr <broken>"; // no colon — RIOT rejects this
+        String ttl = "@prefix rr <broken>"; // no colon
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("invalid R2RML Turtle", ttl);
     }
 
 
@@ -758,12 +761,15 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal",
-            "rr:constant \"value\"@en; rr:datatype xsd:string",
-            "rr:constant \"value\"@en; rr:language \"fr\""
+    @CsvSource(delimiter = '|', value = {
+            "rr:constant \"01\"; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language is not allowed on rr:constant"
     })
-    void conflictingConstantLiteralAnnotationsAreRejected(String objectMap)
+    void annotationsOnConstantLiteralsAreRejected(String objectMap, String message)
     {
         String ttl = PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -774,46 +780,46 @@ class R2RMLParserTest
                       ].
                 """).formatted(objectMap);
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected(message, ttl);
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "",
-            "; rr:subjectMap [ rr:constant \"literal\" ]",
-            "; rr:subjectMap [ rr:column \"X\"; rr:termType rr:Literal ]",
-            "; rr:subjectMap [ rr:class ex:Class ]",
-            "; rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:column \"X\" ]",
-            "; rr:subjectMap [ rr:column \"X\"; rr:class \"Class\" ]"
+    @CsvSource(delimiter = '|', emptyValue = "", value = {
+            "''                                                       | rr:subjectMap / rr:subject missing",
+            "; rr:subjectMap [ rr:constant \"literal\" ]              | rr:subjectMap rr:constant must be an IRI",
+            "; rr:subjectMap [ rr:column \"X\"; rr:termType rr:Literal ] | must be rr:IRI or rr:BlankNode",
+            "; rr:subjectMap [ rr:class ex:Class ]                    | rr:subjectMap must specify exactly one of",
+            "; rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:column \"X\" ] | must specify exactly one of",
+            "; rr:subjectMap [ rr:column \"X\"; rr:datatype xsd:integer ] | rr:datatype is not allowed",
+            "; rr:subjectMap [ rr:column \"X\"; rr:class \"Class\" ]    | rr:class must be an IRI"
     })
-    void malformedSubjectMapsAreRejected(String subjectMap)
+    void malformedSubjectMapsAreRejected(String subjectMap, String message)
     {
-        String ttl = PREFIXES + "<#TM> rr:logicalTable [ rr:tableName \"T\" ]" + subjectMap + ".";
-
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected(message, PREFIXES + "<#TM> rr:logicalTable [ rr:tableName \"T\" ]" + subjectMap + ".");
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "rr:object ex:Object",
-            "rr:predicate ex:p",
-            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:column \"Y\" ]",
-            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:parent \"id\" ] ]",
-            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:child \"id\" ] ]",
-            "rr:predicate ex:p; rr:objectMap [ rr:column \"Y\"; rr:termType ex:Unknown ]",
+    @CsvSource(delimiter = '|', value = {
+            "rr:object ex:Object | requires rr:predicate or rr:predicateMap",
+            "rr:predicate ex:p   | missing rr:objectMap / rr:object",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:column \"Y\" ] | cannot combine with",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:parent \"id\" ] ]"
+                    + " | rr:child missing",
+            "rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>; rr:joinCondition [ rr:child \"id\" ] ]"
+                    + " | rr:parent missing",
+            "rr:predicate ex:p; rr:objectMap [ rr:column \"Y\"; rr:termType ex:Unknown ] | unknown rr:termType",
             "rr:predicate ex:p; rr:objectMap [ rr:template \"http://ex/{Y}\"; rr:termType rr:IRI; rr:language \"en\" ]"
+                    + " | rr:language requires rr:termType rr:Literal"
     })
-    void malformedPredicateObjectMapsAreRejected(String predicateObjectMap)
+    void malformedPredicateObjectMapsAreRejected(String predicateObjectMap, String message)
     {
-        String ttl = PREFIXES + ("""
+        assertRejected(message, PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
                       rr:subjectMap [ rr:template "http://ex/{X}" ];
                       rr:predicateObjectMap [ %s ].
-                """).formatted(predicateObjectMap);
-
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+                """).formatted(predicateObjectMap));
     }
 
 
@@ -829,7 +835,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("is not allowed on an object map", ttl);
     }
 
 
@@ -848,7 +854,7 @@ class R2RMLParserTest
                       ].
                 """;
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("is not allowed on an object map", ttl);
     }
 
 
@@ -874,7 +880,7 @@ class R2RMLParserTest
                       rr:subjectMap [ rr:template "http://ex/{X}" ].
                 """;
 
-        assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertRejected("rr:logicalTable must reference a resource", ttl);
     }
 
 
@@ -990,6 +996,14 @@ class R2RMLParserTest
     }
 
 
+    /** Asserts that the mapping is rejected as malformed by the rule whose message contains {@code message}. */
+    private static void assertRejected(String message, String ttl)
+    {
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains(message), () -> "expected \"" + message + "\" in: " + ex.getMessage());
+    }
+
+
     private static String baseTableName(TriplesMap tm)
     {
         return ((LogicalTable.BaseTableName) tm.logicalTable()).tableName();
@@ -1000,7 +1014,7 @@ class R2RMLParserTest
     {
         try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
         {
-            return new R2RMLParser().parse(in);
+            return new R2RMLParser().parse(in, R2RMLLoader.DEFAULT_BASE_IRI);
         }
         catch(java.io.IOException e)
         {

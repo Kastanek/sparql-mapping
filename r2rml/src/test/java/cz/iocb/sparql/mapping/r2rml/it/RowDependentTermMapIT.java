@@ -1,10 +1,7 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
 
 
 /** Column- and template-valued predicate and graph maps (R2RML sections 6.3, 7.2, 7.3 and 9). */
@@ -152,8 +149,8 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("a join to blank-node subjects in a row-dependent graph is reported as unsupported")
-    void joinToBlankNodesInRowGraphIsUnsupported()
+    @DisplayName("a joined blank node belongs to the graph of the child")
+    void joinToBlankNodesInRowGraph() throws Exception
     {
         String ttl = PREFIXES + """
                 <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
@@ -166,8 +163,8 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
                         rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode ].
                 """;
 
-        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> load(ttl));
-        assertTrue(ex.getMessage().contains("row-dependent graph"), ex::getMessage);
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?g ?o WHERE { GRAPH ?g { ?s ex:department ?o } }"),
+                row("<" + G + "Alice>", "_:"), row("<" + G + "Bob>", "_:"));
     }
 
 
