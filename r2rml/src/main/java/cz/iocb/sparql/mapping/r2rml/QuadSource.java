@@ -1,0 +1,247 @@
+package cz.iocb.sparql.mapping.r2rml;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
+import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.Conditions;
+import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlType;
+import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.database.VirtualTable;
+import cz.iocb.sparql.engine.database.VirtualTableDefinition;
+import cz.iocb.sparql.engine.mapping.ConstantIriMapping;
+import cz.iocb.sparql.engine.mapping.ConstantMapping;
+import cz.iocb.sparql.engine.mapping.JoinTableQuadMapping.JoinColumns;
+import cz.iocb.sparql.engine.mapping.ParametrisedBlankNodeMapping;
+import cz.iocb.sparql.engine.mapping.ParametrisedIriMapping;
+import cz.iocb.sparql.engine.mapping.ParametrisedTermMapping;
+import cz.iocb.sparql.engine.mapping.TermMapping;
+import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
+import cz.iocb.sparql.engine.mapping.classes.StrBlankNodeInSegmentClass;
+
+
+/**
+ * A source of quads before registration. The engine adds the rows of separate mappings together. Sources that
+ * can produce the same quad must therefore be combined before a SPARQL pattern projects away any of its terms.
+ */
+record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMapping predicate, TermMapping object,
+        SourceTable parent, JoinColumns join)
+{
+    /** A generated graph produces two branches, selected by comparison with rr:defaultGraph. */
+    record Graph(TermMapping mapping, String selector)
+    {
+        static final Graph DEFAULT = new Graph(null, null);
+        private static final String DEFAULT_IRI = R2RMLSql.stringLiteral(R2RMLVocab.defaultGraph.getURI());
+
+
+        Conditions conditions(SparqlDatabaseConfiguration config, SourceTable table)
+        {
+            if(selector == null)
+                return new Conditions(true);
+
+            return mapping == null ? config.createAreEqualCondition(table, selector, DEFAULT_IRI)
+                    : config.createAreNotEqualCondition(table, selector, DEFAULT_IRI);
+        }
+
+
+        String filter()
+        {
+            return selector == null ? "" : " WHERE " + selector + (mapping == null ? " = " : " <> ") + DEFAULT_IRI;
+        }
+    }
+
+
+    QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMapping predicate, TermMapping object)
+    {
+        this(table, graph, subject, predicate, object, null, null);
+    }
+
+
+    /** Connected components of possible overlap. A row-dependent predicate can connect several constant ones. */
+    static void register(SparqlDatabaseConfiguration config, Set<QuadSource> sources)
+    {
+        Set<QuadSource> remaining = new LinkedHashSet<>(sources);
+        int index = 0;
+        while(!remaining.isEmpty())
+        {
+            List<QuadSource> group = new ArrayList<>();
+            QuadSource first = remaining.iterator().next();
+            remaining.remove(first);
+            group.add(first);
+            for(int i = 0; i < group.size(); i++)
+            {
+                QuadSource current = group.get(i);
+                for(var iterator = remaining.iterator(); iterator.hasNext();)
+                {
+                    QuadSource other = iterator.next();
+                    if(current.mayOverlap(other))
+                    {
+                        group.add(other);
+                        iterator.remove();
+                    }
+                }
+            }
+
+            if(group.size() == 1 && first.canRegisterDirectly(config))
+                first.registerDirectly(config);
+            else
+                registerUnion(config, group, new VirtualTable("r2rml_quads_" + index++));
+        }
+    }
+
+
+    private boolean mayOverlap(QuadSource other)
+    {
+        return compatible(graph.mapping(), other.graph.mapping()) && compatible(predicate, other.predicate)
+                && compatible(subject, other.subject) && compatible(object, other.object);
+    }
+
+
+    private static boolean compatible(TermMapping a, TermMapping b)
+    {
+        if(a == null || b == null)
+            return a == b;
+        if(a instanceof ConstantMapping && b instanceof ConstantMapping)
+            return a.equals(b);
+        return kind(a) == kind(b);
+    }
+
+
+    private enum Kind { IRI, BLANK, LITERAL }
+
+
+    private static Kind kind(TermMapping term)
+    {
+        if(term instanceof ConstantIriMapping || term instanceof ParametrisedIriMapping)
+            return Kind.IRI;
+        if(term instanceof ParametrisedBlankNodeMapping)
+            return Kind.BLANK;
+        return Kind.LITERAL;
+    }
+
+
+    private boolean canRegisterDirectly(SparqlDatabaseConfiguration config)
+    {
+        if(join == null)
+            return true;
+
+        // A key represented by the subject and a unique parent lookup give at most one row per subject.
+        // A parent blank node in a generated graph needs columns of both sides even then.
+        return !(graph.mapping() != null && graph.selector() != null && kind(object) == Kind.BLANK)
+                && !(subject instanceof ConstantMapping)
+                && config.getDatabaseSchema().isKey(table, Set.copyOf(subject.getColumns(null)))
+                && config.getDatabaseSchema().isKey(parent, Set.copyOf(join.getRightColumns()));
+    }
+
+
+    private void registerDirectly(SparqlDatabaseConfiguration config)
+    {
+        TermMapping g = graph.mapping();
+        TermMapping s = scoped(subject, g);
+        TermMapping o = scoped(object, g);
+        Conditions filter = graph.conditions(config, table);
+
+        if(join == null)
+            config.addQuadMapping(table, g, s, predicate, o, filter, true);
+        else
+            config.addQuadMapping(List.of(table, parent), List.of(join), 0, g, 0, s, 0, predicate, 1, o,
+                    List.of(filter, new Conditions(true)), List.of(true, true));
+    }
+
+
+    /** The default graph uses segment zero. Every named graph uses its IRI and a space before the value. */
+    private static TermMapping scoped(TermMapping term, TermMapping graph)
+    {
+        if(graph == null || kind(term) != Kind.BLANK)
+            return term;
+
+        String value = R2RMLSql.graphScopedValue(sql(graph), sql(term));
+        return new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(1), List.of(R2RMLSql.varchar(value)));
+    }
+
+
+    /** Project only RDF terms, leaving join keys behind. UNION compares the complete projected rows. */
+    private static void registerUnion(SparqlDatabaseConfiguration config, List<QuadSource> group, VirtualTable table)
+    {
+        QuadSource first = group.getFirst();
+        String query = String.join(" UNION ", group.stream().map(QuadSource::query).toList());
+        if(group.size() == 1)
+            query = "SELECT DISTINCT * FROM (" + query + ") AS joined";
+
+        VirtualTableDefinition definition = new VirtualTableDefinition(query);
+        for(QuadSource source : group)
+        {
+            if(source.table instanceof VirtualTable child)
+                definition.addDependency(child);
+            if(source.parent instanceof VirtualTable parent)
+                definition.addDependency(parent);
+        }
+
+        TermMapping graph = first.graph.mapping() == null ? null : projected(definition, "g", Kind.IRI);
+        TermMapping subject = projected(definition, "s", kind(first.subject));
+        TermMapping predicate = projected(definition, "p", Kind.IRI);
+        TermMapping object = projected(definition, "o", kind(first.object));
+        config.addVirtualTable(table, definition);
+        config.addQuadMapping(table, graph, scoped(subject, graph), predicate, scoped(object, graph),
+                new Conditions(true), false);
+    }
+
+
+    private static TermMapping projected(VirtualTableDefinition definition, String name, Kind kind)
+    {
+        TableColumn column = new TableColumn(name, kind == Kind.LITERAL ? SqlType.RDFBOX : SqlType.VARCHAR);
+        definition.addColumn(column);
+        definition.addNullableColumn(column);
+        return switch(kind)
+        {
+            case IRI -> new ParametrisedIriMapping(BuiltinClasses.iri, List.of(column));
+            case BLANK -> new ParametrisedBlankNodeMapping(new StrBlankNodeInSegmentClass(0), List.of(column));
+            case LITERAL -> new ParametrisedTermMapping(BuiltinClasses.box, List.of(column));
+        };
+    }
+
+
+    private String query()
+    {
+        String graphColumn = graph.mapping() == null ? "" : sql(graph.mapping()) + " AS g, ";
+        String child = "SELECT " + graphColumn + sql(subject) + " AS s, " + sql(predicate) + " AS p";
+        if(join == null)
+            return child + ", " + sql(object) + " AS o FROM " + table + graph.filter();
+
+        // Separate subqueries keep references to like-named columns unambiguous, also in self joins.
+        String parentQuery = "SELECT " + sql(object) + " AS o";
+        List<String> keys = new ArrayList<>();
+        for(int i = 0; i < join.getLeftColumns().size(); i++)
+        {
+            String key = "k" + i;
+            child += ", " + join.getLeftColumns().get(i) + " AS " + key;
+            parentQuery += ", " + join.getRightColumns().get(i) + " AS " + key;
+            keys.add(key);
+        }
+
+        return "SELECT " + (graph.mapping() == null ? "" : "g, ") + "s, p, o FROM (" + child + " FROM " + table
+                + graph.filter() + ") AS c JOIN (" + parentQuery + " FROM " + parent + ") AS r USING ("
+                + String.join(", ", keys) + ")";
+    }
+
+
+    /** Use one representation per term kind so that e.g. typed and generated IRIs compare by their actual text. */
+    private static String sql(TermMapping term)
+    {
+        if(term instanceof ConstantIriMapping iri)
+            return R2RMLSql.stringLiteral(iri.getIri().getValue()) + " COLLATE \"C\"";
+
+        List<Column> columns = term.getColumns(null);
+        Column value = switch(kind(term))
+        {
+            case IRI -> term.getResourceClass(null).toGeneralClass(BuiltinClasses.iri, columns, true).getFirst();
+            case BLANK -> columns.getFirst();
+            case LITERAL -> term.getResourceClass(null).toGeneralClass(BuiltinClasses.box, columns, true).getFirst();
+        };
+
+        return kind(term) == Kind.LITERAL ? R2RMLSql.sql(value) : R2RMLSql.sql(R2RMLSql.varchar(R2RMLSql.sql(value)));
+    }
+}

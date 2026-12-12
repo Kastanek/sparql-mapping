@@ -346,16 +346,6 @@ final class R2RMLSql
 
 
     /**
-     * A generated IRI as it is compared with the IRIs of other term maps: null, where the term map generates no term,
-     * reads as the empty string, which no generated IRI is, so that a comparison with it holds.
-     */
-    static String comparableIri(String iriSql)
-    {
-        return text("coalesce(" + iriSql + ", '')");
-    }
-
-
-    /**
      * A blank-node value scoped by the IRI of its row-dependent graph (section 9.1). An IRI contains no space, so
      * distinct graph and value pairs give distinct strings.
      */

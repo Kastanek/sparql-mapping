@@ -183,6 +183,23 @@ class SqlQueryIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    void identicalEffectiveQueriesAllowReferencesInBothDirections() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:tableName "t.dept" ];
+                     rr:subjectMap [ rr:template "http://ex/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#B> ] ].
+                <#B> rr:logicalTable [ rr:sqlQuery "SELECT * FROM t.dept" ];
+                     rr:subjectMap [ rr:template "http://ex/{name}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:q; rr:objectMap [ rr:parentTriplesMap <#A> ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?a ?b WHERE { ?a ex:p ?b . ?b ex:q ?a }"),
+                row("<http://ex/10>", "<http://ex/Engineering>"), row("<http://ex/20>", "<http://ex/Sales>"));
+    }
+
+
+    @Test
     void questionMarksInIdentifiersAndJsonOperatorsCanCoexist() throws Exception
     {
         String ttl = PREFIXES + """
