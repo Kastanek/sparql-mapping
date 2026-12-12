@@ -49,4 +49,31 @@ class DataErrorIT extends AbstractR2RMLIntegrationTest
         Exception ex = assertThrows(Exception.class, () -> rows(config, "SELECT ?s WHERE { ?s ?p ?o }"));
         assertTrue(causeMessages(ex).contains("R2RML data error: generated IRI is not valid"), () -> causeMessages(ex));
     }
+
+
+    @Test
+    void negativeIntegerCannotCompleteAPercentEscape() throws Exception
+    {
+        var config = load(PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT -1 AS id" ];
+                     rr:subjectMap [ rr:template "http://example.org/%2{id}"; rr:class ex:C ].
+                """);
+
+        var error = assertThrows(java.sql.SQLException.class, () -> rows(config, EX + "SELECT ?s WHERE { ?s a ex:C }"));
+        assertTrue(causeMessages(error).contains("R2RML data error"));
+    }
+
+
+    @Test
+    void invalidPortsBecomePathTextAfterBaseConcatenation() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT -1 AS id, 'http://example.org:abc/' AS x" ];
+                     rr:subjectMap [ rr:template "http://example.org:{id}/" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column "x"; rr:termType rr:IRI ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, "http://base.example/", EX + "SELECT ?s ?o WHERE { ?s ex:p ?o }"),
+                row("<http://base.example/http://example.org:-1/>", "<http://base.example/http://example.org:abc/>"));
+    }
 }
