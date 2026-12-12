@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,6 +18,7 @@ import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.database.VirtualTable;
 
 
 /**
@@ -86,6 +88,10 @@ class ColumnTypeResolver
         if(length != null)
             return R2RMLSql.paddedChar(column, length);
 
+        // A view preserves its query's collation for joins. JDBC does not report it, so collate all text terms.
+        if(table instanceof VirtualTable && R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+            return R2RMLSql.codePointCollated(column);
+
         if(cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
             return column;
 
@@ -125,8 +131,7 @@ class ColumnTypeResolver
 
 
     /**
-     * Reads the result columns of an R2RML view, in their order, from the metadata of its prepared query; the query
-     * is not executed.
+     * Reads the result columns of an R2RML view, in their order, from the metadata of its query read with no rows.
      *
      * @throws R2RMLSchemaException if the query is not valid SQL for the database or its result has duplicate or
      *             unnamed columns
@@ -137,7 +142,7 @@ class ColumnTypeResolver
 
         try
         {
-            for(ResultColumn column : describe(table, R2RMLSql.viewColumnsQuery(query)))
+            for(ResultColumn column : describe(table, R2RMLSql.viewQuery(query)))
             {
                 if(column.name() == null || column.name().isEmpty() || column.name().equals("?column?"))
                     throw new R2RMLSchemaException("rr:sqlQuery result column " + (cols.size() + 1)
@@ -195,16 +200,16 @@ class ColumnTypeResolver
 
 
     /**
-     * The result columns of a query, from the metadata of the prepared query. The server describes a column of a
-     * domain by its base type, as the natural mapping needs it.
+     * The result columns of a query, from the metadata of its result limited to no rows. The server describes a column
+     * of a domain by its base type, as the natural mapping needs it. A plain statement is used, as the engine runs the
+     * query: a prepared one would take the {@code ?} of an operator such as {@code jsonb ? 'key'} for a parameter.
      */
     private List<ResultColumn> describe(SourceTable table, String query) throws SQLException, R2RMLSchemaException
     {
-        try(Connection c = datasource.getConnection(); PreparedStatement statement = c.prepareStatement(query))
+        try(Connection c = datasource.getConnection(); Statement statement = c.createStatement();
+                ResultSet result = statement.executeQuery(query + " LIMIT 0"))
         {
-            ResultSetMetaData md = statement.getMetaData();
-            if(md == null)
-                throw new R2RMLSchemaException("the query does not return a result: " + query);
+            ResultSetMetaData md = result.getMetaData();
 
             List<ResultColumn> columns = new ArrayList<>(md.getColumnCount());
 

@@ -2,7 +2,6 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
@@ -237,8 +236,9 @@ final class R2RMLSql
     static String checkedIri(String value, String baseIri)
     {
         return "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
-                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_iri")
-                + " END FROM (SELECT CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "' THEN r2rml_value ELSE "
+                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_value")
+                + " END FROM (SELECT r2rml_value, CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "'"
+                + " AND sparql.iri_string(''::varchar, r2rml_value) IS NOT NULL THEN r2rml_value ELSE "
                 + stringLiteral(baseIri) + " || r2rml_value END AS r2rml_iri FROM (SELECT " + text(value)
                 + " AS r2rml_value) AS r2rml_v) AS r2rml_r";
     }
@@ -285,36 +285,10 @@ final class R2RMLSql
 
     // Views, graphs and blank nodes
 
-    /**
-     * The query of an R2RML view (section 5.2) as an engine virtual table reads it: the user's query in a subselect,
-     * its collatable character columns in the {@code "C"} collation.
-     *
-     * @param columns the result columns with their database type names, in order
-     */
-    static String viewQuery(String query, Map<TableColumn, String> columns)
+    /** Use the same subquery for JDBC metadata and the virtual table. A final line comment must end before ')'. */
+    static String viewQuery(String query)
     {
-        List<String> projection = new ArrayList<>(columns.size());
-
-        for(Map.Entry<TableColumn, String> column : columns.entrySet())
-        {
-            TableColumn tableColumn = column.getKey();
-            projection.add(isCollatableSqlType(column.getValue()) ?
-                    "r2rml_query." + tableColumn + " COLLATE \"C\" AS " + tableColumn :
-                    "r2rml_query." + tableColumn);
-        }
-
-        return "SELECT " + String.join(", ", projection) + " FROM " + viewSubselect(query);
-    }
-
-
-    /**
-     * Every result column of an R2RML view, read through the same subselect as {@link #viewQuery}, so that preparing
-     * it checks that the query can stand there. The driver takes a {@code ?} for a parameter of a prepared statement
-     * and {@code ??} for the operator, as in {@code jsonb ? 'key'}.
-     */
-    static String viewColumnsQuery(String query)
-    {
-        return "SELECT * FROM " + viewSubselect(query.replace("?", "??"));
+        return "SELECT * FROM (" + query + "\n) AS r2rml_query";
     }
 
 
@@ -322,26 +296,6 @@ final class R2RMLSql
     static String tableColumnsQuery(DatabaseTable table)
     {
         return "SELECT * FROM " + table;
-    }
-
-
-    /**
-     * The user's query as a subselect. The parenthesis closing it is on a line of its own, as the query may end in a
-     * line comment.
-     */
-    private static String viewSubselect(String query)
-    {
-        return "(" + query + "\n) AS r2rml_query";
-    }
-
-
-    /**
-     * A generated IRI as it is compared with the IRIs of other term maps: null, where the term map generates no term,
-     * reads as the empty string, which no generated IRI is, so that a comparison with it holds.
-     */
-    static String comparableIri(String iriSql)
-    {
-        return text("coalesce(" + iriSql + ", '')");
     }
 
 

@@ -289,6 +289,8 @@ create table "t"."enrol"
 );
 insert into "t"."enrol" values (1, 'A'), (1, 'B');
 
+create collation t.case_insensitive (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+
 -- Locale collation: ICU orders 'a' before 'B', code points do not.
 create table "t"."collated"
 (

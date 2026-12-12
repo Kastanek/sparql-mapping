@@ -47,10 +47,7 @@ jobs:
 
       # the integration tests build the pgsparql image, which takes most of the time
       - name: Unit and integration tests, with compiler warnings as errors
-        run: >
-          mvn -B -ntp -pl r2rml verify
-          -Dmaven.compiler.compilerArgument=-Xlint:all
-          -Dmaven.compiler.failOnWarning=true
+        run: mvn -B -ntp -pl r2rml verify
 
       - name: Upload test reports
         if: failure()

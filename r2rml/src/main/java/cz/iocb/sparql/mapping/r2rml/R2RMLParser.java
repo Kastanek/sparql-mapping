@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import org.apache.jena.langtagx.LangTagX;
 import org.apache.jena.rdf.model.Literal;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
@@ -70,7 +69,7 @@ final class R2RMLParser
     /** Checks the {@code rr:inverseExpression}s, which are then ignored. */
     private void scanInverseExpressions(Model model) throws R2RMLSyntaxException
     {
-        for(Statement statement : statements(model, R2RMLVocab.inverseExpression, null))
+        for(Statement statement : statements(model, R2RMLVocab.inverseExpression))
         {
             Resource owner = statement.getSubject();
 
@@ -104,7 +103,7 @@ final class R2RMLParser
 
         for(Property defining : List.of(R2RMLVocab.logicalTable, R2RMLVocab.subjectMap, R2RMLVocab.subject,
                 R2RMLVocab.predicateObjectMap))
-            for(Statement statement : statements(model, defining, null))
+            for(Statement statement : statements(model, defining))
                 tmSubjects.put(tmId(statement.getSubject()), statement.getSubject());
 
         List<TriplesMap> tms = new ArrayList<>();
@@ -207,23 +206,17 @@ final class R2RMLParser
      */
     private static TermSource parseIriTermSource(Resource map, String name) throws R2RMLSyntaxException
     {
-        String template = optionalString(map, R2RMLVocab.template);
-        String column = optionalString(map, R2RMLVocab.column);
-        RDFNode constant = optionalNode(map, R2RMLVocab.constant);
+        rejectLiteralAnnotations(map, name);
+        return parseTermSource(map, name, false);
+    }
 
-        if(constant != null && !constant.isURIResource())
-            throw new R2RMLSyntaxException(name + " rr:constant must be an IRI (subject: " + map + ")");
 
-        int sourceCount = (template != null ? 1 : 0) + (column != null ? 1 : 0) + (constant != null ? 1 : 0);
-        if(sourceCount != 1)
-            throw new R2RMLSyntaxException(name + " must specify exactly one of rr:template, rr:column, "
-                    + "rr:constant (subject: " + map + ")");
-
-        if(template != null)
-            return new TermSource.Template(template);
-        if(column != null)
-            return new TermSource.Column(column);
-        return new TermSource.ConstantIri(constant.asResource().getURI());
+    private static void rejectLiteralAnnotations(Resource map, String name) throws R2RMLSyntaxException
+    {
+        for(Property property : List.of(R2RMLVocab.datatype, R2RMLVocab.language))
+            if(map.hasProperty(property))
+                throw new R2RMLSyntaxException("rr:" + property.getLocalName() + " is not allowed on " + name
+                        + " (subject: " + map + ")");
     }
 
 
@@ -293,7 +286,8 @@ final class R2RMLParser
         List<ObjectMapSpec> objects = new ArrayList<>(omResources.size());
         for(Resource om : omResources)
         {
-            if(om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
+            if((om.hasProperty(R2RMLVocab.graph) || om.hasProperty(R2RMLVocab.graphMap))
+                    && !om.getModel().contains(null, R2RMLVocab.subjectMap, om))
                 throw new R2RMLSyntaxException("rr:graph / rr:graphMap is not allowed on an object map; R2RML "
                         + "associates graph maps with subject maps and predicate-object maps only (subject: " + om
                         + ")");
@@ -317,6 +311,7 @@ final class R2RMLParser
             throw new R2RMLSyntaxException("rr:parentTriplesMap cannot combine with rr:template / "
                     + "rr:column / rr:constant (subject: " + om + ")");
 
+        rejectLiteralAnnotations(om, "a referencing object map");
         Resource parent = requiredResource(om, R2RMLVocab.parentTriplesMap, "rr:parentTriplesMap");
         List<JoinCondition> joins = new ArrayList<>();
 
@@ -334,39 +329,45 @@ final class R2RMLParser
 
     private ObjectMapSpec.TermObject parseTermObjectMap(Resource om) throws R2RMLParseException
     {
-        TermSource source = parseObjectTermSource(om);
+        TermSource source = parseTermSource(om, "rr:objectMap", true);
         TermType termType = resolveObjectTermType(om, source);
         LiteralAnnotations annotations = parseLiteralAnnotations(om);
 
         validateLiteralAnnotations(om, termType, annotations);
-        annotations = mergeConstantLiteralAnnotations(om, source, annotations);
+        if(source instanceof TermSource.ConstantLiteral constant)
+        {
+            rejectLiteralAnnotations(om, "rr:constant");
+            annotations = new LiteralAnnotations(constant.datatypeIri(), constant.language());
+        }
 
         return new ObjectMapSpec.TermObject(termType, source, annotations.datatypeIri(), annotations.language());
     }
 
 
-    private TermSource parseObjectTermSource(Resource om) throws R2RMLSyntaxException
+    private static TermSource parseTermSource(Resource om, String name, boolean allowLiteral)
+            throws R2RMLSyntaxException
     {
         String template = optionalString(om, R2RMLVocab.template);
         String column = optionalString(om, R2RMLVocab.column);
         RDFNode constant = optionalNode(om, R2RMLVocab.constant);
-        TermSource constantSource = constant == null ? null : parseConstantSource(om, constant);
+        if(constant != null && !allowLiteral && !constant.isURIResource())
+            throw new R2RMLSyntaxException(name + " rr:constant must be an IRI (subject: " + om + ")");
 
         int sourceCount = (template != null ? 1 : 0) + (column != null ? 1 : 0)
-                + (constantSource != null ? 1 : 0);
+                + (constant != null ? 1 : 0);
         if(sourceCount != 1)
-            throw new R2RMLSyntaxException("rr:objectMap must specify exactly one of rr:template, rr:column, "
-                    + "rr:constant, rr:parentTriplesMap (subject: " + om + ")");
+            throw new R2RMLSyntaxException(name + " must specify exactly one of rr:template, rr:column, "
+                    + "rr:constant (subject: " + om + ")");
 
         if(template != null)
             return new TermSource.Template(template);
         if(column != null)
             return new TermSource.Column(column);
-        return constantSource;
+        return parseConstantSource(om, constant);
     }
 
 
-    private TermSource parseConstantSource(Resource om, RDFNode constant) throws R2RMLSyntaxException
+    private static TermSource parseConstantSource(Resource om, RDFNode constant) throws R2RMLSyntaxException
     {
         if(constant.isURIResource())
             return new TermSource.ConstantIri(constant.asResource().getURI());
@@ -379,7 +380,7 @@ final class R2RMLParser
         language = language == null || language.isEmpty() ? null : language;
 
         String datatypeIri = literal.getDatatypeURI();
-        // Jena types plain literals as xsd:string; rr:datatype is handled below
+        // Jena types plain literals as xsd:string
         if(R2RMLVocab.XSD_STRING.equals(datatypeIri) || language != null)
             datatypeIri = null;
 
@@ -415,27 +416,11 @@ final class R2RMLParser
         }
 
         String language = optionalString(om, R2RMLVocab.language);
-        if(language != null && !isValidLanguageTag(language))
+        if(language != null && !LanguageTags.valid(language))
             throw new R2RMLSyntaxException(
                     "rr:language \"" + language + "\" is not a valid language tag (subject: " + om + ")");
 
         return new LiteralAnnotations(datatypeIri, language);
-    }
-
-
-    /**
-     * A valid BCP 47 language tag, as R2RML section 7.5 requires: well-formed, and with a primary language subtag
-     * that can be registered. BCP 47 reserves the four-letter subtags, and the registry holds no subtag of five to
-     * eight letters, so a tag like {@code "english"} is well-formed but not valid (R2RMLTC0015b). The private-use
-     * {@code x-} and grandfathered {@code i-} prefixes are valid as well.
-     */
-    static boolean isValidLanguageTag(String tag)
-    {
-        if(!LangTagX.checkLanguageTag(tag))
-            return false;
-
-        String primary = tag.split("-", 2)[0];
-        return primary.length() <= 3 || primary.equalsIgnoreCase("x") || primary.equalsIgnoreCase("i");
     }
 
 
@@ -450,40 +435,6 @@ final class R2RMLParser
 
         if(annotations.datatypeIri() != null && termType != TermType.LITERAL)
             throw new R2RMLSyntaxException("rr:datatype requires rr:termType rr:Literal (subject: " + om + ")");
-    }
-
-
-    private LiteralAnnotations mergeConstantLiteralAnnotations(Resource om, TermSource source,
-            LiteralAnnotations annotations) throws R2RMLSyntaxException
-    {
-        if(!(source instanceof TermSource.ConstantLiteral constant))
-            return annotations;
-
-        if(constant.language() != null)
-        {
-            if(annotations.language() != null && !annotations.language().equalsIgnoreCase(constant.language()))
-                throw new R2RMLSyntaxException("rr:language disagrees with constant literal's language tag "
-                        + "(subject: " + om + ")");
-            if(annotations.datatypeIri() != null)
-                throw new R2RMLSyntaxException(
-                        "rr:datatype with a language-tagged constant literal is invalid (subject: " + om + ")");
-
-            return new LiteralAnnotations(null, constant.language());
-        }
-
-        if(constant.datatypeIri() != null)
-        {
-            if(annotations.datatypeIri() != null && !annotations.datatypeIri().equals(constant.datatypeIri()))
-                throw new R2RMLSyntaxException("rr:datatype disagrees with constant literal's datatype "
-                        + "(subject: " + om + ")");
-            if(annotations.language() != null)
-                throw new R2RMLSyntaxException(
-                        "rr:language with a typed constant literal is invalid (subject: " + om + ")");
-
-            return new LiteralAnnotations(constant.datatypeIri(), null);
-        }
-
-        return annotations;
     }
 
 
@@ -654,10 +605,10 @@ final class R2RMLParser
 
 
     /** The statements of the property, as a list, so that Jena's iterator is closed at once. */
-    private static List<Statement> statements(Model model, Property property, RDFNode value)
+    private static List<Statement> statements(Model model, Property property)
     {
         List<Statement> statements = new ArrayList<>();
-        StmtIterator iterator = model.listStatements(null, property, value);
+        StmtIterator iterator = model.listStatements(null, property, (RDFNode) null);
         try
         {
             while(iterator.hasNext())
