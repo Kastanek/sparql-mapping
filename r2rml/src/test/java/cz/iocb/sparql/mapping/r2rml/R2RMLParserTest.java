@@ -762,12 +762,13 @@ class R2RMLParserTest
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype disagrees",
-            "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype with a language-tagged constant",
-            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language with a typed constant",
-            "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language disagrees"
+            "rr:constant \"01\"; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language is not allowed on rr:constant"
     })
-    void conflictingConstantLiteralAnnotationsAreRejected(String objectMap, String message)
+    void annotationsOnConstantLiteralsAreRejected(String objectMap, String message)
     {
         String ttl = PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -789,6 +790,7 @@ class R2RMLParserTest
             "; rr:subjectMap [ rr:column \"X\"; rr:termType rr:Literal ] | must be rr:IRI or rr:BlankNode",
             "; rr:subjectMap [ rr:class ex:Class ]                    | rr:subjectMap must specify exactly one of",
             "; rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:column \"X\" ] | must specify exactly one of",
+            "; rr:subjectMap [ rr:column \"X\"; rr:datatype xsd:integer ] | rr:datatype is not allowed",
             "; rr:subjectMap [ rr:column \"X\"; rr:class \"Class\" ]    | rr:class must be an IRI"
     })
     void malformedSubjectMapsAreRejected(String subjectMap, String message)
