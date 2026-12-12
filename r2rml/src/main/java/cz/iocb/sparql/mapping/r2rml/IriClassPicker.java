@@ -63,8 +63,9 @@ final class IriClassPicker
             String sample = single.prefix() + "0" + single.suffix();
             String prefix = ABSOLUTE_IRI.matcher(sample).find() ? single.prefix() : baseIri + single.prefix();
 
-            // an invalid fixed text must raise the data error, so it goes the checked way
-            if(engineType != null && isValidAbsoluteIri(prefix + "0" + single.suffix()))
+            // A signed number is safe in a path, query or fragment, except inside a percent escape.
+            // A sample alone cannot prove this for a port or an IP literal.
+            if(engineType != null && safeIntegerPosition(prefix) && isValidAbsoluteIri(prefix + "0" + single.suffix()))
             {
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
@@ -141,6 +142,21 @@ final class IriClassPicker
         {
             return false;
         }
+    }
+
+
+    private static boolean safeIntegerPosition(String prefix)
+    {
+        int start = prefix.indexOf(':') + 1;
+        if(start == 0 || prefix.endsWith("%") || prefix.length() >= 2 && prefix.charAt(prefix.length() - 2) == '%')
+            return false;
+
+        if(!prefix.startsWith("//", start))
+            return true;
+
+        int authority = start + 2;
+        return prefix.indexOf('/', authority) >= 0 || prefix.indexOf('?', authority) >= 0
+                || prefix.indexOf('#', authority) >= 0;
     }
 
 

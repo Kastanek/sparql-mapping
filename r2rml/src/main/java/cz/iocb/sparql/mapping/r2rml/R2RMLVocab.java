@@ -24,7 +24,7 @@ final class R2RMLVocab
     /**
      * The SQL version identifiers of {@code rr:sqlVersion}: {@code rr:SQL2008}, the only one R2RML section 5.2
      * defines, and the identifiers of the list the section refers to
-     * (https://www.w3.org/2001/sw/wiki/RDB2RDF/SQL_Version_IRIs). A view of any other dialect cannot be interpreted.
+     * (https://www.w3.org/2001/sw/wiki/RDB2RDF/SQL_Version_IRIs). This allowlist does not translate SQL between dialects.
      */
     static final Set<String> SQL_VERSIONS = Stream.of("SQL2008", "Oracle", "MySQL", "MSSQLServer", "HSQLDB",
             "PostgreSQL", "DB2", "Informix", "Ingres", "Progress", "SybaseASE", "SybaseSQLAnywhere", "Virtuoso",

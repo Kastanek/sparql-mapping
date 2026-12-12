@@ -192,4 +192,18 @@ class GraphMapIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl, "SELECT ?g WHERE { GRAPH ?g { } }"));
         assertRows(loadAndQuery(ttl, "SELECT ?g WHERE { GRAPH ?g { ?s ?p ?o } }"));
     }
+
+
+    @Test
+    void subjectWithAGraphCanBeReusedAsAnObject() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT 1 AS id" ];
+                     rr:subjectMap <#m>; rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap <#m> ].
+                <#m> rr:template "http://example.org/{id}"; rr:graph ex:g.
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { GRAPH ex:g { ?s ex:p ?s } }"),
+                row("<http://example.org/1>"));
+    }
 }

@@ -17,6 +17,7 @@ import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.database.VirtualTable;
 
 
 /**
@@ -85,6 +86,10 @@ class ColumnTypeResolver
 
         if(length != null)
             return R2RMLSql.paddedChar(column, length);
+
+        // A view preserves its query's collation for joins. JDBC does not report it, so collate all text terms.
+        if(table instanceof VirtualTable && R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+            return R2RMLSql.codePointCollated(column);
 
         if(cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
             return column;
