@@ -2,7 +2,6 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -571,15 +570,10 @@ final class R2RMLTranslator
         VirtualTable table = new VirtualTable("r2rml_view_" + views.size());
         Map<String, String> columns = columnTypes.describeQuery(table, query);
 
-        Map<TableColumn, String> tableColumns = new LinkedHashMap<>(columns.size());
-
-        for(Map.Entry<String, String> column : columns.entrySet())
-            tableColumns.put(new TableColumn(column.getKey(), SqlType.of(column.getValue())), column.getValue());
-
-        VirtualTableDefinition definition = new VirtualTableDefinition(R2RMLSql.viewQuery(query, tableColumns));
-
-        for(TableColumn column : tableColumns.keySet())
+        VirtualTableDefinition definition = new VirtualTableDefinition(R2RMLSql.viewQuery(query));
+        for(Map.Entry<String, String> entry : columns.entrySet())
         {
+            TableColumn column = new TableColumn(entry.getKey(), SqlType.of(entry.getValue()));
             definition.addColumn(column);
             definition.addNullableColumn(column);
         }

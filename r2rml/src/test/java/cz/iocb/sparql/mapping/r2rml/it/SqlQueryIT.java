@@ -180,4 +180,33 @@ class SqlQueryIT extends AbstractR2RMLIntegrationTest
 
         assertThrows(R2RMLSchemaException.class, () -> load(ttl));
     }
+
+
+    @Test
+    void questionMarksInIdentifiersAndJsonOperatorsCanCoexist() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery \"""SELECT '?' || $$?$$ AS "a?b"
+                                  WHERE '["?"]'::jsonb ? '?' /* ? */\""" ];
+                     rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column '"a?b"' ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:p ?o }"), row(literal("??")));
+    }
+
+
+    @Test
+    void viewJoinsPreserveTheSqlCollation() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:sqlQuery "SELECT 'A' COLLATE t.case_insensitive AS k" ];
+                     rr:subject ex:a;
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#B>;
+                         rr:joinCondition [ rr:child "k"; rr:parent "k" ] ] ].
+                <#B> rr:logicalTable [ rr:sqlQuery "SELECT 'a' COLLATE t.case_insensitive AS k" ];
+                     rr:subject ex:b.
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:a ex:p ?o }"), row("<http://example.com/ns#b>"));
+    }
 }
