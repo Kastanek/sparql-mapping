@@ -119,7 +119,18 @@ and the object from the parent.
 It collapses equal sources and groups the rest by possible overlap. Two sources
 cannot overlap if one uses the default graph and the other a named graph, if a
 position has incompatible term kinds, or if it has two different constants.
+For terms with known engine classes, `ResourceClass.areDisjunct` also
+checks whether those classes can share an RDF term. It uses the IRI class
+overlaps registered by `IriClassPicker`. A constant IRI gets its class at
+request time, so the loader assumes that it can match a generated IRI.
 A variable predicate can connect several otherwise separate groups.
+
+In the README example, employees and departments both have `ex:name`.
+Their integer subject templates have disjoint prefixes. Keeping separate
+mappings lets the engine translate a lookup of `…/employee/7369` into
+an equality on `EMPNO` and omit the department table. Conversely,
+`…/a{n}` with 12 and `…/a1{m}` with 2 generate the same IRI. Their
+sources still need deduplication if the other positions can agree.
 
 An isolated single-table source uses the engine's distinct flag. A join can use
 the engine's direct join mapping when the subject columns cover a child key and
@@ -133,9 +144,12 @@ Multiple overlapping sources use SQL `UNION` over the graph (for named graphs),
 subject, predicate and object. The branches represent IRIs as text, blank nodes
 by their value within the graph and literals as engine RDF boxes. This places
 deduplication before SPARQL projection. Two distinct subjects with the same
-object can still give two answers to `SELECT ?o`. Grouping is conservative and
-can hide keys from the engine or make more expressions part of a query.
-`RdfSetSemanticsIT` checks duplicates, counts and lexical identity.
+object can still give two answers to `SELECT ?o`. A general IRI expression
+or a boxed literal can still cause conservative grouping. Comparing the
+resulting text IRI can require a scan where comparing an integer key
+would allow an index lookup. PostgreSQL chooses the actual plan.
+`RdfSetSemanticsIT` checks the retained integer columns and classes,
+overlapping prefixes, distinct language tags, counts and lexical identity.
 
 ### R2RML views
 
@@ -275,9 +289,11 @@ classDiagram
   triples map without `rr:logicalTable`, an empty `rr:tableName`, an invalid
   language tag, an undefined `rr:sqlVersion`, a graph map on an object-only resource, a
   predicate or graph map generating something other than IRIs.
-- **`R2RMLUnsupportedException`**: valid R2RML that the loader cannot execute: a
-  table of another database, `rr:datatype rdf:langString`, or a quad mapping the engine
-  refuses. The loader rejects these rather than leave out part of the mapping.
+- **`R2RMLUnsupportedException`** covers foreign databases and explicit datatype
+  overrides of `rdf:langString` or `rdf:dirLangString`. It also preserves the
+  original `IllegalArgumentException` when the engine rejects an IRI class,
+  an overlap declaration, a virtual table or a quad mapping during registration.
+  An internal `IllegalStateException` propagates to the caller.
 - **`R2RMLSchemaException`**: the mapping does not fit the database: a
   referenced table or column is missing, or an `rr:sqlQuery` is invalid or has
   duplicate or unnamed result columns.

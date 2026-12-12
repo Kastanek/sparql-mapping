@@ -171,11 +171,15 @@ and each of them is supported in all four positions.
 A constant must be an IRI in subject, predicate and graph maps, and an IRI or a
 literal in object maps; the shortcut properties are read as the constant maps
 they abbreviate. An `rr:termType` of a constant map is ignored.
-A separate `rr:datatype` or `rr:language` on a constant is rejected. Put
-any datatype or language directly on the RDF literal. A constant
-literal is exactly the term the mapping gives: `"01"^^xsd:integer` is returned as
-`"01"` and still compares and orders as the integer 1, and a literal of a
-datatype the engine does not know keeps its lexical form and datatype IRI.
+A constant map has no term type under [§7.4](https://www.w3.org/TR/r2rml/#termtype).
+It therefore cannot be datatypeable. [§7.6](https://www.w3.org/TR/r2rml/#typed-literals)
+prohibits a separate `rr:datatype` even if it matches the literal's datatype.
+The parser also rejects a separate `rr:language`. Put the datatype or language
+directly on the RDF literal.
+
+For example, the constant `"01"^^xsd:integer` retains its lexical form
+`"01"` and compares numerically as 1. Literals of unknown datatypes
+retain their lexical form and datatype IRI.
 
 ### 7.2 From a Column (`rr:column`)
 
@@ -351,10 +355,12 @@ predicate, object or graph is null.
 An RDF graph is a set. SPARQL solutions can have multiplicity. The loader
 therefore removes repeated quads before projecting query variables.
 `QuadSource` groups sources that may agree in all four positions.
-Isolated single-table sources use the engine's distinct flag. Overlapping
-sources use SQL `UNION` over the generated terms. A join whose subject and
-parent lookup do not guarantee a unique result uses a distinct projection
-without the join keys. The [architecture](architecture.md) describes the
+Disjoint engine classes can rule out a match, for example when two integer
+templates have incompatible prefixes or literal maps use different fixed
+language tags. Isolated single-table sources use the engine's distinct flag.
+Potentially overlapping sources use SQL `UNION` over the generated terms.
+If the subject and parent lookup do not guarantee a unique result,
+the loader projects distinct terms without the join keys. The [architecture](architecture.md) describes the
 selection criteria and the cost of conservative grouping.
 
 `RdfSetSemanticsIT` covers duplicate rows, equivalent object shortcuts,
@@ -394,12 +400,14 @@ behaviors to the tests that exercise them.
 | `serial`, identity and domain columns map by their integer type | `DatabaseIntrospectionIT` |
 | an R2RML view computes columns and joins with tables and views | `SqlQueryIT` |
 | a view with duplicate or unnamed columns, or invalid SQL, is rejected | `SqlQueryIT` |
+| quoted question marks and JDBC rejection of the bare JSONB operator | `SqlQueryIT`, `DatabaseIntrospectionIT` |
 | an undefined `rr:sqlVersion` is rejected | `R2RMLParserTest` |
 | row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
 | a row-dependent `rr:defaultGraph` is the default graph | `RowDependentTermMapIT` |
 | a row-dependent graph or predicate equal to a constant one generates each triple once | `RowDependentTermMapIT` |
 | blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
 | duplicate rows, also on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
+| disjoint employee and department templates retain integer keys, while overlapping prefixes can produce a single quad | `RdfSetSemanticsIT` |
 | an empty named graph is not enumerated | `GraphMapIT` |
 | invalid generated IRIs and ill-typed override literals raise a data error, and the mapping still loads | `DataErrorIT`, `ObjectLiteralIT` |
 | overrides convert lexically and keep the lexical form | `ObjectLiteralIT`, `LiteralClassPickerTest` |

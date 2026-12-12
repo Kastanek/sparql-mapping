@@ -763,6 +763,7 @@ class R2RMLParserTest
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "rr:constant \"01\"; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
             "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype is not allowed on rr:constant",
             "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype is not allowed on rr:constant",
             "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language is not allowed on rr:constant",

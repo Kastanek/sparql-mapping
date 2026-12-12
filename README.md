@@ -166,7 +166,10 @@ remaining limits and link requirements to tests.
 - A single integer placeholder can use an invertible IRI class when its location is safe for signed values.
   Other templates use SQL expressions that encode placeholders and check the resulting IRI. Actual index use
   depends on the mapping and query plan.
-- Overlapping mappings may require a SQL union. Joins without a suitable key guarantee may require a distinct
-  projection. These choices can increase query cost. The tests check result sets and cardinalities.
+- The employee and department mappings above keep separate integer keys for `ex:name`. Sources that may
+  overlap can require a SQL union over generated terms, which can prevent a key lookup. Joins without a
+  suitable key guarantee may require a distinct projection.
+- JDBC prepares SQL views to read their result columns. A bare JSONB `?` operator can be interpreted as a
+  parameter and fail at load time. Use `jsonb_exists(data, 'key')` in place of `data ? 'key'` in a view.
 - SQL views execute author-provided SQL in the database. Treat mapping documents as trusted configuration
   and use a database account with the appropriate read privileges.
