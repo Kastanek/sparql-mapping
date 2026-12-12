@@ -1,20 +1,17 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
 import org.apache.tomcat.jdbc.pool.DataSource;
 import org.apache.tomcat.jdbc.pool.PoolProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
-import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
 
 
@@ -100,8 +97,8 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("JDBC treats a bare jsonb ? operator as a parameter during view preparation")
-    void viewWithQuestionMarkOperatorFailsAtLoadTime()
+    @DisplayName("a view may use the ? operator of jsonb")
+    void viewMayUseTheQuestionMarkOperator() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 1 AS id, '{\\"k\\": 1}'::jsonb ? 'k' AS has_k" ];
@@ -109,8 +106,8 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:hasK; rr:objectMap [ rr:column "has_k" ] ].
                 """;
 
-        R2RMLSchemaException error = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
-        assertInstanceOf(SQLException.class, error.getCause());
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?k WHERE { ?s ex:hasK ?k }"),
+                row("<http://ex/j/1>", "\"true\"^^<http://www.w3.org/2001/XMLSchema#boolean>"));
     }
 
 

@@ -37,8 +37,8 @@ flowchart LR
 One database serves both phases: the loader reads the types of the mapped
 columns to pick engine classes, and the engine runs the generated SQL against
 it. `R2RMLLoader.load` therefore needs a live `DataSource`, and a mapping that
-references a missing table or column, or an `rr:sqlQuery` the database cannot
-prepare, fails at load time with `R2RMLSchemaException`.
+references a missing table or column, or an `rr:sqlQuery` the database
+rejects, fails at load time with `R2RMLSchemaException`.
 
 The loader targets the `next` branch of `sparql-engine`, which needs the `next`
 branch of `pgsparql`; the test and example Docker images pin the `pgsparql`
@@ -80,7 +80,7 @@ their identifiers to stabilize the order of the two passes. The
 parser checks `rr:inverseExpression` and then ignores it. The collaborators:
 
 - `ColumnTypeResolver` reads the column types of tables and of R2RML views from
-  the description of a prepared query over them, and resolves unqualified table
+  the metadata of a query over them that returns no rows, and resolves unqualified table
   names through the search path. It also gives the column a term map reads,
   padded for `CHAR(n)` or read in the `"C"` collation where needed.
 - `IriClassPicker` and `LiteralClassPicker` choose the engine class of a term
@@ -155,11 +155,11 @@ overlapping prefixes, distinct language tags, counts and lexical identity.
 
 An `rr:sqlQuery` becomes a `VirtualTable` named `r2rml_view_<n>`, which the
 engine declares in a `WITH` clause of every statement that reads it. The loader
-prepares the query (without executing it) to read its result columns and their
-types. The loader rejects duplicate labels, PostgreSQL's unnamed expression label
-and unrecognized SQL version identifiers. Preparation and execution use the same
-subquery. JDBC can interpret a bare `?` operator as a parameter during preparation,
-so a view using it may fail to load.
+runs the same subquery with `LIMIT 0` to read its result columns and their
+types. It uses a plain JDBC statement, as the engine does: a prepared statement
+would take the `?` of an operator such as `jsonb ? 'key'` for a parameter. The
+loader rejects duplicate labels, PostgreSQL's unnamed expression label and
+unrecognized SQL version identifiers.
 The view keeps SQL collations for joins. Term mappings apply code-point
 collation to character values.
 

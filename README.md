@@ -169,7 +169,5 @@ remaining limits and link requirements to tests.
 - The employee and department mappings above keep separate integer keys for `ex:name`. Sources that may
   overlap can require a SQL union over generated terms, which can prevent a key lookup. Joins without a
   suitable key guarantee may require a distinct projection.
-- JDBC prepares SQL views to read their result columns. A bare JSONB `?` operator can be interpreted as a
-  parameter and fail at load time. Use `jsonb_exists(data, 'key')` in place of `data ? 'key'` in a view.
 - SQL views execute author-provided SQL in the database. Treat mapping documents as trusted configuration
   and use a database account with the appropriate read privileges.

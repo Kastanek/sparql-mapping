@@ -85,7 +85,7 @@ The loader has no default mapping generator, which is optional.
 
 A logical table is a base table, a SQL view or an R2RML view. Column names are
 parsed as SQL identifiers and checked against the columns of the table, or of
-the prepared query of an R2RML view, when the mapping is loaded. PostgreSQL
+the query of an R2RML view, when the mapping is loaded. PostgreSQL
 folds the ASCII letters of a regular identifier to lower case, so the loader
 does too; a delimited identifier keeps its spelling.
 
@@ -107,16 +107,13 @@ these.
 
 ### 5.2 R2RML Views (`rr:sqlQuery`, `rr:sqlVersion`)
 
-The loader prepares the view as a subquery and reads its result metadata.
-Preparation catches SQL errors, duplicate labels and PostgreSQL's unnamed
-expression label `?column?`. Assign explicit aliases to computed columns.
-The loader strips surrounding whitespace and trailing semicolons and
-passes the same subquery to JDBC and the engine. A quoted question mark
-in a string or column name is preserved. The PostgreSQL JDBC driver treats
-a bare `?` as a parameter marker during preparation. A view using the
-JSONB operator `data ? 'key'` can therefore fail with `R2RMLSchemaException`.
-Use `jsonb_exists(data, 'key')` for this check. See `DatabaseIntrospectionIT`
-and `SqlQueryIT`.
+The loader strips surrounding whitespace and trailing semicolons, runs the
+view as a subquery with `LIMIT 0` and reads its result metadata. This catches
+SQL errors, duplicate labels and PostgreSQL's unnamed expression label
+`?column?`. Assign explicit aliases to computed columns. The loader and the
+engine use plain JDBC statements, so the driver does not take a `?` for a
+parameter: JSONB operators such as `data ? 'key'` and question marks in quoted
+names work (`DatabaseIntrospectionIT`, `SqlQueryIT`).
 
 View joins use the query's collation. Character values read as RDF terms
 use the code-point collation. `SqlQueryIT` tests both ordering and a join
@@ -400,7 +397,7 @@ behaviors to the tests that exercise them.
 | `serial`, identity and domain columns map by their integer type | `DatabaseIntrospectionIT` |
 | an R2RML view computes columns and joins with tables and views | `SqlQueryIT` |
 | a view with duplicate or unnamed columns, or invalid SQL, is rejected | `SqlQueryIT` |
-| quoted question marks and JDBC rejection of the bare JSONB operator | `SqlQueryIT`, `DatabaseIntrospectionIT` |
+| question marks in quoted names and the JSONB `?` operator | `SqlQueryIT`, `DatabaseIntrospectionIT` |
 | an undefined `rr:sqlVersion` is rejected | `R2RMLParserTest` |
 | row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
 | a row-dependent `rr:defaultGraph` is the default graph | `RowDependentTermMapIT` |
