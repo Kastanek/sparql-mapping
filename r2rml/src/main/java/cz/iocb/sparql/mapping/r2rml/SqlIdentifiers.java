@@ -90,7 +90,6 @@ final class SqlIdentifiers
     }
 
 
-
     /**
      * PostgreSQL folds a regular identifier to lower case, but only its ASCII letters in a multibyte encoding: the
      * name {@code ÉCOLE} is {@code École}.

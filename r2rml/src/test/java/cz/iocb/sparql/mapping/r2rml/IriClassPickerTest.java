@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,19 @@ class IriClassPickerTest
         assertFalse(iriClass.match(null, new Iri(BASE + "people/-32769/profile")));
         assertFalse(iriClass.match(null, new Iri(BASE + "people/01/profile")));
         assertFalse(iriClass.match(null, new Iri(BASE + "people/+1/profile")));
+    }
+
+
+    @Test
+    void engineRejectionKeepsTheOriginalCause() throws Exception
+    {
+        // Independent pickers assign the same first class name to different templates.
+        picker(Map.of("id", "int4")).pick(config, T, "http://example/a/{id}");
+        IriClassPicker second = picker(Map.of("id", "int4"));
+        var error = assertThrows(R2RMLUnsupportedException.class,
+                () -> second.pick(config, T, "http://example/b/{id}"));
+        assertInstanceOf(IllegalArgumentException.class, error.getCause());
+        assertTrue(error.getMessage().contains("IRI class"), error::getMessage);
     }
 
 

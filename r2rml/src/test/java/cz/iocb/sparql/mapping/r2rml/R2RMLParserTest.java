@@ -306,7 +306,7 @@ class R2RMLParserTest
 
 
     @Test
-    void explicitDefaultGraphUsesTheInternalNullSentinel() throws R2RMLParseException
+    void explicitDefaultGraphIsTheDefaultGraph() throws R2RMLParseException
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -422,19 +422,21 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996" })
+    @ValueSource(strings = { "en", "en-US", "zh-Hant-TW", "sgn-BE-FR", "x-private", "i-klingon", "de-CH-1996",
+            "qaa-Qaaa-QM", "en-US-u-ca-gregory", "zh-cmn-Hans" })
     void validLanguageTagsAreAccepted(String tag)
     {
-        assertTrue(R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(LanguageTags.valid(tag), tag);
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-" })
+    @ValueSource(strings = { "english", "spanish", "abcd", "en_US", "", "en-", "zz", "en-Abcd",
+            "de-1901-1901", "en-u-ca-u-nu" })
     void invalidLanguageTagsAreRejected(String tag)
     {
         // R2RMLTC0015b: well-formed, but not a registrable primary subtag
-        assertTrue(!R2RMLParser.isValidLanguageTag(tag), tag);
+        assertTrue(!LanguageTags.valid(tag), tag);
     }
 
 
@@ -583,7 +585,7 @@ class R2RMLParserTest
     @Test
     void malformedTurtleRaisesSyntaxException()
     {
-        String ttl = "@prefix rr <broken>"; // no colon — RIOT rejects this
+        String ttl = "@prefix rr <broken>"; // no colon
 
         assertRejected("invalid R2RML Turtle", ttl);
     }
@@ -760,11 +762,14 @@ class R2RMLParserTest
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype disagrees",
-            "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype with a language-tagged constant",
-            "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language disagrees"
+            "rr:constant \"01\"; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:integer | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:datatype xsd:decimal | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:datatype xsd:string       | rr:datatype is not allowed on rr:constant",
+            "rr:constant \"5\"^^xsd:integer; rr:language \"en\"      | rr:language is not allowed on rr:constant",
+            "rr:constant \"value\"@en; rr:language \"fr\"             | rr:language is not allowed on rr:constant"
     })
-    void conflictingConstantLiteralAnnotationsAreRejected(String objectMap, String message)
+    void annotationsOnConstantLiteralsAreRejected(String objectMap, String message)
     {
         String ttl = PREFIXES + ("""
                 <#TM> rr:logicalTable [ rr:tableName "T" ];
@@ -786,6 +791,7 @@ class R2RMLParserTest
             "; rr:subjectMap [ rr:column \"X\"; rr:termType rr:Literal ] | must be rr:IRI or rr:BlankNode",
             "; rr:subjectMap [ rr:class ex:Class ]                    | rr:subjectMap must specify exactly one of",
             "; rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:column \"X\" ] | must specify exactly one of",
+            "; rr:subjectMap [ rr:column \"X\"; rr:datatype xsd:integer ] | rr:datatype is not allowed",
             "; rr:subjectMap [ rr:column \"X\"; rr:class \"Class\" ]    | rr:class must be an IRI"
     })
     void malformedSubjectMapsAreRejected(String subjectMap, String message)
@@ -1008,7 +1014,7 @@ class R2RMLParserTest
     {
         try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
         {
-            return new R2RMLParser().parse(in);
+            return new R2RMLParser().parse(in, R2RMLLoader.DEFAULT_BASE_IRI);
         }
         catch(java.io.IOException e)
         {

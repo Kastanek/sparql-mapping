@@ -16,7 +16,7 @@ import cz.iocb.sparql.engine.rdf.RdfTerm;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
 
 
-@DisplayName("R2RML object maps — literals")
+@DisplayName("Literal object maps")
 class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
 {
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
