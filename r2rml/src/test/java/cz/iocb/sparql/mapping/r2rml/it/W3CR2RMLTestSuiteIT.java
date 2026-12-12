@@ -272,7 +272,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
             throw exception;
         }
 
-        TestDatabase database = new TestDatabase(schema, datasource);
+        TestDatabase database = new TestDatabase(datasource);
         DATABASES.put(testCase.databaseIdentifier(), database);
         return database;
     }
@@ -448,7 +448,7 @@ class W3CR2RMLTestSuiteIT extends AbstractR2RMLIntegrationTest
     }
 
 
-    private record TestDatabase(String schema, DataSource datasource)
+    private record TestDatabase(DataSource datasource)
     {
     }
 }
