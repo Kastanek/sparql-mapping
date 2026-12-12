@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 
 
-@DisplayName("R2RML logical tables — name resolution")
+@DisplayName("Resolution of table names")
 class LogicalTableIT extends AbstractR2RMLIntegrationTest
 {
     @Test
@@ -27,8 +27,8 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("an unqualified name resolves through the connection's default schema")
-    void unqualifiedTableNameResolvesThroughTheDefaultSchema() throws Exception
+    @DisplayName("an unqualified name resolves to the first schema of the search path that has it")
+    void unqualifiedTableNameResolvesThroughTheSearchPath() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "unqualified" ];
@@ -42,8 +42,8 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("an unqualified name present only outside the default schema is absent")
-    void unqualifiedTableNamePresentOnlyOutsideDefaultSchemaIsAbsent()
+    @DisplayName("an unqualified name of a table outside the search path is absent")
+    void unqualifiedTableNameOutsideTheSearchPathIsAbsent()
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "book" ];

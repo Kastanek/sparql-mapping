@@ -1,8 +1,11 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
-import org.junit.jupiter.api.Disabled;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
 
 
 /**
@@ -63,8 +66,6 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @Disabled("deliberate deviation: a join mapping is deduplicated per table, not over the joined result; "
-            + "see docs/r2rml-conformance.md, Section 11.1")
     @DisplayName("child rows joined by different keys to parents of one object generate one triple")
     void joinOverDistinctKeysToOneObjectGeneratesOneTriple() throws Exception
     {
@@ -100,5 +101,122 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl, EX + """
                 SELECT ?t WHERE { GRAPH ex:g1 { ?a ex:title ?t } GRAPH ex:g1 { ?b ex:title ?t } FILTER(sameTerm(?a, ?b)) }
                 """), row(literal("Refactoring")), row(literal("SICP")));
+    }
+
+
+    @Test
+    void shortcutAndEquivalentConstantGenerateOneTriple() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT 1 AS id" ];
+                     rr:subject ex:s;
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o; rr:objectMap [ rr:constant ex:o ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:p ?o }"), row("<http://example.com/ns#o>"));
+    }
+
+
+    @Test
+    void disjointSubjectTemplatesKeepTheirIntegerKeys() throws Exception
+    {
+        var config = load(PREFIXES + """
+                <#E> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/employee/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                <#D> rr:logicalTable [ rr:tableName "t.dept" ];
+                     rr:subjectMap [ rr:template "http://ex/department/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """);
+
+        // A UNION would give the same answer but hide both integer keys behind text expressions.
+        assertEquals(2, config.getMappings(null).size());
+        for(var mapping : config.getMappings(null))
+        {
+            assertInstanceOf(IntegerUserIriClass.class, mapping.getSubject().getResourceClass(null));
+            assertInstanceOf(TableColumn.class, mapping.getSubject().getColumns(null).getFirst());
+        }
+        assertRows(rows(config, EX + "SELECT ?n WHERE { <http://ex/employee/1> ex:name ?n }"), row(literal("Alice")));
+    }
+
+
+    @Test
+    void extendedPrefixCanStillGenerateTheSameIri() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:sqlQuery "SELECT 12 AS id" ];
+                     rr:subjectMap [ rr:template "http://ex/a{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                <#B> rr:logicalTable [ rr:sqlQuery "SELECT 2 AS id" ];
+                     rr:subjectMap [ rr:template "http://ex/a1{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:p ex:o }"), row("<http://ex/a12>"));
+    }
+
+
+    @Test
+    void disjointLiteralClassesKeepSeparateMappings() throws Exception
+    {
+        var config = load(PREFIXES + """
+                <#T> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p;
+                         rr:objectMap [ rr:column "name"; rr:language "en" ],
+                                      [ rr:column "name"; rr:language "cs" ],
+                                      [ rr:column "name" ], [ rr:column "id" ] ].
+                """);
+
+        assertEquals(4, config.getMappings(null).size());
+        assertRows(rows(config, EX + "SELECT ?o WHERE { <http://ex/1> ex:p ?o }"),
+                row("\"Alice\"@en"), row("\"Alice\"@cs"), row(literal("Alice")), row("\"1\"" + INTEGER));
+    }
+
+
+    @Test
+    void overlappingSourcesAreDistinctBeforeProjectionAndAggregation() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#A> rr:logicalTable [ rr:tableName "t.emp" ];
+                     rr:subjectMap [ rr:template "http://ex/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object "Alice" ].
+                <#B> rr:logicalTable [ rr:sqlQuery "SELECT id, name FROM t.emp WHERE id = 1" ];
+                     rr:subjectMap [ rr:template "http://ex/{id}" ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        var config = load(ttl);
+        assertRows(rows(config, EX + "SELECT ?o WHERE { ?s ex:p ?o }"),
+                row(literal("Alice")), row(literal("Alice")), row(literal("Alice")));
+        assertRows(rows(config, EX + "SELECT (COUNT(*) AS ?n) WHERE { ?s ex:p ?o }"), row("\"3\"" + INTEGER));
+    }
+
+
+    @Test
+    void equalNumericValuesWithDifferentLexicalFormsStayDistinct() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT 1 AS id" ]; rr:subject ex:s;
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object "01"^^xsd:integer, "1"^^xsd:integer;
+                                             rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ?s ex:p ?o }"),
+                row("\"01\"" + INTEGER), row("\"1\"" + INTEGER));
+    }
+
+
+    @Test
+    void constantAndGeneratedGraphsShareBlankNodeIdentity() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:sqlQuery "SELECT 7 AS id, 'http://example.com/ns#g' AS g" ];
+                     rr:subjectMap [ rr:column "id"; rr:termType rr:BlankNode ];
+                     rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:a; rr:graph ex:g ];
+                     rr:predicateObjectMap [ rr:predicate ex:q; rr:object ex:b; rr:graphMap [ rr:column "g" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { GRAPH ex:g { ?s ex:p ex:a; ex:q ex:b } }"), row("_:"));
     }
 }

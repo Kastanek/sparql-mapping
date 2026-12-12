@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.ValueColumn;
@@ -108,14 +109,14 @@ class LiteralClassPickerTest
         LiteralClassPicker picker = picker(Map.of("ts", "timestamp", "v", "varchar", "t", "text"));
 
         assertSame(BuiltinClasses.xsdString, classOf(picker, "ts", XSD + "string"));
-        assertTrue(sql(picker, "ts", XSD + "string", 0).contains("replace((\"ts\")::varchar, ' ', 'T')"));
+        assertTrue(sql(picker, "ts", XSD + "string", 0).contains("to_json(\"ts\") #>> '{}'"));
         assertEquals("\"v\"", sql(picker, "v", XSD + "string", 0));
         assertEquals("((\"t\")::varchar COLLATE \"C\")", sql(picker, "t", null, 0));
     }
 
 
     @Test
-    void overridesNeedingLexicalConversionAreBuiltInTheBoxWithADataErrorGuard() throws Exception
+    void overridesThatConvertTheLexicalFormCheckIt() throws Exception
     {
         LiteralClassPicker picker = picker(Map.of("v", "varchar", "num", "numeric", "ts", "timestamp", "i4",
                 "int4"));
@@ -242,6 +243,13 @@ class LiteralClassPickerTest
             if(cols == null || !cols.containsKey(column))
                 throw new R2RMLSchemaException("unknown column " + column);
             return cols.get(column);
+        }
+
+
+        @Override
+        Column column(SourceTable table, String name) throws R2RMLSchemaException
+        {
+            return tableColumn(table, name);
         }
     }
 }

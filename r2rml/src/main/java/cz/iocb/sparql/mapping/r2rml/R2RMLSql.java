@@ -2,8 +2,8 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.SqlCode;
 import cz.iocb.sparql.engine.database.SqlType;
@@ -11,19 +11,8 @@ import cz.iocb.sparql.engine.database.TableColumn;
 
 
 /**
- * Every SQL fragment the loader generates. The engine takes a term map's columns as SQL code, so what R2RML requires
- * beyond what the engine's classes do — its lexical forms, IRI encoding, data errors, the code-point collation the
- * engine assumes — is written in SQL, and only here; the translators compose these functions and never SQL text.
- *
- * <p>The fragments are grouped as:
- * <ul>
- * <li>basics: string literals, casts, concatenation and the engine's expression columns;</li>
- * <li>column access: the {@code "C"} collation and {@code CHAR(n)} padding;</li>
- * <li>lexical forms of SQL values (R2RML section 10.2);</li>
- * <li>IRIs: template encoding and the checked general IRI (sections 7.3, 4.3);</li>
- * <li>data errors and the checked literals (section 10.3);</li>
- * <li>views, graphs and blank nodes (sections 5.2, 9).</li>
- * </ul>
+ * The SQL that the loader generates: what R2RML requires beyond the engine's classes (lexical forms, IRI encoding,
+ * data errors, the code-point collation), the queries of views, and the queries reading the database's metadata.
  *
  * <p>A checked value is bound once in a subselect, {@code SELECT CASE WHEN x IS NULL OR <x valid> THEN x ELSE <data
  * error> END FROM (SELECT (<value>)::varchar AS x)}, so that a large template expression is written once.
@@ -35,12 +24,7 @@ final class R2RMLSql
     }
 
 
-    /**
-     * Unicode ranges that IRI templates keep without percent encoding.
-     *
-     * <p>These are the {@code ucschar} production of RFC 3987 section 2.2
-     * (https://www.rfc-editor.org/rfc/rfc3987#section-2.2).
-     */
+    /** The ranges that IRI templates keep without percent-encoding: the {@code ucschar} of RFC 3987, section 2.2. */
     private static final List<CodePointRange> UNENCODED_UNICODE_RANGES = List.of(
             new CodePointRange(0xA0, 0xD7FF),
             new CodePointRange(0xF900, 0xFDCF),
@@ -63,7 +47,12 @@ final class R2RMLSql
     private static final String UNENCODED_UNICODE_SQL = unencodedUnicodeSql();
 
     /** An IRI scheme followed by its colon, which makes an IRI absolute (RFC 3987). */
-    private static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
+    static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
+
+    /** The schema of the relation an unqualified name denotes, found through the search path as a query finds it. */
+    static final String SEARCH_PATH_SCHEMA_QUERY = "SELECT n.nspname FROM pg_catalog.pg_class c "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            + "WHERE c.oid = pg_catalog.to_regclass(pg_catalog.quote_ident(?))";
 
 
     private R2RMLSql()
@@ -170,11 +159,9 @@ final class R2RMLSql
     {
         return switch(sqlType)
         {
-            // 2020-01-01 10:00:00 -> 2020-01-01T10:00:00
-            case "timestamp" -> "replace((" + columnSql + ")::varchar, ' ', 'T')";
+            case "date", "timestamp" -> isoText(columnSql);
             // UTC with Z
-            case "timestamptz" ->
-                "(replace(((" + columnSql + ") AT TIME ZONE 'UTC')::varchar, ' ', 'T') || 'Z')";
+            case "timestamptz" -> "(" + isoText(atUtc("(" + columnSql + ")")) + " || 'Z')";
             // t/f -> true/false
             case "bool" ->
                 "(CASE WHEN " + columnSql + " THEN 'true' WHEN NOT " + columnSql + " THEN 'false' END)";
@@ -188,6 +175,16 @@ final class R2RMLSql
             case "bytea" -> "upper(encode(" + columnSql + ", 'hex'))";
             default -> text(columnSql);
         };
+    }
+
+
+    /**
+     * A date or timestamp in the ISO 8601 form of XML Schema (2020-01-01T10:00:00), which PostgreSQL writes to JSON
+     * whatever the {@code DateStyle} of the session.
+     */
+    private static String isoText(String sql)
+    {
+        return "(to_json(" + sql + ") #>> '{}')";
     }
 
 
@@ -239,8 +236,9 @@ final class R2RMLSql
     static String checkedIri(String value, String baseIri)
     {
         return "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
-                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_iri")
-                + " END FROM (SELECT CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "' THEN r2rml_value ELSE "
+                + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_value")
+                + " END FROM (SELECT r2rml_value, CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "'"
+                + " AND sparql.iri_string(''::varchar, r2rml_value) IS NOT NULL THEN r2rml_value ELSE "
                 + stringLiteral(baseIri) + " || r2rml_value END AS r2rml_iri FROM (SELECT " + text(value)
                 + " AS r2rml_value) AS r2rml_v) AS r2rml_r";
     }
@@ -287,55 +285,17 @@ final class R2RMLSql
 
     // Views, graphs and blank nodes
 
-    /**
-     * The query of an R2RML view (section 5.2) as an engine virtual table reads it: the user's query in a subselect,
-     * its collatable character columns in the {@code "C"} collation.
-     *
-     * @param columns the result columns with their database type names, in order
-     */
-    static String viewQuery(String query, Map<TableColumn, String> columns)
+    /** Use the same subquery for JDBC metadata and the virtual table. A final line comment must end before ')'. */
+    static String viewQuery(String query)
     {
-        List<String> projection = new ArrayList<>(columns.size());
-
-        for(Map.Entry<TableColumn, String> column : columns.entrySet())
-        {
-            TableColumn tableColumn = column.getKey();
-            projection.add(isCollatableSqlType(column.getValue()) ?
-                    "r2rml_query." + tableColumn + " COLLATE \"C\" AS " + tableColumn :
-                    "r2rml_query." + tableColumn);
-        }
-
-        return "SELECT " + String.join(", ", projection) + " FROM " + viewSubselect(query);
+        return "SELECT * FROM (" + query + "\n) AS r2rml_query";
     }
 
 
-    /**
-     * Every result column of an R2RML view, read through the same subselect as {@link #viewQuery}, so that preparing
-     * it checks that the query can stand there.
-     */
-    static String viewColumnsQuery(String query)
+    /** Every column of a base table. */
+    static String tableColumnsQuery(DatabaseTable table)
     {
-        return "SELECT * FROM " + viewSubselect(query);
-    }
-
-
-    /**
-     * The user's query as a subselect. The parenthesis closing it is on a line of its own, as the query may end in a
-     * line comment.
-     */
-    private static String viewSubselect(String query)
-    {
-        return "(" + query + "\n) AS r2rml_query";
-    }
-
-
-    /**
-     * A generated IRI as it is compared with the IRIs of other term maps: null, where the term map generates no term,
-     * reads as the empty string, which no generated IRI is, so that a comparison with it holds.
-     */
-    static String comparableIri(String iriSql)
-    {
-        return text("coalesce(" + iriSql + ", '')");
+        return "SELECT * FROM " + table;
     }
 
 

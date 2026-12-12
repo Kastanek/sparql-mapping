@@ -1,13 +1,15 @@
 package cz.iocb.sparql.mapping.r2rml;
 
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import cz.iocb.sparql.engine.database.Column;
@@ -16,21 +18,24 @@ import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.database.VirtualTable;
 
 
 /**
- * Lazy cache of the columns of logical tables: the PostgreSQL {@code TYPE_NAME}
- * (e.g. {@code "int4"}, {@code "varchar"}) of every column of a base table,
- * read through {@link DatabaseMetaData#getColumns}, or of every result column
- * of an R2RML view, read through the metadata of its prepared query.
+ * Lazy cache of the columns of logical tables: the PostgreSQL type name (e.g. {@code "int4"}, {@code "varchar"}) of
+ * every column of a base table or of every result column of an R2RML view, read through the metadata of a prepared
+ * query over it.
  *
- * <p>The loader keeps the PostgreSQL type name besides the engine's
- * {@link SqlType} because it chooses the natural RDF mapping by it, and
- * several PostgreSQL types (e.g. {@code timestamp}, {@code time}) have no
- * built-in engine type.
+ * <p>The loader keeps the PostgreSQL type name besides the engine's {@link SqlType} because it chooses the natural RDF
+ * mapping by it, and several PostgreSQL types (e.g. {@code timestamp}, {@code time}) have no built-in engine type.
  */
 class ColumnTypeResolver
 {
+    private record ResultColumn(String name, String type)
+    {
+    }
+
+
     /** PostgreSQL's limit on the declared length of a character type. */
     private static final int MAX_CHAR_LENGTH = 10_485_760;
 
@@ -38,10 +43,6 @@ class ColumnTypeResolver
     private final DatabaseSchema schema;
     private final Map<SourceTable, Map<String, String>> cache = new HashMap<>();
     private final Map<SourceTable, Map<String, Integer>> charLengths = new HashMap<>();
-
-    private boolean metadataLoaded;
-    private String currentSchema;
-    private String searchStringEscape;
 
 
     ColumnTypeResolver(DataSource datasource, DatabaseSchema schema)
@@ -70,17 +71,14 @@ class ColumnTypeResolver
 
 
     /**
-     * The column as a term map reads it: the typed table column; a
-     * {@code CHAR(n)} value padded to its length, as PostgreSQL drops the
-     * padding of a {@code bpchar} in any cast, while R2RML keeps the SQL value
-     * (section 10.2); or — when the database orders the values by a collation
-     * other than code points, which the engine refuses for a mapped column —
-     * the column read in the {@code "C"} collation.
+     * The column as a term map reads it: the typed table column; a {@code CHAR(n)} value padded to its length, as
+     * PostgreSQL drops the padding of a {@code bpchar} in any cast, while R2RML keeps the SQL value (section 10.2); or,
+     * when the database orders the values by a collation other than code points, which the engine refuses for a mapped
+     * column, the column read in the {@code "C"} collation.
      *
-     * <p>The engine checks a term column of a join mapping against every table
-     * of the join by its name, so a column is not read bare either when
-     * another resolved table has a column of that name in such a collation;
-     * all logical tables are resolved before any term map is built.
+     * <p>The engine checks a term column of a join mapping against every table of the join by its name, so a column is
+     * not read bare either when another resolved table has a column of that name in such a collation; all logical
+     * tables are resolved before any term map is built.
      */
     Column column(SourceTable table, String name) throws R2RMLSchemaException
     {
@@ -90,7 +88,11 @@ class ColumnTypeResolver
         if(length != null)
             return R2RMLSql.paddedChar(column, length);
 
-        if(schema == null || cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
+        // A view preserves its query's collation for joins. JDBC does not report it, so collate all text terms.
+        if(table instanceof VirtualTable && R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+            return R2RMLSql.codePointCollated(column);
+
+        if(cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
             return column;
 
         if(R2RMLSql.isCollatableSqlType(typeOf(table, name)))
@@ -101,58 +103,54 @@ class ColumnTypeResolver
     }
 
 
-    /** Resolves an unqualified table in the connection's default schema. */
-    DatabaseTable resolve(String schemaName, String tableName) throws R2RMLSchemaException
+    /**
+     * Resolves the parts of an {@code rr:tableName} to a database table. An unqualified name is resolved through the
+     * search path, as the effective SQL query {@code SELECT * FROM name} resolves it (R2RML section 5.1); a catalog
+     * must name the current database, the only one PostgreSQL can reach.
+     */
+    DatabaseTable resolve(String catalogName, String schemaName, String tableName) throws R2RMLParseException
     {
-        if(schemaName != null)
+        try(Connection c = datasource.getConnection())
         {
-            DatabaseTable table = new DatabaseTable(schemaName, tableName);
-            columnsOf(table);
-            return table;
+            if(catalogName != null && !catalogName.equals(c.getCatalog()))
+                throw new R2RMLUnsupportedException("rr:tableName names the catalog \"" + catalogName
+                        + "\", but only the current database \"" + c.getCatalog() + "\" can be queried");
+
+            if(schemaName == null)
+                schemaName = searchPathSchema(c, tableName);
+        }
+        catch(SQLException e)
+        {
+            throw new R2RMLSchemaException("failed to resolve table \"" + tableName + "\": " + e.getMessage(), e);
         }
 
-        loadDatabaseMetadata();
-        if(currentSchema == null || currentSchema.isBlank())
-            throw new R2RMLSchemaException(
-                    "the JDBC connection did not report a default schema for unqualified rr:tableName \""
-                            + tableName + "\"");
-
-        DatabaseTable resolved = new DatabaseTable(currentSchema, tableName);
-        columnsOf(resolved);
-        return resolved;
+        DatabaseTable table = new DatabaseTable(schemaName, tableName);
+        columnsOf(table);
+        return table;
     }
 
 
     /**
-     * Reads the result columns of an R2RML view, in their order, from the
-     * metadata of its prepared query; the query is not executed.
+     * Reads the result columns of an R2RML view, in their order, from the metadata of its query read with no rows.
      *
-     * @throws R2RMLSchemaException if the query is not valid SQL for the
-     *             database or its result has duplicate or unnamed columns
+     * @throws R2RMLSchemaException if the query is not valid SQL for the database or its result has duplicate or
+     *             unnamed columns
      */
     Map<String, String> describeQuery(SourceTable table, String query) throws R2RMLSchemaException
     {
         Map<String, String> cols = new LinkedHashMap<>();
 
-        try(Connection c = datasource.getConnection();
-                PreparedStatement statement = c.prepareStatement(R2RMLSql.viewColumnsQuery(query)))
+        try
         {
-            ResultSetMetaData md = statement.getMetaData();
-            if(md == null)
-                throw new R2RMLSchemaException("rr:sqlQuery does not return a result: " + query);
-
-            for(int index = 1; index <= md.getColumnCount(); index++)
+            for(ResultColumn column : describe(table, R2RMLSql.viewQuery(query)))
             {
-                String name = md.getColumnLabel(index);
-                if(name == null || name.isEmpty() || name.equals("?column?"))
-                    throw new R2RMLSchemaException("rr:sqlQuery result column " + index
+                if(column.name() == null || column.name().isEmpty() || column.name().equals("?column?"))
+                    throw new R2RMLSchemaException("rr:sqlQuery result column " + (cols.size() + 1)
                             + " has no name; name every computed column with AS: " + query);
 
-                if(cols.put(name, md.getColumnTypeName(index).toLowerCase()) != null)
+                if(cols.put(column.name(), column.type()) != null)
                     throw new R2RMLSchemaException(
-                            "rr:sqlQuery result has the duplicate column name \"" + name + "\": " + query);
-
-                recordCharLength(table, name, cols.get(name), md.getPrecision(index));
+                            "rr:sqlQuery result has the duplicate column name \"" + column.name() + "\": " + query);
             }
         }
         catch(SQLException e)
@@ -182,34 +180,64 @@ class ColumnTypeResolver
 
     private Map<String, String> loadColumns(DatabaseTable table) throws R2RMLSchemaException
     {
-        loadDatabaseMetadata();
+        Map<String, String> cols = new LinkedHashMap<>();
 
-        try(Connection c = datasource.getConnection())
+        try
         {
-            DatabaseMetaData md = c.getMetaData();
-            Map<String, String> cols = new HashMap<>();
-
-            try(ResultSet rs = md.getColumns(null, escapePattern(table.getSchema()), escapePattern(table.getName()),
-                    null))
-            {
-                while(rs.next())
-                {
-                    String name = rs.getString("COLUMN_NAME");
-                    cols.put(name, rs.getString("TYPE_NAME").toLowerCase());
-
-                    recordCharLength(table, name, cols.get(name), rs.getInt("COLUMN_SIZE"));
-                }
-            }
-
-            if(cols.isEmpty())
-                throw new R2RMLSchemaException("table " + table + " has no columns or does not exist");
-
-            return cols;
+            for(ResultColumn column : describe(table, R2RMLSql.tableColumnsQuery(table)))
+                cols.put(column.name(), column.type());
         }
         catch(SQLException e)
         {
-            throw new R2RMLSchemaException("failed to introspect table " + table + ": " + e.getMessage(), e);
+            throw new R2RMLSchemaException("cannot read table " + table + ": " + e.getMessage(), e);
         }
+
+        if(cols.isEmpty())
+            throw new R2RMLSchemaException("table " + table + " has no columns");
+
+        return cols;
+    }
+
+
+    /**
+     * The result columns of a query, from the metadata of its result limited to no rows. The server describes a column
+     * of a domain by its base type, as the natural mapping needs it. A plain statement is used, as the engine runs the
+     * query: a prepared one would take the {@code ?} of an operator such as {@code jsonb ? 'key'} for a parameter.
+     */
+    private List<ResultColumn> describe(SourceTable table, String query) throws SQLException, R2RMLSchemaException
+    {
+        try(Connection c = datasource.getConnection(); Statement statement = c.createStatement();
+                ResultSet result = statement.executeQuery(query + " LIMIT 0"))
+        {
+            ResultSetMetaData md = result.getMetaData();
+
+            List<ResultColumn> columns = new ArrayList<>(md.getColumnCount());
+
+            for(int index = 1; index <= md.getColumnCount(); index++)
+            {
+                ResultColumn column = new ResultColumn(md.getColumnLabel(index), typeName(md.getColumnTypeName(index)));
+                columns.add(column);
+                recordCharLength(table, column.name(), column.type(), md.getPrecision(index));
+            }
+
+            return columns;
+        }
+    }
+
+
+    /**
+     * The database type of a column as the driver names it. The driver reports an integer column whose default takes
+     * the next value of a sequence by the pseudo-type it may have been declared with, which is not a type.
+     */
+    private static String typeName(String driverTypeName)
+    {
+        return switch(driverTypeName)
+        {
+            case "smallserial" -> "int2";
+            case "serial" -> "int4";
+            case "bigserial" -> "int8";
+            default -> driverTypeName;
+        };
     }
 
 
@@ -224,40 +252,19 @@ class ColumnTypeResolver
     }
 
 
-    private void loadDatabaseMetadata() throws R2RMLSchemaException
+    /** The schema of the table an unqualified name refers to through the search path. */
+    private static String searchPathSchema(Connection c, String tableName) throws SQLException, R2RMLSchemaException
     {
-        if(metadataLoaded)
-            return;
-
-        try(Connection c = datasource.getConnection())
+        try(PreparedStatement statement = c.prepareStatement(R2RMLSql.SEARCH_PATH_SCHEMA_QUERY))
         {
-            currentSchema = c.getSchema();
-            searchStringEscape = c.getMetaData().getSearchStringEscape();
-            metadataLoaded = true;
+            statement.setString(1, tableName);
+
+            try(ResultSet rs = statement.executeQuery())
+            {
+                if(!rs.next())
+                    throw new R2RMLSchemaException("table \"" + tableName + "\" does not exist in the search path");
+                return rs.getString(1);
+            }
         }
-        catch(SQLException e)
-        {
-            throw new R2RMLSchemaException("failed to read database metadata: " + e.getMessage(), e);
-        }
-    }
-
-
-    /** Escapes JDBC metadata wildcard characters in identifiers. */
-    private String escapePattern(String value)
-    {
-        if(value == null || searchStringEscape == null || searchStringEscape.isEmpty())
-            return value;
-
-        StringBuilder pattern = new StringBuilder(value.length());
-
-        for(int index = 0; index < value.length(); index++)
-        {
-            char c = value.charAt(index);
-            if(c == '_' || c == '%' || searchStringEscape.indexOf(c) >= 0)
-                pattern.append(searchStringEscape);
-            pattern.append(c);
-        }
-
-        return pattern.toString();
     }
 }

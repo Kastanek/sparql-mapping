@@ -1,10 +1,6 @@
 package cz.iocb.sparql.mapping.r2rml;
 
-/**
- * Thrown when the R2RML Turtle document cannot be parsed as RDF or is
- * structurally malformed (missing a required property such as
- * {@code rr:tableName} or {@code rr:sqlQuery} under {@code rr:logicalTable}).
- */
+/** Thrown when the mapping document is not valid Turtle or not valid R2RML. */
 public class R2RMLSyntaxException extends R2RMLParseException
 {
     private static final long serialVersionUID = 1L;
