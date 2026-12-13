@@ -47,6 +47,7 @@ TOPICS = [
     ("iri", "IRI classes"),
     ("literals", "Literals"),
     ("bnodes", "Blank nodes"),
+    ("extensions", "Extensions"),
     ("coverage", "Engine coverage"),
     ("scope", "Scope"),
 ]
@@ -54,6 +55,7 @@ STATUSES = ("decided", "leaning", "open")
 BACKGROUND = [
     ("inputs.md", "Inputs"),
     ("engine-analysis.md", "Engine analysis"),
+    ("coverage.md", "Coverage"),
     ("trig-derivation.md", "TriG derivation"),
     ("README.md", "About"),
 ]
@@ -98,6 +100,11 @@ def parse_item(path):
         fail(f"{path.name}: D items are decided, Q items are not")
     if meta["id"][0] == "Q" and not meta.get("question"):
         fail(f"{path.name}: a question needs 'question'")
+    body = text[match.end():]
+    answer = "## Decision" if meta["id"][0] == "D" else "## Proposal"
+    for heading in ("## Options", answer, "## Why"):
+        if meta["status"] != "open" and heading not in body:
+            warnings.append(f"{path.name}: no '{heading}' section")
     return {
         "id": meta["id"],
         "title": meta["title"],
@@ -338,6 +345,10 @@ def main():
         text = p.read_text(encoding="utf-8")
         head = re.match(r"# Rejected: (.+)", text)
         invalid.append({"file": p.name, "title": head.group(1) if head else p.stem, "text": text})
+    # every .map file, for the side panel that opens an example from a link
+    map_files = [{"file": p.name, "dir": p.parent.name, "uri": p.as_uri(), "text": p.read_text(encoding="utf-8")}
+                 for d in (EXAMPLES_DIR, EXAMPLES_DIR / "invalid", EXAMPLES_DIR / "rejected")
+                 for p in sorted(d.glob("*.map"))]
     background = []
     for name, title in BACKGROUND:
         path = DESIGN / name
@@ -353,6 +364,7 @@ def main():
         "g4Uri": G4.as_uri(),
         "examples": examples,
         "invalid": invalid,
+        "mapFiles": map_files,
         "background": background,
     }
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")

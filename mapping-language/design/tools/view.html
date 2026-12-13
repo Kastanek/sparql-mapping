@@ -253,6 +253,27 @@ svg.rr .n.link:hover rect { fill: var(--accent-soft); stroke: var(--accent); }
 :is(.code, .hlc) .pun { color: var(--muted); }
 .code [data-rule] { cursor: pointer; border-radius: 3px; }
 .code [data-rule]:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+/* code blocks in prose: ```map fences */
+.prose pre.map { font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink2); }
+
+/* side panel: a decision or an example opened from a link, over any tab */
+#drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: min(640px, 92vw);
+  background: var(--panel); border-left: 1px solid var(--line2); box-shadow: -18px 0 40px rgba(0, 0, 0, .14);
+  transform: translateX(102%); transition: transform .18s ease; display: flex; flex-direction: column;
+}
+#drawer.open { transform: none; }
+#drawer .dr-bar {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  font-size: 12.5px; color: var(--muted);
+}
+#drawer .dr-bar .spacer { flex: 1; }
+#drawer .dr-body { overflow: auto; padding: 20px 26px 60px; }
+#drawer .dr-body h1 { font-size: 21px; line-height: 1.25; margin: 8px 0 6px; }
+#drawer .dr-body .prose h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 22px 0 8px; }
+#drawer .code { font-size: 12.5px; padding: 14px 16px; }
+#drawer .kind { font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
+#scrim { position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, .12); }
 .ex-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 12px 2px 0; }
 .ex-legend b { font: 600 12.5px ui-monospace, Menlo, monospace; }
 #tip {
@@ -380,6 +401,16 @@ select {
   </section>
 </main>
 <div id="tip" hidden></div>
+<div id="scrim" hidden></div>
+<aside id="drawer" aria-hidden="true">
+  <div class="dr-bar">
+    <button class="chipbtn" id="dr-back" hidden>← Back</button>
+    <span id="dr-where"></span><span class="spacer"></span>
+    <button class="chipbtn" id="dr-full"></button>
+    <button class="chipbtn" id="dr-close" title="Close (Esc)">✕</button>
+  </div>
+  <div class="dr-body" id="dr-body"></div>
+</aside>
 <script>
 /*__ANTLR__*/
 </script>
@@ -449,6 +480,7 @@ document.addEventListener("click", e => {
   else if (href.startsWith("#")) { const t = document.getElementById(href.slice(1)); if (t) t.scrollIntoView({ block: "start" }); }
 });
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && Drawer.isOpen()) { Drawer.close(); return; }
   if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); go("#decisions"); $("q").focus(); }
   if (e.key === "Escape" && route().tab === "decisions") { $("q").blur(); go("#decisions"); }
 });
@@ -546,7 +578,15 @@ function selectItem(id) {
       </div></div>`;
     return;
   }
-  det.innerHTML = `
+  det.innerHTML = detailHtml(it);
+  highlightProse(det);
+  det.scrollTop = 0;
+  const el = document.querySelector(`#groups [data-id="${id}"]`);
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
+
+function detailHtml(it) {
+  return `
     <div class="d-head"><span class="id">${it.id}</span>
       <span class="chip s-${it.status}"><span class="dot"></span>${STATUS_LABEL[it.status]}</span>
       <span>${esc(topicLabel.get(it.topic))}</span></div>
@@ -558,9 +598,6 @@ function selectItem(id) {
     ${it.rules.length ? `<div class="rels"><span>Grammar</span>${it.rules.map(ruleChip).join("")}</div>` : ""}
     <div class="prose">${it.html}</div>
     <div class="src">Source <a href="${it.uri}" target="_blank">design/decisions/${esc(it.file)}</a></div>`;
-  det.scrollTop = 0;
-  const el = document.querySelector(`#groups [data-id="${id}"]`);
-  if (el) el.scrollIntoView({ block: "nearest" });
 }
 
 /* ================================================================ railroad diagrams */
@@ -772,7 +809,13 @@ function showGrammarTarget(id, jump) {
 const KW_RULE = {
   PREFIX: "prefixDecl", BASE: "baseDecl", IMPORT: "importDecl", IRI: "classDecl", CLASS: "classDecl",
   MAPPING: "mapping", TARGET: "mapping", SOURCE: "source", GRAPH: "block", ENUM: "enumBody", IN: "listBody",
-  FUNCTION: "functionBody", MATCHING: "functionBody", JAVA: "javaBody", PATTERN: "parameter", DISTINCT: "source",
+  FUNCTION: "functionBody", MATCHING: "functionBody", JAVA: "javaRef", PATTERN: "parameter", DISTINCT: "source",
+  CHECK: "sqlCheck", OVERLAP: "overlapDecl", LITERAL: "literalClassDecl", SUBSET: "literalClassDecl", OF: "literalClassDecl",
+  DATATYPE: "datatypeDecl", RETURNS: "functionDecl", OPTIONAL: "functionArguments", NULLABLE: "functionDecl",
+  VOLATILE: "procedureDecl", PROCEDURE: "procedureDecl", FIXED: "procedureParameter", SPECIALIZED: "procedureDecl",
+  VIEW: "viewDecl", KEY: "viewFact", FOREIGN: "viewFact", REFERENCES: "viewFact", MATERIALIZED: "viewFact",
+  JOIN: "joinSource", ON: "joinSource", WHERE: "condition", AND: "conjunction", OR: "condition", IS: "predicate",
+  NOT: "predicate", NULL: "predicate", AS: "functionDecl", BY: "procedureDecl", IF: "sqlCheck", MATCH: "sqlCheck",
 };
 const SQL_KW = /\b(SELECT|FROM|JOIN|LEFT|INNER|OUTER|ON|WHERE|AND|OR|AS|GROUP|BY|ORDER|UNION|NOT|NULL|IS)\b/g;
 const tipFor = (rule, what) => esc(`<b>${rule}</b>` + (what ? " — " + what : ""));
@@ -787,7 +830,7 @@ function colorize(src) {
     /(?<iri><(?:[^<>\s"{}]|\{[^{}\s]*\})*>)/, /(?<str>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')/,
     /(?<ptpl>[A-Za-z][\w-]*:(?:[\w.\/#-]|\{[^{}\s]+\})*\{[^{}\s]+\}(?:[\w.\/#-]|\{[^{}\s]+\})*)/,
     /(?<mt>(?:[A-Za-z][\w-]*:[\w-]*|_:[\w-]+)(?:@[A-Za-z0-9+:-]+)?\()/, /(?<bn>_:[\w-]+)/, /(?<pn>[A-Za-z][\w-]*:[\w-]*)/,
-    /(?<kw>\b(?:PREFIX|BASE|IMPORT|IRI|CLASS|MAPPING|TARGET|SOURCE|GRAPH|ENUM|IN|FUNCTION|MATCHING|JAVA|PATTERN|DISTINCT)\b)/,
+    /(?<kw>\b(?:PREFIX|BASE|IMPORT|IRI|CLASS|MAPPING|TARGET|SOURCE|GRAPH|ENUM|IN|FUNCTION|MATCHING|JAVA|PATTERN|DISTINCT|CHECK|IF|NOT|MATCH|OVERLAP|LITERAL|SUBSET|OF|DATATYPE|RETURNS|OPTIONAL|NULLABLE|VOLATILE|AS|PROCEDURE|FIXED|SPECIALIZED|BY|JOIN|ON|WHERE|AND|OR|IS|NULL|VIEW|KEY|FOREIGN|REFERENCES|MATERIALIZED)\b)/,
     /(?<a>\ba\b)/, /(?<tilde>~)/, /(?<name>[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?)/,
   ].map(r => r.source).join("|"), "g");
   let out = "", last = 0, m, ctx = "";
@@ -846,7 +889,7 @@ function showExample(file) {
     $("ex").innerHTML = `<div class="ex-bar"><h1>Example</h1>${DATA.examples.map(x =>
       `<a class="chipbtn" href="#example/${x.file}" data-ex="${x.file}">${esc(x.file)}</a>`).join("")}
       <span class="spacer"></span><button class="chipbtn" id="ex-try">Open in playground →</button></div>
-      <p class="ex-intro">An HR database in grammar draft v0.1. Hover over a construct to see its grammar rule; click it to open the rule.</p>
+      <p class="ex-intro">Example documents in grammar draft v0.2. Hover over a construct to see its grammar rule; click it to open the rule.</p>
       ${DATA.examples.map(x => `<div class="code" data-code="${x.file}" hidden>${colorize(x.text)}</div>`).join("")}
       <div class="ex-legend">
         <span><b style="color:var(--c-kw)">MAPPING</b> keyword</span><span><b style="color:var(--c-class)">ex:person</b> class</span>
@@ -875,6 +918,7 @@ function showBackground(file, anchor) {
   const art = $("bgdoc");
   if (art.dataset.file !== doc.file) {
     art.innerHTML = doc.html + `<div class="src">Source <a href="${doc.uri}" target="_blank">design/${esc(doc.file)}</a></div>`;
+    highlightProse(art);
     art.dataset.file = doc.file;
     const V = { kept: "r-trig", changed: "r-changed", replaced: "r-changed", moved: "r-changed", dropped: "s-open" };
     art.querySelectorAll("td").forEach(td => {
@@ -887,6 +931,90 @@ function showBackground(file, anchor) {
   if (t) t.scrollIntoView({ block: "start" });
 }
 
+/* ================================================================ side panel */
+/* ```map fences in rendered Markdown get the colouring of the examples */
+function highlightProse(root) {
+  root.querySelectorAll("pre.map > code:not([data-hl])").forEach(c => {
+    c.innerHTML = colorize(c.textContent); c.dataset.hl = "1"; c.parentElement.classList.add("hlc");
+  });
+}
+
+const MAP_KIND = {
+  examples: "Example — must parse",
+  invalid: "Invalid — the parser must reject it",
+  rejected: "Rejected — parses, the loader must reject it",
+};
+
+/* what a link points at: a decision, or one of the .map files; null for anything else */
+function peekTarget(a) {
+  const href = a.getAttribute("href");
+  if (!href || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null;
+  if (href.startsWith("#")) {
+    const id = decodeURIComponent(href.slice(1));
+    return byId.has(id) ? { kind: "item", id } : null;
+  }
+  if (!a.closest(".prose")) return null;
+  const parts = href.split("#")[0].split("/").filter(Boolean), base = parts.pop() || "";
+  if (byFile.has(base)) return { kind: "item", id: byFile.get(base).id };
+  if (base.endsWith(".map")) {
+    const dir = parts.pop() || "examples";
+    const f = DATA.mapFiles.find(m => m.file === base && m.dir === dir) || DATA.mapFiles.find(m => m.file === base);
+    if (f) return { kind: "map", file: f.file, dir: f.dir };
+  }
+  return null;
+}
+
+const Drawer = (() => {
+  const el = $("drawer"), body = $("dr-body"), scrim = $("scrim");
+  let stack = [];
+  function draw() {
+    const t = stack[stack.length - 1];
+    $("dr-back").hidden = stack.length < 2;
+    if (t.kind === "item") {
+      const it = byId.get(t.id);
+      $("dr-where").textContent = "Decision";
+      $("dr-full").textContent = "Open in Decisions →";
+      body.innerHTML = detailHtml(it);
+    } else {
+      const f = DATA.mapFiles.find(m => m.file === t.file && m.dir === t.dir);
+      $("dr-where").textContent = (f.dir === "examples" ? "" : f.dir + "/") + f.file;
+      $("dr-full").textContent = "Open in playground →";
+      body.innerHTML = `<p class="kind">${MAP_KIND[f.dir] || ""}</p><div class="code">${colorize(f.text)}</div>
+        <div class="src">Source <a href="${f.uri}" target="_blank">design/examples/${f.dir === "examples" ? "" : f.dir + "/"}${esc(f.file)}</a></div>`;
+    }
+    highlightProse(body);
+    body.scrollTop = 0;
+  }
+  function open(t, push = true) {
+    if (!push || !stack.length) stack = [t]; else stack.push(t);
+    el.classList.add("open"); el.setAttribute("aria-hidden", "false"); scrim.hidden = false;
+    draw();
+  }
+  function close() { el.classList.remove("open"); el.setAttribute("aria-hidden", "true"); scrim.hidden = true; stack = []; }
+  $("dr-close").addEventListener("click", close);
+  scrim.addEventListener("click", close);
+  $("dr-back").addEventListener("click", () => { stack.pop(); draw(); });
+  $("dr-full").addEventListener("click", () => {
+    const t = stack[stack.length - 1];
+    close();
+    if (t.kind === "item") go("#" + t.id);
+    else { PG.load(DATA.mapFiles.find(m => m.file === t.file && m.dir === t.dir).text); go("#playground"); }
+  });
+  return { open, close, isOpen: () => el.classList.contains("open"), push: t => open(t, true) };
+})();
+
+/* links to decisions and examples open in the panel; on the Decisions tab a decision opens in place as before */
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]");
+  if (!a || a.closest("#tabs")) return;
+  const t = peekTarget(a);
+  if (!t) return;
+  const inDrawer = !!a.closest("#drawer");
+  if (t.kind === "item" && !inDrawer && route().tab === "decisions") return;
+  e.preventDefault(); e.stopPropagation();
+  Drawer.open(t, inDrawer);
+}, true);
+
 /*__PLAYGROUND__*/
 
 $("ex-check").innerHTML = "Examples checked against this grammar: " + DATA.examples.map(x => {
@@ -894,6 +1022,7 @@ $("ex-check").innerHTML = "Examples checked against this grammar: " + DATA.examp
   return `<a class="chip ${r.errors.length ? "s-open" : "s-decided"}" href="#example/${x.file}" style="text-decoration:none">${r.errors.length ? "✗" : "✓"} ${esc(x.file)}</a>`;
 }).join(" ");
 
+highlightProse($("gram"));
 render();
 </script>
 </body>

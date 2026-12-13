@@ -169,6 +169,14 @@ const PG = (() => {
       const p = t.text.slice(0, t.text.indexOf(":"));
       if (!pf.has(p) && !reported.has(p)) { reported.add(p); warn(t, `Prefix <code>${esc(p)}:</code> is not declared in this file.`, "Q10"); }
     });
+    // classes of one column declared by DATATYPE and LITERAL CLASS (Q22, Q23)
+    const literalClasses = new Set();
+    tokens.forEach((t, i) => {
+      const u = up(t);
+      if (u !== "DATATYPE" && !(u === "CLASS" && up(tokens[i - 1]) === "LITERAL")) return;
+      const iri = tokens[i + 1] && expand(tokens[i + 1], pf);
+      if (iri) literalClasses.add(iri);
+    });
     const bnodes = new Map();
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
@@ -176,7 +184,11 @@ const PG = (() => {
       if (tokens[j] && (tokens[j].kind === "LANG_DIR" || tokens[j].kind === "ZONE")) { sel = tokens[j]; j++; }
       const call = isP(tokens[j], "(") && t.kind !== "WORD";
       let n = 0;
-      if (call) for (let k = j + 1; k < tokens.length && !isP(tokens[k], ")"); k++) if (!isP(tokens[k], ",")) n++;
+      if (call) {                                          // arguments = commas + 1; m.id is one argument
+        let any = false;
+        for (let k = j + 1; k < tokens.length && !isP(tokens[k], ")"); k++) if (isP(tokens[k], ",")) n++; else any = true;
+        if (any) n++;
+      }
       if (t.kind === "BLANK_NODE_LABEL") {
         const arity = isP(tokens[i + 1], "(") ? n : 0, prev = bnodes.get(t.text);
         if (prev !== undefined && prev !== arity)
@@ -184,7 +196,8 @@ const PG = (() => {
         else bnodes.set(t.text, arity);
         continue;
       }
-      if (!call || !(t.kind === "PNAME_LN" || t.kind === "IRIREF") || up(tokens[i - 1]) === "CLASS") continue;
+      // a declaration's own name is no use of a class
+      if (!call || !(t.kind === "PNAME_LN" || t.kind === "IRIREF") || ["CLASS", "FUNCTION", "PROCEDURE"].includes(up(tokens[i - 1]))) continue;
       const iri = expand(t, pf);
       if (!iri) continue;
       const name = `<code>${esc(t.text)}${sel ? esc(sel.text) : ""}</code>`;
@@ -196,16 +209,20 @@ const PG = (() => {
         /* arity not settled yet */
       } else if (iri.startsWith(XSD)) {
         const local = iri.slice(XSD.length), zoned = local === "date" || local === "dateTime";
-        if (sel && !zoned) warn(sel, `<code>xsd:${local}</code> takes no selector.`, "Q6");
-        else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z") warn(sel, `<code>xsd:${local}</code> needs a time zone, e.g. <code>@Z</code> or <code>@+01:00</code>.`, "Q6");
+        const keyword = sel && (sel.text === "@lexical" || (zoned && sel.text === "@zoned"));
+        if (sel && !zoned && !keyword) warn(sel, `<code>xsd:${local}</code> takes no selector but <code>@lexical</code>.`, "Q27");
+        else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z" && !keyword) warn(sel, `<code>xsd:${local}</code> needs a time zone (<code>@Z</code>, <code>@+01:00</code>), <code>@zoned</code> or <code>@lexical</code>.`, "Q27");
         const max = zoned && !sel ? 2 : 1;
         if (n < 1 || n > max) warn(t, `${name} takes ${max === 2 ? "1 or 2 columns (value, zone)" : "1 column"}, not ${n}.`, "Q6");
+      } else if (literalClasses.has(iri)) {
+        if (sel) warn(sel, "A declared literal class takes no selector.", "Q22");
+        if (n !== 1) warn(t, `${name} takes 1 column, not ${n}.`, "Q22");
       } else if (classes.has(iri)) {
         const c = classes.get(iri);
         if (sel) warn(sel, "An IRI class takes no selector.", "Q6");
         if (c.params.length !== n) warn(t, `${name} takes ${c.params.length} column${c.params.length === 1 ? "" : "s"}, not ${n}.`, "D3");
       } else {
-        warn(t, `${name} is neither a declared IRI class nor a built-in literal class.`, "D3");
+        warn(t, `${name} is neither a declared class nor a built-in literal class.`, "D3");
       }
     }
     let pendingId = null;
