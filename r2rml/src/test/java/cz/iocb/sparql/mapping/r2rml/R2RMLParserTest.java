@@ -951,7 +951,7 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "rr:tableName \"\"", "rr:tableName \"  \"", "rr:sqlQuery \"\"" })
+    @ValueSource(strings = { "rr:tableName \"\"", "rr:tableName \"  \"", "rr:sqlQuery \"\"", "rr:sqlQuery \"  \"" })
     void emptyLogicalTableRejected(String logicalTable)
     {
         String ttl = PREFIXES + "<#TM> rr:logicalTable [ " + logicalTable + " ]; rr:subjectMap [ rr:template "
@@ -959,6 +959,33 @@ class R2RMLParserTest
 
         R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> parse(ttl));
         assertTrue(ex.getMessage().contains("must not be empty"), ex::getMessage);
+    }
+
+
+    @Test
+    void constantLiteralWithAnUnregisteredLanguageTagIsRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:object "value"@english ].
+                """;
+
+        assertRejected("rr:constant has the invalid language tag \"english\"", ttl);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "rr:datatype xsd:string", "rr:language \"en\"" })
+    void literalAnnotationsOnAReferencingObjectMapAreRejected(String annotation)
+    {
+        String ttl = PREFIXES + ("""
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#TM>; %s ] ].
+                """).formatted(annotation);
+
+        assertRejected("is not allowed on a referencing object map", ttl);
     }
 
 

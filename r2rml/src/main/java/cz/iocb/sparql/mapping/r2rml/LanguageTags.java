@@ -2,7 +2,9 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -16,6 +18,7 @@ import org.apache.jena.langtagx.LangTagX;
 /** Checks rr:language against the bundled IANA registry after Jena checks the tag syntax. */
 final class LanguageTags
 {
+    private static final String REGISTRY_RESOURCE = "/r2rml-language-subtags.txt";
     private static final Map<String, Set<String>> REGISTRY = readRegistry();
 
 
@@ -79,15 +82,19 @@ final class LanguageTags
 
     private static boolean registered(String type, String value)
     {
-        return REGISTRY.get(type).contains(value);
+        return REGISTRY.getOrDefault(type, Set.of()).contains(value);
     }
 
 
     private static Map<String, Set<String>> readRegistry()
     {
         Map<String, Set<String>> registry = new HashMap<>();
-        try(BufferedReader reader = new BufferedReader(new InputStreamReader(
-                LanguageTags.class.getResourceAsStream("/r2rml-language-subtags.txt"), StandardCharsets.US_ASCII)))
+        InputStream registryStream = LanguageTags.class.getResourceAsStream(REGISTRY_RESOURCE);
+        if(registryStream == null)
+            throw new IllegalStateException("the resource " + REGISTRY_RESOURCE + " is missing from the classpath");
+
+        try(BufferedReader reader = new BufferedReader(
+                new InputStreamReader(registryStream, StandardCharsets.US_ASCII)))
         {
             for(String line; (line = reader.readLine()) != null;)
             {
@@ -101,7 +108,7 @@ final class LanguageTags
         }
         catch(IOException e)
         {
-            throw new ExceptionInInitializerError(e);
+            throw new UncheckedIOException("cannot read " + REGISTRY_RESOURCE, e);
         }
         return registry;
     }

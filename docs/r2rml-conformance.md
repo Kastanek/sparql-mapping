@@ -217,8 +217,8 @@ The parser rejects multiple values and combinations with `rr:datatype`.
 Jena checks syntax. `LanguageTags` checks subtags against the bundled
 [IANA registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
 snapshot of 2026-11-30, rejects duplicate variants and extension singletons,
-and recognizes private-use and grandfathered tags. The engine stores tags
-in lower case. `R2RMLParserTest` includes `zz`, `english`, private-use ranges
+and recognizes private-use and grandfathered tags. The language tag of a
+constant literal is checked the same way. The engine stores tags in lower case. `R2RMLParserTest` includes `zz`, `english`, private-use ranges
 and a repeated variant.
 
 The snapshot contains lowercase `Subtag` or `Tag` entries grouped by `Type`,

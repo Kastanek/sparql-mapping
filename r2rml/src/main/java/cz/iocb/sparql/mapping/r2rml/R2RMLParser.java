@@ -379,6 +379,11 @@ final class R2RMLParser
         String language = literal.getLanguage();
         language = language == null || language.isEmpty() ? null : language;
 
+        // as rr:language is checked
+        if(language != null && !LanguageTags.valid(language))
+            throw new R2RMLSyntaxException(
+                    "rr:constant has the invalid language tag \"" + language + "\" (subject: " + om + ")");
+
         String datatypeIri = literal.getDatatypeURI();
         // Jena types plain literals as xsd:string
         if(R2RMLVocab.XSD_STRING.equals(datatypeIri) || language != null)
