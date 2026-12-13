@@ -23,7 +23,7 @@ class R2RMLTemplateTest
         R2RMLTemplate template = R2RMLTemplate.parse("literal\\{brace\\}\\\\tail");
 
         assertEquals(Optional.empty(), template.singleColumn());
-        assertEquals("(('literal{brace}\\tail'::varchar)::varchar COLLATE \"C\")",
+        assertEquals("((E'literal{brace}\\\\tail'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 

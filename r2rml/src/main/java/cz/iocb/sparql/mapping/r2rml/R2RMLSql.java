@@ -8,6 +8,7 @@ import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.SqlCode;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.database.ValueColumn;
 
 
 /**
@@ -69,9 +70,13 @@ final class R2RMLSql
     }
 
 
+    /**
+     * The text as a varchar constant, written by {@link ValueColumn#quote} so that it stands for the text whatever the
+     * setting {@code standard_conforming_strings} of the server is.
+     */
     static String stringLiteral(String value)
     {
-        return "'" + value.replace("'", "''") + "'::varchar";
+        return ValueColumn.quote(value) + "::varchar";
     }
 
 
@@ -237,7 +242,7 @@ final class R2RMLSql
     {
         return "SELECT CASE WHEN r2rml_iri IS NULL OR sparql.iri_string(''::varchar, r2rml_iri) IS NOT NULL"
                 + " THEN r2rml_iri ELSE " + dataError("generated IRI is not valid", "r2rml_value")
-                + " END FROM (SELECT r2rml_value, CASE WHEN r2rml_value ~ '" + ABSOLUTE_IRI_PATTERN + "'"
+                + " END FROM (SELECT r2rml_value, CASE WHEN r2rml_value ~ " + ValueColumn.quote(ABSOLUTE_IRI_PATTERN)
                 + " AND sparql.iri_string(''::varchar, r2rml_value) IS NOT NULL THEN r2rml_value ELSE "
                 + stringLiteral(baseIri) + " || r2rml_value END AS r2rml_iri FROM (SELECT " + text(value)
                 + " AS r2rml_value) AS r2rml_v) AS r2rml_r";
@@ -254,7 +259,7 @@ final class R2RMLSql
      */
     static String dataError(String message, String value)
     {
-        return "(('R2RML data error: " + message.replace("'", "''") + ": ' || (" + value + "))::int4)::varchar";
+        return "((" + ValueColumn.quote("R2RML data error: " + message + ": ") + " || (" + value + "))::int4)::varchar";
     }
 
 
@@ -276,8 +281,8 @@ final class R2RMLSql
     /** The lexical form, or a data error when it does not match the pattern of the datatype's lexical space. */
     static String checkedLexical(String lexical, String pattern, String datatypeIri)
     {
-        return "SELECT CASE WHEN r2rml_lexical IS NULL OR r2rml_lexical ~ '" + pattern
-                + "' THEN r2rml_lexical ELSE "
+        return "SELECT CASE WHEN r2rml_lexical IS NULL OR r2rml_lexical ~ " + ValueColumn.quote(pattern)
+                + " THEN r2rml_lexical ELSE "
                 + dataError("ill-typed literal of datatype <" + datatypeIri + ">", "r2rml_lexical")
                 + " END FROM (SELECT " + text(lexical) + " AS r2rml_lexical) AS r2rml_l";
     }

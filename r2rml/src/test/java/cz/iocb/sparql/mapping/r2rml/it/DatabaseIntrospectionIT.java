@@ -139,6 +139,39 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
 
 
     /** A data source whose connections start with the given server options. */
+    @Test
+    @DisplayName("string constants keep their backslashes whatever standard_conforming_strings")
+    void stringConstantsDoNotDependOnStandardConformingStrings() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT name, '10:11:12x5'::varchar AS t FROM t.dup" ];
+                      rr:subjectMap [ rr:template "http://ex/p/{name}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:text;
+                          rr:objectMap [ rr:template "a\\\\\\\\b{name}"; rr:termType rr:Literal ] ],
+                      [ rr:predicate ex:time; rr:objectMap [ rr:column "t"; rr:datatype xsd:time ] ].
+                """;
+
+        DataSource legacy = dataSource("-c standard_conforming_strings=off");
+
+        try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
+        {
+            SparqlDatabaseConfiguration config = new R2RMLLoader().load(null, legacy, in);
+
+            assertRows(rows(config, EX + "SELECT ?o WHERE { <http://ex/p/Ann> ex:text ?o }"),
+                    row(literal("a\\bAnn")));
+
+            // with the backslash of its pattern lost, '.' would match the 'x'
+            Exception ex = assertThrows(Exception.class, () -> rows(config, EX + "SELECT ?o WHERE { ?s ex:time ?o }"));
+            assertTrue(causeMessages(ex).contains("R2RML data error: ill-typed literal"),
+                    () -> "message: " + causeMessages(ex));
+        }
+        finally
+        {
+            legacy.close();
+        }
+    }
+
+
     private static DataSource dataSource(String options)
     {
         String url = CONTAINER.getJdbcUrl();
