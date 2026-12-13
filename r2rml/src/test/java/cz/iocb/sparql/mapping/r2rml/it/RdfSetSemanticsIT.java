@@ -258,4 +258,23 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { ex:all ex:v ?v }"), row("\"42\"" + INTEGER),
                 row("\"43\"" + INTEGER), row("\"043\"" + INTEGER));
     }
+
+
+    @Test
+    @DisplayName("two bigint keys equal to one double precision value generate the same triple only once")
+    void mixedTypeJoinDeduplicatesAfterComparison() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ rr:tableName "t.float_child" ];
+                         rr:subjectMap [ rr:template "http://ex/child/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:p;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                 rr:joinCondition [ rr:child "fk"; rr:parent "id" ] ] ].
+                <#Parent> rr:logicalTable [ rr:tableName "t.bigint_parent" ];
+                          rr:subject ex:one.
+                """;
+
+        assertRows(loadAndQuery(ttl, "SELECT ?s ?p ?o WHERE { ?s ?p ?o }"),
+                row("<http://ex/child/1>", "<http://example.com/ns#p>", "<http://example.com/ns#one>"));
+    }
 }

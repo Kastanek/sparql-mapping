@@ -391,7 +391,7 @@ create table "t"."serial_keys"
   "big"   bigserial,
   "small" smallserial,
   "ident" integer generated always as identity,
-  "n"     "t"."positive"
+  "n"     "t"."positive" unique
 );
 insert into "t"."serial_keys" ("n") values (5);
 
@@ -431,3 +431,13 @@ begin
   execute format('alter database %I set search_path = "$user", public, lookup', current_database());
 end
 $$;
+
+-- A double cannot distinguish these consecutive bigint keys.
+create table t.float_child (id integer primary key, fk double precision);
+create table t.bigint_parent (id bigint primary key);
+insert into t.float_child values (1, 9007199254740992);
+insert into t.bigint_parent values (9007199254740992), (9007199254740993);
+
+create role no_extension login password 'test';
+grant usage on schema t to no_extension;
+grant select on t.serial_keys to no_extension;

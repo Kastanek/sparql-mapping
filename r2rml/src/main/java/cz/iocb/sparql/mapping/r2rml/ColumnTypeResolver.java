@@ -15,7 +15,9 @@ import javax.sql.DataSource;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
 import cz.iocb.sparql.engine.database.DatabaseTable;
+import cz.iocb.sparql.engine.database.ExpressionColumn;
 import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlCode;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
 import cz.iocb.sparql.engine.database.VirtualTable;
@@ -23,8 +25,8 @@ import cz.iocb.sparql.engine.database.VirtualTable;
 
 /**
  * Lazy cache of the columns of logical tables: the PostgreSQL type name (e.g. {@code "int4"}, {@code "varchar"}) of
- * every column of a base table or of every result column of an R2RML view, read through the metadata of a prepared
- * query over it.
+ * every column of a base table or of every result column of an R2RML view, read through the metadata of a query over
+ * it that returns no rows.
  *
  * <p>The loader keeps the PostgreSQL type name besides the engine's {@link SqlType} because it chooses the natural RDF
  * mapping by it, and several PostgreSQL types (e.g. {@code timestamp}, {@code time}) have no built-in engine type.
@@ -36,13 +38,9 @@ class ColumnTypeResolver
     }
 
 
-    /** PostgreSQL's limit on the declared length of a character type. */
-    private static final int MAX_CHAR_LENGTH = 10_485_760;
-
     private final DataSource datasource;
     private final DatabaseSchema schema;
     private final Map<SourceTable, Map<String, String>> cache = new HashMap<>();
-    private final Map<SourceTable, Map<String, Integer>> charLengths = new HashMap<>();
 
 
     ColumnTypeResolver(DataSource datasource, DatabaseSchema schema)
@@ -66,15 +64,15 @@ class ColumnTypeResolver
     /** The typed table column, as a join condition compares it. */
     TableColumn tableColumn(SourceTable table, String name) throws R2RMLSchemaException
     {
-        return new TableColumn(name, SqlType.of(typeOf(table, name)));
+        String type = typeOf(table, name);
+        TableColumn declared = schema.getColumn(table, name);
+        return declared != null ? declared : new TableColumn(name, SqlType.of(type));
     }
 
 
     /**
-     * The column as a term map reads it: the typed table column; a {@code CHAR(n)} value padded to its length, as
-     * PostgreSQL drops the padding of a {@code bpchar} in any cast, while R2RML keeps the SQL value (section 10.2); or,
-     * when the database orders the values by a collation other than code points, which the engine refuses for a mapped
-     * column, the column read in the {@code "C"} collation.
+     * A term sees the SQL value with any CHAR padding intact. Character terms use code-point collation.
+     * Join columns retain their declared type (including domains) and collation.
      *
      * <p>The engine checks a term column of a join mapping against every table of the join by its name, so a column is
      * not read bare either when another resolved table has a column of that name in such a collation; all logical
@@ -83,23 +81,23 @@ class ColumnTypeResolver
     Column column(SourceTable table, String name) throws R2RMLSchemaException
     {
         TableColumn column = tableColumn(table, name);
-        Integer length = charLengths.getOrDefault(table, Map.of()).get(name);
+        String type = typeOf(table, name);
 
-        if(length != null)
-            return R2RMLSql.paddedChar(column, length);
+        if(type.equals("bpchar"))
+            return R2RMLSql.paddedChar(column);
 
         // A view preserves its query's collation for joins. JDBC does not report it, so collate all text terms.
-        if(table instanceof VirtualTable && R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+        if(table instanceof VirtualTable && R2RMLSql.isCollatableSqlType(type))
             return R2RMLSql.codePointCollated(column);
 
         if(cache.keySet().stream().allMatch(t -> schema.getForeignCollation(t, column) == null))
             return column;
 
-        if(R2RMLSql.isCollatableSqlType(typeOf(table, name)))
+        if(R2RMLSql.isCollatableSqlType(type))
             return R2RMLSql.codePointCollated(column);
 
-        // only the name collides, a non-character column cannot be collated
-        return R2RMLSql.expression(column.toString(), column.getType());
+        // Only the name collides. Keep the declared type without spelling a possibly quoted domain in SQL.
+        return new ExpressionColumn(SqlCode.of("(", column, ")"), column.getType());
     }
 
 
@@ -143,7 +141,7 @@ class ColumnTypeResolver
 
         try
         {
-            for(ResultColumn column : describe(table, R2RMLSql.viewQuery(query)))
+            for(ResultColumn column : describe(R2RMLSql.viewQuery(query)))
             {
                 if(column.name() == null || column.name().isEmpty() || column.name().equals("?column?"))
                     throw new R2RMLSchemaException("rr:sqlQuery result column " + (cols.size() + 1)
@@ -185,7 +183,7 @@ class ColumnTypeResolver
 
         try
         {
-            for(ResultColumn column : describe(table, R2RMLSql.tableColumnsQuery(table)))
+            for(ResultColumn column : describe(R2RMLSql.tableColumnsQuery(table)))
                 cols.put(column.name(), column.type());
         }
         catch(SQLException e)
@@ -205,7 +203,7 @@ class ColumnTypeResolver
      * of a domain by its base type, as the natural mapping needs it. A plain statement is used, as the engine runs the
      * query: a prepared one would take the {@code ?} of an operator such as {@code jsonb ? 'key'} for a parameter.
      */
-    private List<ResultColumn> describe(SourceTable table, String query) throws SQLException, R2RMLSchemaException
+    private List<ResultColumn> describe(String query) throws SQLException
     {
         try(Connection c = datasource.getConnection(); Statement statement = c.createStatement();
                 ResultSet result = statement.executeQuery(query + " LIMIT 0"))
@@ -215,11 +213,7 @@ class ColumnTypeResolver
             List<ResultColumn> columns = new ArrayList<>(md.getColumnCount());
 
             for(int index = 1; index <= md.getColumnCount(); index++)
-            {
-                ResultColumn column = new ResultColumn(md.getColumnLabel(index), typeName(md.getColumnTypeName(index)));
-                columns.add(column);
-                recordCharLength(table, column.name(), column.type(), md.getPrecision(index));
-            }
+                columns.add(new ResultColumn(md.getColumnLabel(index), typeName(md.getColumnTypeName(index))));
 
             return columns;
         }
@@ -239,17 +233,6 @@ class ColumnTypeResolver
             case "bigserial" -> "int8";
             default -> driverTypeName;
         };
-    }
-
-
-    /**
-     * Records the declared length of a {@code CHAR(n)} column. A {@code bpchar} without one, which the driver reports
-     * as {@link Integer#MAX_VALUE}, has no padding to keep.
-     */
-    private void recordCharLength(SourceTable table, String column, String type, int length)
-    {
-        if(type.equals("bpchar") && length > 0 && length <= MAX_CHAR_LENGTH)
-            charLengths.computeIfAbsent(table, key -> new HashMap<>()).put(column, length);
     }
 
 

@@ -140,13 +140,10 @@ final class R2RMLSql
     }
 
 
-    /**
-     * A {@code CHAR(n)} column padded back to its length, in the {@code "C"} collation. PostgreSQL drops the padding
-     * of a {@code bpchar} in any cast, while R2RML keeps the SQL value (section 10.2).
-     */
-    static ExpressionColumn paddedChar(TableColumn column, int length)
+    /** Unlike a cast to text, the output function preserves each value's padding even without a type modifier. */
+    static ExpressionColumn paddedChar(TableColumn column)
     {
-        return varchar("rpad((" + column + ")::text, " + length + ")");
+        return varchar("pg_catalog.bpcharout(" + column + ")::text");
     }
 
 

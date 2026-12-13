@@ -401,7 +401,7 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                 """;
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?c ?f WHERE { ?s ex:code ?c; ex:flag ?f }"),
-                row(literal("ab"), literal("y")));
+                row(literal("ab    "), literal("y")));
     }
 
 
@@ -533,5 +533,20 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
         assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
         assertRows(loadAndQuery(ttl.substring(0, ttl.indexOf("<#None>")), EX + "SELECT ?s ?v WHERE { ?s ex:v ?v }"),
                 row("<http://ex/t/1>", "\"5\"" + INTEGER), row("<http://ex/t/2>", "\"5\"" + INTEGER));
+    }
+
+
+    @Test
+    @DisplayName("a view can return different lengths of CHAR padding in one column")
+    void charPaddingIsPerValue() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT 'A'::char(2) AS v UNION ALL SELECT 'A'::char(3)" ];
+                      rr:subject ex:s;
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column "v" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:s ex:p ?o }"),
+                row(literal("A ")), row(literal("A  ")));
     }
 }

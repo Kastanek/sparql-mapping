@@ -1,15 +1,18 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import org.apache.tomcat.jdbc.pool.DataSource;
 import org.apache.tomcat.jdbc.pool.PoolProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
 import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
@@ -183,5 +186,54 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
         p.setPassword(CONTAINER.getPassword());
         p.setDriverClassName(org.postgresql.Driver.class.getCanonicalName());
         return new DataSource(p);
+    }
+
+
+    @Test
+    @DisplayName("domain columns retain their declared join type and use the base type for IRI templates")
+    void domainInTemplateAndJoin() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ rr:tableName "t.serial_keys" ];
+                         rr:subjectMap [ rr:template "http://ex/id/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:p;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                 rr:joinCondition [ rr:child "n"; rr:parent "n" ] ] ].
+                <#Parent> rr:logicalTable [ rr:tableName "t.serial_keys" ];
+                          rr:subjectMap [ rr:template "http://ex/n/{n}"; rr:class ex:Parent ].
+                """;
+
+        var config = load(ttl);
+        assertRows(rows(config, EX + "SELECT ?s WHERE { ?s a ex:Parent }"), row("<http://ex/n/5>"));
+        assertRows(rows(config, EX + "SELECT ?s ?o WHERE { ?s ex:p ?o }"),
+                row("<http://ex/id/1>", "<http://ex/n/5>"));
+    }
+
+
+    @Test
+    @DisplayName("database errors during IRI class registration reach the caller as SQLExceptions")
+    void registrationPreservesSqlException() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.serial_keys" ];
+                      rr:subjectMap [ rr:template "http://ex/s/{id}"; rr:class ex:Example ].
+                """;
+
+        SQLException error = assertThrows(SQLException.class, () -> loadAs("no_extension", ttl));
+        assertEquals("42501", error.getSQLState());
+        assertTrue(error.getMessage().contains("sparql"), error::getMessage);
+    }
+
+
+    private static SparqlDatabaseConfiguration loadAs(String role, String ttl) throws Exception
+    {
+        var ds = new PGSimpleDataSource();
+        ds.setUrl(CONTAINER.getJdbcUrl());
+        ds.setUser(role);
+        ds.setPassword("test");
+        try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
+        {
+            return new R2RMLLoader().load(null, ds, in);
+        }
     }
 }

@@ -11,6 +11,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlType;
+import cz.iocb.sparql.engine.database.TableColumn;
 
 
 class R2RMLTemplateTest
@@ -115,7 +117,7 @@ class R2RMLTemplateTest
             @Override
             Column column(SourceTable table, String name) throws R2RMLSchemaException
             {
-                return tableColumn(table, name);
+                return new TableColumn(name, SqlType.of(typeOf(table, name)));
             }
         };
     }

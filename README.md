@@ -115,7 +115,7 @@ new R2RMLLoader().load(service, ds, jenaModel, procBase);       // a parsed mapp
 ### Errors
 
 The loader reports mapping errors through subclasses of `R2RMLParseException`.
-The engine can also throw `SQLException` while reading database metadata.
+The loader also propagates `SQLException` when the engine reads the schema or checks an IRI class in PostgreSQL.
 
 | Exception | Cause |
 |---|---|

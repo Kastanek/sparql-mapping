@@ -70,6 +70,9 @@ final class IriClassPicker
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));
                 Column column = columnTypes.column(table, single.column());
+                // A domain has the right natural type but cannot be registered as a bare integer column.
+                if(!column.getType().equals(engineType))
+                    column = R2RMLSql.expression(R2RMLSql.sql(column), engineType);
                 return new IriMapping(iriClass, List.of(column), R2RMLSql.integerTemplateIri(prefix, column, suffix));
             }
         }

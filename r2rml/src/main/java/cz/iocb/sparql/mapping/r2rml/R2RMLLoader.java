@@ -7,6 +7,7 @@ import javax.sql.DataSource;
 import org.apache.jena.rdf.model.Model;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
+import cz.iocb.sparql.engine.database.SQLRuntimeException;
 import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
 
 
@@ -29,7 +30,7 @@ public class R2RMLLoader
      * @param datasource the database of the mapping, from which the loader reads the types of the mapped columns
      * @param r2rmlTurtle the mapping document in Turtle, which the caller closes
      * @return the configuration
-     * @throws SQLException if the engine cannot read the schema of the database
+     * @throws SQLException if the engine cannot read the schema or validate a registered IRI class
      * @throws R2RMLParseException if the mapping is not valid R2RML, does not fit the database, or cannot be executed
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle)
@@ -93,9 +94,18 @@ public class R2RMLLoader
         LiteralClassPicker literalPicker = new LiteralClassPicker(columnTypes);
         R2RMLTranslator translator = new R2RMLTranslator(iriPicker, literalPicker, columnTypes);
 
-        translator.translate(tms, config);
-
-        return config;
+        try
+        {
+            translator.translate(tms, config);
+            return config;
+        }
+        catch(SQLRuntimeException e)
+        {
+            // Registration checks regular expressions in the database through an unchecked engine API.
+            if(e.getCause() instanceof SQLException cause)
+                throw cause;
+            throw e;
+        }
     }
 
 

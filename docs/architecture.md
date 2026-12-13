@@ -139,8 +139,10 @@ engine reads as a request to remove duplicates over the columns of the terms. A
 source whose terms are all constants has none, so it goes through the virtual
 table below instead and generates its quad once. A join can use
 the engine's direct join mapping when the subject columns cover a child key and
-the parent lookup is unique, provided no parent blank node needs a dynamic
-child graph. Other joins use a virtual table that projects the terms and drops
+the parent lookup is unique, provided each pair of join columns has the
+same SQL type and no parent blank node needs a dynamic child graph.
+Implicit conversion can make two distinct `bigint` keys equal to one
+`double precision` value. Other joins use a virtual table that projects the terms and drops
 the join keys before applying `DISTINCT`. For example, two enrolments of one
 student in different courses of the same department yield a single
 student–department triple.
@@ -280,7 +282,9 @@ depends on the resulting SQL and the database planner.
 
 ## Error model
 
-Mapping errors have a checked exception hierarchy. Reading the engine schema can also raise `SQLException`.
+Mapping errors have a checked exception hierarchy. Reading the engine schema and
+validating IRI classes in PostgreSQL can also raise `SQLException`. The loader
+unwraps the engine's `SQLRuntimeException` to preserve the original SQL state.
 
 ```mermaid
 classDiagram

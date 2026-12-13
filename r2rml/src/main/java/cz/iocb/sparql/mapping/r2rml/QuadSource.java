@@ -149,6 +149,11 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         if(graph.mapping() != null && graph.selector() != null && kind(object) == Kind.BLANK)
             return false;
 
+        // Equality after implicit conversion can collapse distinct parent keys, e.g. bigint to double precision.
+        for(int i = 0; i < join.getLeftColumns().size(); i++)
+            if(!join.getLeftColumns().get(i).getType().equals(join.getRightColumns().get(i).getType()))
+                return false;
+
         // Distinct rows on each side can still produce the same quad through different join keys.
         // A subject that identifies a child row and a unique parent lookup rule out that case.
         return !(subject instanceof ConstantMapping)
@@ -254,18 +259,19 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
 
         // Separate subqueries keep references to like-named columns unambiguous, also in self joins.
         String parentQuery = "SELECT " + sql(object) + " AS o";
-        List<String> keys = new ArrayList<>();
+        // ON only requires equality. USING would also need a common output type for each pair of keys.
+        List<String> comparisons = new ArrayList<>();
         for(int i = 0; i < join.getLeftColumns().size(); i++)
         {
             String key = "k" + i;
             child += ", " + join.getLeftColumns().get(i) + " AS " + key;
             parentQuery += ", " + join.getRightColumns().get(i) + " AS " + key;
-            keys.add(key);
+            comparisons.add("c." + key + " = r." + key);
         }
 
         return "SELECT " + (graph.mapping() == null ? "" : "g, ") + "s, p, o FROM (" + child + " FROM " + table
-                + graph.filter() + ") AS c JOIN (" + parentQuery + " FROM " + parent + ") AS r USING ("
-                + String.join(", ", keys) + ")";
+                + graph.filter() + ") AS c JOIN (" + parentQuery + " FROM " + parent + ") AS r ON "
+                + String.join(" AND ", comparisons);
     }
 
 

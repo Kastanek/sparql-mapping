@@ -12,6 +12,8 @@ import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlType;
+import cz.iocb.sparql.engine.database.TableColumn;
 import cz.iocb.sparql.engine.database.ValueColumn;
 import cz.iocb.sparql.engine.mapping.classes.BuiltinClasses;
 import cz.iocb.sparql.engine.mapping.classes.DateInZoneClass;
@@ -272,7 +274,7 @@ class LiteralClassPickerTest
         @Override
         Column column(SourceTable table, String name) throws R2RMLSchemaException
         {
-            return tableColumn(table, name);
+            return new TableColumn(name, SqlType.of(typeOf(table, name)));
         }
     }
 }

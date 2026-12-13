@@ -102,7 +102,9 @@ does too; a delimited identifier keeps its spelling.
 The loader reads a column's type from the metadata of a query over the table,
 so a column of a domain has the type of the domain's base type, and a column
 declared `serial`, `bigserial` or `smallserial` (or as an identity) has its
-integer type.
+integer type. A join condition compares a column of a domain by its declared
+type, as the engine knows it, and an integer IRI template casts it to the base
+type.
 
 ### 5.1 Base Tables and SQL Views (`rr:tableName`)
 
@@ -255,7 +257,8 @@ of base tables, so they can use indexes.
 A table and a view whose SQL equals the table's effective query can share a
 row without an explicit join. `SqlQueryIT` checks references in both directions.
 For explicit joins, the loader uses a direct engine join when key information
-is sufficient. Otherwise it projects the terms of the joined rows before
+is sufficient and each pair of join columns has the same SQL type.
+Otherwise it projects the terms of the joined rows before
 removing duplicates. See section 11.1.
 
 ## 9 Assigning Triples to Named Graphs
@@ -301,8 +304,9 @@ the natural lexical forms in string contexts for PostgreSQL.
 | `bytea` | `xsd:hexBinary`, in upper case |
 | character and all other types | `xsd:string` |
 
-A `CHAR(n)` value keeps its padding: PostgreSQL drops it in any cast of a
-`bpchar`, so the loader pads the value back to the declared length. A column of
+A `CHAR(n)` value keeps its padding. The loader reads each value through
+`pg_catalog.bpcharout` so even a view combining different widths preserves
+the trailing spaces. A column of
 a domain maps as the base type of the domain. The engine has no `xsd:time` or
 `xsd:hexBinary` class, so those literals keep their lexical form and datatype
 IRI and are compared as terms.
