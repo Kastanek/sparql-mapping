@@ -86,9 +86,9 @@ final class IriClassPicker
      */
     String constantIri(String template, String text) throws R2RMLSyntaxException
     {
-        String iri = ABSOLUTE_IRI.matcher(text).find() && isValidAbsoluteIri(text) ? text : baseIri + text;
+        String iri = ABSOLUTE_IRI.matcher(text).find() && isValidIri(text) ? text : baseIri + text;
 
-        if(!isValidAbsoluteIri(iri))
+        if(!isValidIri(iri))
             throw new R2RMLSyntaxException("rr:template '" + template + "' has no column references and generates "
                     + "the invalid IRI <" + iri + ">");
 
@@ -157,6 +157,21 @@ final class IriClassPicker
         {
             IRIx parsed = IRIx.create(iri);
             return parsed.isAbsolute() && !parsed.hasViolations();
+        }
+        catch(IRIException e)
+        {
+            return false;
+        }
+    }
+
+
+    /** Whether the string is a valid IRI with a scheme, which, unlike an absolute IRI, may have a fragment. */
+    private static boolean isValidIri(String iri)
+    {
+        try
+        {
+            IRIx parsed = IRIx.create(iri);
+            return (parsed.isAbsolute() || parsed.isReference()) && !parsed.hasViolations();
         }
         catch(IRIException e)
         {

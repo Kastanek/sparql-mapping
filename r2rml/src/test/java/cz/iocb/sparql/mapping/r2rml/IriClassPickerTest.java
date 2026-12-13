@@ -188,6 +188,8 @@ class IriClassPickerTest
         IriClassPicker picker = picker(Map.of());
 
         assertEquals("http://ex/a", picker.constantIri("http://ex/a", "http://ex/a"));
+        assertEquals("http://ex/ns#a", picker.constantIri("http://ex/ns#a", "http://ex/ns#a"));
+        assertEquals(BASE + "a#b", picker.constantIri("a#b", "a#b"));
         assertEquals(BASE + "a/b", picker.constantIri("a/b", "a/b"));
         assertThrows(R2RMLSyntaxException.class, () -> picker.constantIri("a b", "a b"));
     }
