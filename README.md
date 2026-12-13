@@ -89,6 +89,16 @@ try(Request request = new Engine(config).getRequest(); Result result = request.e
 The loader needs a live connection to read column types and choose the engine's IRI and literal classes.
 It reports missing tables and columns at load time through `R2RMLSchemaException`.
 
+### Java model changes
+
+The `R2RMLLoader.load` overloads accept Turtle or a Jena model. Code that constructs the Java records in
+`r2rml.model` directly needs to migrate from `PredicateObjectMap.predicates()` to `predicateMaps()` and from
+`SubjectMap.graphIris()` and `PredicateObjectMap.graphIris()` to `graphMaps()`. The corresponding constructor
+arguments and accessors now use `List<TermSource>` to support templates and columns as well as constant IRIs.
+Wrap each fixed IRI in `TermSource.ConstantIri`. For an explicit default graph, use the IRI
+`http://www.w3.org/ns/r2rml#defaultGraph` in place of a null entry. An empty list means no graph map was given.
+The parser checks mapping constraints during loading. Direct record construction bypasses that validation.
+
 ### Base IRIs
 
 Two base IRIs take part in a load. The document base resolves the relative IRIs written in the mapping document; the
