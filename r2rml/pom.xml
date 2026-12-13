@@ -79,6 +79,19 @@
         </configuration>
       </plugin>
 
+      <!-- versions pinned for the release, which attaches the sources and the Javadoc -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.3.1</version>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.11.2</version>
+      </plugin>
+
       <!-- mvn test: unit tests, no Docker -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

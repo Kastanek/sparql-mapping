@@ -46,8 +46,9 @@ jobs:
           mvn -B -ntp -f sparql -pl engine -am install -DskipTests
 
       # the integration tests build the pgsparql image, which takes most of the time
-      - name: Unit and integration tests, with compiler warnings as errors
-        run: mvn -B -ntp -pl r2rml verify
+      # javadoc too, so that an error in it shows before the release job builds the Javadoc JAR
+      - name: Unit and integration tests, with compiler warnings as errors, and the Javadoc
+        run: mvn -B -ntp -pl r2rml verify javadoc:javadoc
 
       - name: Upload test reports
         if: failure()
