@@ -76,8 +76,10 @@ flowchart TD
 `R2RMLLoader.load` also accepts a parsed Jena `Model`, which enters the
 pipeline at `R2RMLParser`; the parser does not modify it. Blank nodes of a
 Turtle document are labelled in document order and triples maps are sorted by
-their identifiers to stabilize the order of the two passes. The
-parser checks `rr:inverseExpression` and then ignores it. The collaborators:
+their identifiers to stabilize the order of the two passes. A `Model` keeps the
+labels its creator gave, so the names of views, IRI classes and virtual tables,
+and the first error reported, may change between runs; the generated quads do
+not. The parser checks `rr:inverseExpression` and then ignores it. The collaborators:
 
 - `ColumnTypeResolver` reads the column types of tables and of R2RML views from
   the metadata of a query over them that returns no rows, and resolves unqualified table

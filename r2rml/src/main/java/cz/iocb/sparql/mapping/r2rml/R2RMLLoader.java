@@ -65,7 +65,10 @@ public class R2RMLLoader
 
 
     /**
-     * Loads a parsed R2RML mapping graph, which is not modified.
+     * Loads a parsed R2RML mapping graph, which is not modified. Triples maps are ordered by their identifiers, so the
+     * order of those that are blank nodes, and with it the names in the configuration and which of several errors is
+     * reported, follows the blank-node labels of the graph; a mapping read from Turtle by the other methods gets the
+     * same labels on every load. The generated quads do not depend on the order.
      *
      * @param mapping the mapping graph
      * @param processorBaseIri the base of the relative IRIs generated from database values
