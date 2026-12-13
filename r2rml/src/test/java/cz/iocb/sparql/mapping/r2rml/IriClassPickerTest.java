@@ -182,6 +182,17 @@ class IriClassPickerTest
     }
 
 
+    @Test
+    void columnFreeTemplateIsResolvedAndCheckedWhenLoaded() throws Exception
+    {
+        IriClassPicker picker = picker(Map.of());
+
+        assertEquals("http://ex/a", picker.constantIri("http://ex/a", "http://ex/a"));
+        assertEquals(BASE + "a/b", picker.constantIri("a/b", "a/b"));
+        assertThrows(R2RMLSyntaxException.class, () -> picker.constantIri("a b", "a b"));
+    }
+
+
     private static IriClassPicker picker(Map<String, String> columns)
     {
         return new IriClassPicker(new LiteralClassPickerTest.FakeResolver(Map.of(T, columns)), BASE);

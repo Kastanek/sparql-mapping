@@ -405,6 +405,27 @@ create table "lookup"."found_late"
 );
 insert into "lookup"."found_late" values (1, 'late');
 
+-- Dates before the common era and infinite values (R2RML 10.2).
+create table "t"."far_dates"
+(
+  "id"   integer primary key,
+  "d"    date,
+  "ts"   timestamp,
+  "tstz" timestamptz
+);
+insert into "t"."far_dates" values
+  (1, date '0044-03-15 BC', timestamp '0044-03-15 10:11:12 BC', timestamptz '0001-01-01 10:11:12+00 BC'),
+  (2, date 'infinity', timestamp '-infinity', timestamptz 'infinity');
+
+-- A name longer than the 63 bytes PostgreSQL keeps of it, with a locale collation.
+create table "t"."a_table_whose_name_is_longer_than_the_sixty_three_bytes_that_postgresql_keeps"
+(
+  "id"   integer primary key,
+  "name" varchar collate "und-x-icu"
+);
+insert into "t"."a_table_whose_name_is_longer_than_the_sixty_three_bytes_that_postgresql_keeps"
+  values (1, 'a'), (2, 'B'), (3, 'c');
+
 do $$
 begin
   execute format('alter database %I set search_path = "$user", public, lookup', current_database());

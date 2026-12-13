@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
@@ -156,8 +157,9 @@ final class R2RMLTranslator
             return List.of(Graph.DEFAULT);
 
         List<Graph> graphs = new ArrayList<>();
-        for(TermSource source : new LinkedHashSet<>(graphMaps))
+        for(TermSource graphMap : new LinkedHashSet<>(graphMaps))
         {
+            TermSource source = iriSource(graphMap);
             if(source instanceof TermSource.ConstantIri constant)
             {
                 graphs.add(constant.iri().equals(R2RMLVocab.defaultGraph.getURI()) ? Graph.DEFAULT
@@ -290,13 +292,31 @@ final class R2RMLTranslator
     }
 
 
-    private TermMapping buildIriTerm(SparqlDatabaseConfiguration config, SourceTable table, TermSource source)
+    private TermMapping buildIriTerm(SparqlDatabaseConfiguration config, SourceTable table, TermSource termMap)
             throws R2RMLParseException
     {
+        TermSource source = iriSource(termMap);
         if(source instanceof TermSource.ConstantIri constant)
             return constantIri(constant.iri());
 
         return iriMapping(pickIri(config, table, source));
+    }
+
+
+    /**
+     * A template without column references generates the same IRI for every row, so it is translated as that constant.
+     * Its checked SQL would have no row value to keep the data error from being folded into an error of every query.
+     */
+    private TermSource iriSource(TermSource source) throws R2RMLParseException
+    {
+        if(source instanceof TermSource.Template template)
+        {
+            Optional<String> text = R2RMLTemplate.parse(template.value()).constantText();
+            if(text.isPresent())
+                return new TermSource.ConstantIri(iriPicker.constantIri(template.value(), text.get()));
+        }
+
+        return source;
     }
 
 
@@ -322,7 +342,19 @@ final class R2RMLTranslator
                 literalPicker.pickMapping(table, column.name(), spec.datatypeIri(), spec.language()).toTermMapping();
             case TermSource.Template template ->
             {
-                Column value = R2RMLTemplate.parse(template.value()).toLiteralSql(table, columnTypes);
+                R2RMLTemplate parsed = R2RMLTemplate.parse(template.value());
+                Optional<String> text = parsed.constantText();
+
+                // the same literal for every row, as a constant; see iriSource
+                if(text.isPresent())
+                {
+                    String datatypeIri = spec.datatypeIri();
+                    LiteralClassPicker.checkConstantTemplate(datatypeIri == null ? null
+                            : config.getDatatype(new Iri(datatypeIri)), template.value(), text.get(), datatypeIri);
+                    yield buildConstantLiteral(config, spec, text.get());
+                }
+
+                Column value = parsed.toLiteralSql(table, columnTypes);
                 yield literalPicker.pickTemplate(value, spec.datatypeIri(), spec.language()).toTermMapping();
             }
             case TermSource.ConstantLiteral constant -> buildConstantLiteral(config, spec, constant.lexicalForm());

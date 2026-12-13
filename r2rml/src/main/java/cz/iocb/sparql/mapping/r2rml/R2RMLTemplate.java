@@ -124,6 +124,22 @@ final class R2RMLTemplate
     }
 
 
+    /** Returns the text of a template without column references, which generates the same value for every row. */
+    Optional<String> constantText()
+    {
+        StringBuilder text = new StringBuilder();
+
+        for(Part part : parts)
+        {
+            if(!(part instanceof TextPart textPart))
+                return Optional.empty();
+            text.append(textPart.value());
+        }
+
+        return Optional.of(text.toString());
+    }
+
+
     /** Returns the fixed text around a template containing exactly one placeholder occurrence. */
     Optional<SingleColumn> singleColumn()
     {

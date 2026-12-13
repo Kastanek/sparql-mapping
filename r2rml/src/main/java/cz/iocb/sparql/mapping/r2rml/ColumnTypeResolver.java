@@ -106,25 +106,26 @@ class ColumnTypeResolver
     /**
      * Resolves the parts of an {@code rr:tableName} to a database table. An unqualified name is resolved through the
      * search path, as the effective SQL query {@code SELECT * FROM name} resolves it (R2RML section 5.1); a catalog
-     * must name the current database, the only one PostgreSQL can reach.
+     * must name the current database, the only one PostgreSQL can reach. The table gets the names the catalog stores,
+     * which PostgreSQL truncates to 63 bytes, as the engine finds its keys and collations by them.
      */
     DatabaseTable resolve(String catalogName, String schemaName, String tableName) throws R2RMLParseException
     {
+        DatabaseTable table;
+
         try(Connection c = datasource.getConnection())
         {
             if(catalogName != null && !catalogName.equals(c.getCatalog()))
                 throw new R2RMLUnsupportedException("rr:tableName names the catalog \"" + catalogName
                         + "\", but only the current database \"" + c.getCatalog() + "\" can be queried");
 
-            if(schemaName == null)
-                schemaName = searchPathSchema(c, tableName);
+            table = catalogTable(c, schemaName, tableName);
         }
         catch(SQLException e)
         {
             throw new R2RMLSchemaException("failed to resolve table \"" + tableName + "\": " + e.getMessage(), e);
         }
 
-        DatabaseTable table = new DatabaseTable(schemaName, tableName);
         columnsOf(table);
         return table;
     }
@@ -252,18 +253,21 @@ class ColumnTypeResolver
     }
 
 
-    /** The schema of the table an unqualified name refers to through the search path. */
-    private static String searchPathSchema(Connection c, String tableName) throws SQLException, R2RMLSchemaException
+    /** The table a schema, or the search path when it is null, and a name refer to, by its names in the catalog. */
+    private static DatabaseTable catalogTable(Connection c, String schemaName, String tableName)
+            throws SQLException, R2RMLSchemaException
     {
-        try(PreparedStatement statement = c.prepareStatement(R2RMLSql.SEARCH_PATH_SCHEMA_QUERY))
+        try(PreparedStatement statement = c.prepareStatement(R2RMLSql.TABLE_NAME_QUERY))
         {
-            statement.setString(1, tableName);
+            statement.setString(1, schemaName);
+            statement.setString(2, tableName);
 
             try(ResultSet rs = statement.executeQuery())
             {
                 if(!rs.next())
-                    throw new R2RMLSchemaException("table \"" + tableName + "\" does not exist in the search path");
-                return rs.getString(1);
+                    throw new R2RMLSchemaException("table \"" + tableName + "\" does not exist "
+                            + (schemaName == null ? "in the search path" : "in schema \"" + schemaName + "\""));
+                return new DatabaseTable(rs.getString(1), rs.getString(2));
             }
         }
     }

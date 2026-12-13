@@ -78,6 +78,24 @@ final class IriClassPicker
     }
 
 
+    /**
+     * The IRI of a template without column references, resolved as {@link #generated} resolves a value at query time:
+     * a relative IRI gets the base IRI by simple concatenation (R2RML section 7.3).
+     *
+     * @throws R2RMLSyntaxException if the IRI is not valid, as it would then be a data error for every row
+     */
+    String constantIri(String template, String text) throws R2RMLSyntaxException
+    {
+        String iri = ABSOLUTE_IRI.matcher(text).find() && isValidAbsoluteIri(text) ? text : baseIri + text;
+
+        if(!isValidAbsoluteIri(iri))
+            throw new R2RMLSyntaxException("rr:template '" + template + "' has no column references and generates "
+                    + "the invalid IRI <" + iri + ">");
+
+        return iri;
+    }
+
+
     IriMapping pickForColumn(SourceTable table, String column) throws R2RMLParseException
     {
         String name = SqlIdentifiers.parseColumnName(column);

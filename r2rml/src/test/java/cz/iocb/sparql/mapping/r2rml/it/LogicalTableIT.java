@@ -1,7 +1,9 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
@@ -97,5 +99,21 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?p WHERE { ?s ex:pages ?p }"),
                 row("<http://ex/book/isbn-1>", "\"464\"^^<http://www.w3.org/2001/XMLSchema#integer>"));
+    }
+
+
+    @Test
+    @DisplayName("a table name longer than PostgreSQL keeps resolves to the table, whose collation is then known")
+    void tableNameLongerThanPostgreSQLKeepsIsResolved() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName
+                          "t.a_table_whose_name_is_longer_than_the_sixty_three_bytes_that_postgresql_keeps" ];
+                      rr:subjectMap [ rr:template "http://ex/c/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        assertEquals(List.of(literal("B"), literal("a"), literal("c")),
+                column(loadAndQuery(ttl, EX + "SELECT ?n WHERE { ?s ex:name ?n } ORDER BY ?n")));
     }
 }

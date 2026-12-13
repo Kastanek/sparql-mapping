@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseTable;
 import cz.iocb.sparql.engine.database.SourceTable;
@@ -17,6 +18,8 @@ import cz.iocb.sparql.engine.mapping.classes.DateInZoneClass;
 import cz.iocb.sparql.engine.mapping.classes.DateTimeInZoneClass;
 import cz.iocb.sparql.engine.mapping.classes.LangStringWithTagClass;
 import cz.iocb.sparql.engine.mapping.classes.ResourceClass;
+import cz.iocb.sparql.engine.mapping.datatypes.Datatype;
+import cz.iocb.sparql.engine.rdf.Iri;
 
 
 class LiteralClassPickerTest
@@ -215,6 +218,26 @@ class LiteralClassPickerTest
             throws Exception
     {
         return column(picker, column, datatype, index).toString();
+    }
+
+
+    @Test
+    void columnFreeTemplatesAreCheckedAsATemplateOfAColumnWouldBe() throws Exception
+    {
+        SparqlDatabaseConfiguration config = new SparqlDatabaseConfiguration(null, null, null, false);
+        Datatype integer = config.getDatatype(new Iri(XSD + "integer"));
+
+        LiteralClassPicker.checkConstantTemplate(integer, "5", "5", XSD + "integer");
+        LiteralClassPicker.checkConstantTemplate(null, "10:00:00", "10:00:00", XSD + "time");
+        LiteralClassPicker.checkConstantTemplate(null, "x", "x", "http://example.com/custom");
+        LiteralClassPicker.checkConstantTemplate(null, "x", "x", null);
+
+        assertThrows(R2RMLSyntaxException.class,
+                () -> LiteralClassPicker.checkConstantTemplate(integer, "x", "x", XSD + "integer"));
+        assertThrows(R2RMLSyntaxException.class,
+                () -> LiteralClassPicker.checkConstantTemplate(null, "25:00:00", "25:00:00", XSD + "time"));
+        assertThrows(R2RMLUnsupportedException.class, () -> LiteralClassPicker.checkConstantTemplate(null, "x", "x",
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"));
     }
 
 

@@ -50,10 +50,13 @@ final class R2RMLSql
     /** An IRI scheme followed by its colon, which makes an IRI absolute (RFC 3987). */
     static final String ABSOLUTE_IRI_PATTERN = "^[A-Za-z][A-Za-z0-9+.-]*:";
 
-    /** The schema of the relation an unqualified name denotes, found through the search path as a query finds it. */
-    static final String SEARCH_PATH_SCHEMA_QUERY = "SELECT n.nspname FROM pg_catalog.pg_class c "
-            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-            + "WHERE c.oid = pg_catalog.to_regclass(pg_catalog.quote_ident(?))";
+    /**
+     * The schema and the name of the relation that a schema (null when the name is unqualified, so that the search path
+     * finds it as a query does) and a name denote, as the catalog stores them: truncated to 63 bytes.
+     */
+    static final String TABLE_NAME_QUERY = "SELECT n.nspname, c.relname FROM pg_catalog.pg_class c "
+            + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = pg_catalog.to_regclass("
+            + "coalesce(pg_catalog.quote_ident(?::text) || '.', '') || pg_catalog.quote_ident(?::text))";
 
 
     private R2RMLSql()
@@ -185,11 +188,19 @@ final class R2RMLSql
 
     /**
      * A date or timestamp in the ISO 8601 form of XML Schema (2020-01-01T10:00:00), which PostgreSQL writes to JSON
-     * whatever the {@code DateStyle} of the session.
+     * whatever the {@code DateStyle} of the session. JSON writes a year before the common era as that year and a final
+     * {@code " BC"}; the loader writes it as XML Schema 1.1 and the engine do, 0000 for 1 BC and -0043 for 44 BC (four
+     * digits suffice, as PostgreSQL goes back to 4713 BC). An infinite value has no lexical form: a data error.
      */
     private static String isoText(String sql)
     {
-        return "(to_json(" + sql + ") #>> '{}')";
+        String year = "split_part(r2rml_iso, '-', 1)::int";
+
+        return "(SELECT CASE WHEN r2rml_iso IS NULL OR r2rml_iso ~ '^[0-9]' AND r2rml_iso !~ ' BC$' THEN r2rml_iso"
+                + " WHEN r2rml_iso ~ '^[0-9]' THEN (CASE WHEN " + year + " = 1 THEN '0000' ELSE '-' || lpad(("
+                + year + " - 1)::text, 4, '0') END) || regexp_replace(substr(r2rml_iso, strpos(r2rml_iso, '-')),"
+                + " ' BC$', '') ELSE " + dataError("an infinite date or timestamp has no lexical form", "r2rml_iso")
+                + " END FROM (SELECT to_json(" + sql + ") #>> '{}' AS r2rml_iso) AS r2rml_t)";
     }
 
 

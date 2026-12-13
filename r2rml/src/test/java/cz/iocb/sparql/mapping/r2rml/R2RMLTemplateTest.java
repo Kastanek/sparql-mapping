@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,14 @@ class R2RMLTemplateTest
 
 
     @Test
+    void onlyAColumnFreeTemplateHasAConstantText() throws Exception
+    {
+        assertEquals(Optional.of("a{b}"), R2RMLTemplate.parse("a\\{b\\}").constantText());
+        assertEquals(Optional.empty(), R2RMLTemplate.parse("a{b}").constantText());
+    }
+
+
+    @Test
     void repeatedColumnIsUsedTwice() throws Exception
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{id}-{id}");
@@ -65,8 +74,10 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{created}");
 
-        assertEquals("(((to_json(\"created\") #>> '{}'))::varchar COLLATE \"C\")",
-                template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString());
+        String sql = template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString();
+
+        assertTrue(sql.contains("FROM (SELECT to_json(\"created\") #>> '{}' AS r2rml_iso)"), sql);
+        assertTrue(sql.endsWith("::varchar COLLATE \"C\")"), sql);
     }
 
 

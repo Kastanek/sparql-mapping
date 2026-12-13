@@ -2,6 +2,8 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
@@ -15,6 +17,7 @@ import cz.iocb.sparql.engine.mapping.classes.DateTimeInZoneClass;
 import cz.iocb.sparql.engine.mapping.classes.LangStringWithTagClass;
 import cz.iocb.sparql.engine.mapping.classes.LiteralClass;
 import cz.iocb.sparql.engine.mapping.classes.ResourceClass;
+import cz.iocb.sparql.engine.mapping.datatypes.Datatype;
 
 
 /**
@@ -50,6 +53,15 @@ final class LiteralClassPicker
 
 
     private static final String XSD = R2RMLVocab.XSD;
+
+    /**
+     * The lexical spaces checked by a pattern: the XSD datatypes the engine has no class for but whose lexical space
+     * R2RML's natural mappings use (section 10.2). The patterns are valid both in Java and in PostgreSQL.
+     */
+    private static final Map<String, Pattern> LEXICAL_PATTERNS = Map.of(
+            XSD + "hexBinary", Pattern.compile("^([0-9A-Fa-f]{2})*$"),
+            XSD + "time", Pattern.compile("^(([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?|24:00:00(\\.0+)?)"
+                    + "(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$"));
 
     private final ColumnTypeResolver columnTypes;
 
@@ -98,11 +110,45 @@ final class LiteralClassPicker
         if(castFunction != null)
             return convertedLiteral(source, sqlType, datatypeIri, castFunction);
 
+        rejectLanguageStringDatatype(datatypeIri);
+
+        return opaqueLiteral(checkedLexicalColumn(naturalLexicalColumn(source, sqlType), datatypeIri), datatypeIri);
+    }
+
+
+    /**
+     * Checks the literal of a template without column references, which the loader builds as a constant: it rejects
+     * what the template of a column would reject when it is loaded, and an ill-typed literal that the template of a
+     * column would report as a data error, which a constant would give for every row.
+     *
+     * @param datatype the engine datatype of {@code datatypeIri}, or null
+     * @param template the template, for the message
+     * @param lexical the lexical form
+     * @param datatypeIri the rr:datatype, or null
+     */
+    static void checkConstantTemplate(Datatype datatype, String template, String lexical, String datatypeIri)
+            throws R2RMLParseException
+    {
+        if(datatypeIri == null)
+            return;
+
+        rejectLanguageStringDatatype(datatypeIri);
+
+        Pattern pattern = LEXICAL_PATTERNS.get(datatypeIri);
+        boolean illTyped = pattern != null ? !pattern.matcher(lexical).matches()
+                : lexicalCastFunction(datatypeIri) != null && datatype != null && !datatype.isValidForm(lexical);
+
+        if(illTyped)
+            throw new R2RMLSyntaxException("rr:template '" + template + "' has no column references and generates "
+                    + "the ill-typed literal \"" + lexical + "\" of datatype <" + datatypeIri + ">");
+    }
+
+
+    private static void rejectLanguageStringDatatype(String datatypeIri) throws R2RMLUnsupportedException
+    {
         if(datatypeIri.equals(R2RMLVocab.RDF_LANG_STRING) || datatypeIri.equals(R2RMLVocab.RDF_DIR_LANG_STRING))
             throw new R2RMLUnsupportedException("rr:datatype <" + datatypeIri
                     + "> needs a language tag; use rr:language instead");
-
-        return opaqueLiteral(checkedLexicalColumn(naturalLexicalColumn(source, sqlType), datatypeIri), datatypeIri);
     }
 
 
@@ -153,18 +199,12 @@ final class LiteralClassPicker
      */
     private static Column checkedLexicalColumn(Column lexical, String datatypeIri)
     {
-        String pattern = switch(datatypeIri)
-        {
-            case XSD + "hexBinary" -> "^([0-9A-Fa-f]{2})*$";
-            case XSD + "time" -> "^(([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?|24:00:00(\\.0+)?)"
-                    + "(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?$";
-            default -> null;
-        };
+        Pattern pattern = LEXICAL_PATTERNS.get(datatypeIri);
 
         if(pattern == null)
             return lexical;
 
-        String checked = R2RMLSql.checkedLexical(R2RMLSql.sql(lexical), pattern, datatypeIri);
+        String checked = R2RMLSql.checkedLexical(R2RMLSql.sql(lexical), pattern.pattern(), datatypeIri);
 
         return R2RMLSql.varchar("(" + checked + ")");
     }

@@ -75,7 +75,17 @@ a query evaluates. `DataErrorIT` exercises both a failing scan and a successful
 lookup of a valid row in the same table. `ObjectLiteralIT` and the official
 cases `R2RMLTC0019b` and `R2RMLTC0020b` provide additional examples.
 The loader preserves the lexical form of unrecognized datatypes without
-validating their value spaces.
+validating their value spaces. An infinite date or timestamp in a string
+context (section 10.4) has no lexical form and raises a data error.
+
+A template without column references generates the same term for every row,
+so the loader builds it as a constant term and checks it when the mapping is
+loaded: an invalid IRI, or a literal that its `rr:datatype` makes ill-typed,
+is rejected with `R2RMLSyntaxException` (`SubjectMapIT`, `ObjectLiteralIT`).
+This is stricter than R2RML for an empty table, which would generate nothing
+and so no error. Checking such a template in SQL is not an option: the check
+has no row value, and PostgreSQL folds the constant failing branch into an
+error of every query, valid template or not.
 
 ### 4.4 Default Mappings
 
@@ -101,8 +111,10 @@ may be qualified by a schema, and that by a catalog; PostgreSQL can query the
 current database only, so a catalog must name it, and another catalog is
 rejected as unsupported. An unqualified name is resolved through the search
 path, as the effective query `SELECT * FROM name` resolves it, and the
-schema-qualified table it resolves to is used from then on. The same path reads
-tables and database views. `LogicalTableIT` and `DatabaseIntrospectionIT` cover
+schema-qualified table it resolves to is used from then on. The table takes
+the names the catalog stores, which PostgreSQL truncates to 63 bytes, as the
+engine finds its keys and collations by them. The same path reads tables and
+database views. `LogicalTableIT` and `DatabaseIntrospectionIT` cover
 these.
 
 ### 5.2 R2RML Views (`rr:sqlQuery`, `rr:sqlVersion`)
@@ -188,7 +200,8 @@ logical table.
 Templates support column references, escaped curly braces and backslashes in
 the text and in column names, SQL null, and IRI-safe UTF-8 percent-encoding of
 the substituted values. An unescaped curly brace or any other escape is
-rejected. The referenced columns are checked against the logical table.
+rejected. The referenced columns are checked against the logical table. A
+template without column references is a constant (section 4.3).
 
 ### 7.4 IRIs, Literals, Blank Nodes (`rr:termType`)
 
@@ -306,25 +319,32 @@ An override to the natural datatype keeps the natural mapping, and
 type stores natively (`smallint` to `xsd:short`, `integer` to `xsd:int`,
 `bigint` to `xsd:long`, `real` to `xsd:float`) uses the engine's class of that
 datatype. Any other override converts the natural lexical form: `'01'`
-overridden to `xsd:integer` is `"01"^^xsd:integer`. A literal of a built-in
-datatype is built in the engine's universal literal type, which keeps both its
-lexical form and its value, and an ill-typed one raises a data error
-(section 4.3). A literal of a datatype without an engine class keeps its
-lexical form and datatype IRI.
+overridden to `xsd:integer` is `"01"^^xsd:integer`. A literal of `xsd:boolean`,
+`xsd:decimal`, `xsd:integer` and its derived integer types, `xsd:float`,
+`xsd:double`, `xsd:date`, `xsd:dateTime` or `xsd:dayTimeDuration` is built in
+the engine's universal literal type, which keeps both its lexical form and its
+value, and an ill-typed one raises a data error (section 4.3). An `xsd:time` or
+`xsd:hexBinary` literal is checked against the lexical space of its datatype
+and raises a data error when it does not match. A literal of any other
+datatype, such as `xsd:gYear`, `xsd:anyURI` or a custom one, keeps its lexical
+form and datatype IRI without a check.
 
 ### 10.4 Non-String Columns in String Contexts
 
 IRI and literal templates, language-tagged literals, `xsd:string` overrides and
 blank-node column maps convert a value to its natural lexical form in the same
 way: a date or timestamp in the form of XML Schema (`2020-01-01T10:00:00`),
-whatever the `DateStyle` of the session; a zoned timestamp or time in UTC with
+whatever the `DateStyle` of the session, with the years before the common era
+of XML Schema 1.1, which the engine also uses (`0000` for 1 BC, `-0043` for
+44 BC); an infinite value is a data error; a zoned timestamp or time in UTC with
 `Z`; a boolean as `true` or `false`; the special floating-point values as
 `INF`, `-INF` and `NaN`; binary values in upper-case hexadecimal.
 
-The other conversions use PostgreSQL's text output, which assumes the defaults
-of two settings: `extra_float_digits` of at least 1 (since PostgreSQL 12, the
-shortest exact form of a floating-point number) and
-`standard_conforming_strings` on (since PostgreSQL 9.1).
+The other conversions use PostgreSQL's text output, which assumes the default
+`extra_float_digits` of at least 1 (since PostgreSQL 12, the shortest exact
+form of a floating-point number). String constants in the generated SQL are
+written as the engine writes them, so they do not depend on
+`standard_conforming_strings` (`DatabaseIntrospectionIT`).
 
 **Number formatting in string contexts.** PostgreSQL can render a double
 as `1e+20` where the canonical XSD spelling is `1.0E20`, and can retain a

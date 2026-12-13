@@ -14,6 +14,7 @@ import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.rdf.LangStringLiteral;
 import cz.iocb.sparql.engine.rdf.RdfTerm;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
 @DisplayName("Literal object maps")
@@ -475,5 +476,62 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
         assertEquals(List.of(literal("B"), literal("a"), literal("c")),
                 column(loadAndQuery(ttl, EX + "SELECT ?n WHERE { ?s ex:name ?n } ORDER BY ?n")));
         assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:name \"a\" }"), row("<http://ex/c/1>"));
+    }
+
+
+    @Test
+    @DisplayName("dates and timestamps before the common era have the negative years of XML Schema 1.1")
+    void datesBeforeTheCommonEraHaveNegativeYears() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT * FROM t.far_dates WHERE id = 1" ];
+                      rr:subjectMap [ rr:template "http://ex/d/{id}" ];
+                      rr:predicateObjectMap
+                          [ rr:predicate ex:d; rr:objectMap [ rr:column "d"; rr:datatype xsd:string ] ],
+                          [ rr:predicate ex:ts; rr:objectMap [ rr:template "{ts}"; rr:termType rr:Literal ] ],
+                          [ rr:predicate ex:tstz; rr:objectMap [ rr:column "tstz"; rr:datatype xsd:string ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?d ?ts ?tstz WHERE { ?s ex:d ?d; ex:ts ?ts; ex:tstz ?tstz }"),
+                row(literal("-0043-03-15"), literal("-0043-03-15T10:11:12"), literal("0000-01-01T10:11:12Z")));
+    }
+
+
+    @Test
+    @DisplayName("an infinite date has no lexical form and raises a data error")
+    void infiniteDateRaisesADataError() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT * FROM t.far_dates WHERE id = 2" ];
+                      rr:subjectMap [ rr:template "http://ex/d/{id}" ];
+                      rr:predicateObjectMap
+                          [ rr:predicate ex:d; rr:objectMap [ rr:column "d"; rr:datatype xsd:string ] ].
+                """;
+        SparqlDatabaseConfiguration config = load(ttl);
+
+        Exception ex = assertThrows(Exception.class, () -> terms(config, EX + "SELECT ?d WHERE { ?s ex:d ?d }"));
+        assertTrue(causeMessages(ex).contains("R2RML data error: an infinite date or timestamp has no lexical form"),
+                () -> "message: " + causeMessages(ex));
+    }
+
+
+    @Test
+    @DisplayName("a literal template without column references is a constant, also over an empty table")
+    void columnFreeLiteralTemplateIsAConstant() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Rows> rr:logicalTable [ rr:tableName "t.types" ];
+                        rr:subjectMap [ rr:template "http://ex/t/{id}" ];
+                        rr:predicateObjectMap [ rr:predicate ex:v;
+                            rr:objectMap [ rr:template "5"; rr:termType rr:Literal; rr:datatype xsd:integer ] ].
+                <#None> rr:logicalTable [ rr:tableName "t.empty" ];
+                        rr:subjectMap [ rr:constant ex:none ];
+                        rr:predicateObjectMap [ rr:predicate ex:v;
+                            rr:objectMap [ rr:template "x"; rr:termType rr:Literal; rr:datatype xsd:time ] ].
+                """;
+
+        assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
+        assertRows(loadAndQuery(ttl.substring(0, ttl.indexOf("<#None>")), EX + "SELECT ?s ?v WHERE { ?s ex:v ?v }"),
+                row("<http://ex/t/1>", "\"5\"" + INTEGER), row("<http://ex/t/2>", "\"5\"" + INTEGER));
     }
 }
