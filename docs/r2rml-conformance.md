@@ -1,542 +1,447 @@
-# R2RML Conformance Audit
-
-This document tracks the conformance of the R2RML processor in this repository
-with the [W3C R2RML Recommendation](https://www.w3.org/TR/r2rml/). Each normative
-section and subsection is audited independently. A parent section is conformant
-only when all of its normative subsections are conformant.
-
-Status symbols:
-
-- ✅ **Conformant** — reviewed against the implementation and supported by
-  adequate tests.
-- ⚠️ **Partial** — some requirements are supported, but an issue or limitation
-  remains.
-- ❌ **Non-conformant** — a valid R2RML construct or required behavior is not
-  supported.
-- ℹ️ **Informative or not applicable** — no processor requirement to audit.
-
-Sections 1–11, comprising the normative body of the Recommendation, have been
-systematically audited. Every issue the audit raised has since been either
-resolved or classified below with an explicit reason.
-
-## Why the remaining issues remain
-
-Each open issue carries one of these reasons.
-
-- **Engine-blocked** — the fix needs a primitive `repos/sparql` does not
-  provide. The engine is the supervisor's repository and is not modified by this
-  work, so these are recorded rather than fixed. Each one names the missing
-  primitive.
-- **Deliberate deviation** — the loader could conform, but doing so would cost
-  more than it gains: typically it would trade a SPARQL query capability the
-  engine provides for a lexical detail that leaves the RDF term value-equal.
-  Each one states the trade.
-
-## 1 Introduction — ℹ️ Informative or not applicable
-
-The section establishes the purpose and conceptual processing model of R2RML but
-contains no independently testable processor requirement. The loader and engine
-fit the described virtual-access model.
-
-### 1.1 Document Conventions — ℹ️ Informative or not applicable
-
-The namespace bindings and presentation conventions used by the Recommendation
-do not impose processor behavior.
-
-## 2 R2RML Overview and Example — ℹ️ Informative
-
-The entire section is explicitly informative. Its example mappings are useful
-test inputs but do not determine conformance.
-
-### 2.1 Example Input Database — ℹ️ Informative
-
-### 2.2 Desired RDF Output — ℹ️ Informative
-
-### 2.3 Example: Mapping a Simple Table — ℹ️ Informative
-
-### 2.4 Example: Computing a Property with an R2RML View — ℹ️ Informative
-
-The example uses `rr:sqlQuery`, which is a known unsupported construct recorded
-under Section 5.2.
-
-### 2.5 Example: Linking Two Tables — ℹ️ Informative
-
-### 2.6 Example: Many-to-Many Tables — ℹ️ Informative
-
-### 2.7 Example: Translating Database Type Codes to IRIs — ℹ️ Informative
-
-The example uses `rr:sqlQuery`, which is a known unsupported construct recorded
-under Section 5.2.
-
-## 3 Conformance — ❌ Non-conformant
-
-The implementation is an R2RML processor, but it cannot claim full W3C processor
-conformance while it rejects valid constructs such as `rr:sqlQuery` and dynamic
-predicate and graph maps, and while an invalid generated IRI is returned instead
-of raising a data error. It conforms to the base-table profile described
-throughout this document, which is a project scope rather than a W3C conformance
-class.
-
-## 4 R2RML Processors and Mapping Documents — ❌ Non-conformant
-
-The loader provides virtual access to the output dataset, requires a JDBC data
-source, validates that the processor base is an absolute IRI and applies the
-required simple-concatenation rule to relative generated IRIs. Logical-table
-metadata is now read through the same table identity that the generated SQL
-uses, and JDBC metadata patterns are escaped, so a mapping can no longer take a
-column's SQL type from an unrelated relation. Section 4 is nevertheless
-non-conformant because the data-error behavior in Section 4.3 is only partly
-implemented.
-
-### 4.1 Mapping Graphs and the R2RML Vocabulary — ✅ Conformant
-
-The parser reads the document into a Jena RDF graph and determines triples maps
-and other mapping components from their R2RML properties rather than from
-explicit `rdf:type` statements. Non-R2RML triples have no processing effect, and
-IRI- or blank-node-identified resources can be referenced and reused as mapping
-components. A triples map is recognised from any of its defining properties —
-`rr:logicalTable`, `rr:subjectMap`, `rr:subject`,
-`rr:predicateObjectMap` — so a structurally invalid triples map is reported
-rather than silently skipped. As required, an explicit
-`rdf:type rr:TriplesMap` declaration has no processing effect.
-
-### 4.2 RDF-based Turtle Syntax; Media Type — ✅ Conformant
-
-The loader accepts UTF-8 Turtle through Jena's Turtle parser, as recommended.
-The document base and the processor base are separate parameters of
-`R2RMLLoader.load`: the five-argument overload takes both, the shorter overloads
-use one value for both, and a further overload accepts an already parsed Jena
-`Model` alongside the processor base for callers that parse elsewhere.
-
-### 4.3 Data Errors — ❌ Non-conformant
-
-The Recommendation requires an operation that inspects or returns an invalid
-generated RDF term to abort and report an error. The loader avoids row-time
-datatype parsing by rejecting overrides that are not natively compatible with
-the source SQL type, but generated IRIs are still returned unchecked.
-
-**Open — invalid generated IRIs are returned without validation.**
-*Engine-blocked.* Column- and template-valued IRI maps can pass arbitrary
-strings to the engine, and `Result.next()` constructs an `IriNode` without
-checking IRI validity. An absolute IRI-valued column containing a space is
-therefore returned as an invalid RDF term instead of aborting the query. The
-engine exposes no way for a mapping to abort a result row, and validating every
-generated IRI in SQL would need an RFC 3987 grammar check on the engine's
-hottest path. Note that this is reachable only through `rr:column` with term
-type `rr:IRI` and through the fixed text of a template: template substitutions
-are already percent-encoded to be IRI-safe under Section 7.3.
-
-**Deliberately unsupported — lexical datatype conversion.** Column- and
-template-valued overrides are accepted only for the natural datatype,
-`xsd:string`, or a built-in datatype whose native PostgreSQL storage matches the
-source. Cases such as varchar/`xsd:integer`, numeric/`xsd:integer`, and
-timestamp/`xsd:date` fail while the mapping is loaded. This prevents corrupt
-literals but does not implement the Recommendation's required per-row data-error
-behavior for those otherwise valid mappings.
-
-### 4.4 Default Mappings — ℹ️ Not applicable
-
-The processor does not include a default mapping generator. Such a generator is
-optional, so the Direct Graph and duplicate-row documentation requirements do
-not apply.
-
-## 5 Defining Logical Tables — ❌ Non-conformant
-
-The translator can execute logical tables backed by database tables and views,
-but it cannot execute query-backed R2RML views. Column references in supported
-logical tables are parsed as Core SQL identifiers — including the non-spacing
-marks, spacing combining marks, connector punctuation and formatting characters
-the standard permits after the first character — and checked against JDBC
-metadata before the engine configuration is returned. PostgreSQL regular
-identifiers are folded to lowercase while delimited identifiers preserve their
-spelling, so `BOOK` and `"BOOK"` no longer select the same relation.
-
-### 5.1 Base Tables and SQL Views (`rr:tableName`) — ⚠️ Partial
-
-The parser enforces exactly one literal `rr:tableName`, supports regular and
-delimited identifiers, and accepts both one-part and `schema.table` names. The
-loader verifies that the referenced relation and its mapped columns exist, and
-the same engine path can query JDBC tables and database views.
-
-An unqualified name is resolved only in the connection's default schema, as
-R2RML specifies, and that resolved, schema-qualified identity is used for
-everything afterwards: the loader's own column-type lookups, the engine's
-`DatabaseSchema` nullability and key metadata, and the generated SQL. A
-same-named table that exists only in another schema is therefore absent, not
-adopted merely because it is the sole metadata match. `LogicalTableIT` covers a
-database view, a one-part name resolved in the default schema, a name present
-only outside it, and a mapping that must not take columns from another schema.
-
-**Open — catalog-qualified table names are rejected.** *Engine-blocked.* R2RML
-permits `catalog.schema.table`, but the engine's `Table` type stores only an
-optional schema and a table name, and its SQL rendering has nowhere to put a
-catalog. Supporting the three-part form requires catalog-aware table identity in
-the engine.
-
-### 5.2 R2RML Views (`rr:sqlQuery`, `rr:sqlVersion`) — ❌ Non-conformant
-
-`rr:sqlVersion` is now represented faithfully: it is repeatable, every value must
-be an IRI, and all of the identifiers are retained on the parsed
-`LogicalTable.SqlQuery`.
-
-**Open — all query-backed logical tables are rejected.** *Engine-blocked.* The
-parser captures an `rr:sqlQuery`, but the translator can represent a row source
-only as a physical `Table` identified by schema and name. Supporting R2RML views
-requires a derived-query row-source primitive in the engine, with SQL aliasing
-and result-column metadata including duplicate-column detection, plus
-conservative handling of the optimizer rules that currently depend on catalogued
-primary and foreign keys. The loader rejects such a mapping with an explicit
-unsupported-construct error rather than dropping it.
-
-## 6 Mapping Logical Tables to RDF with Triples Maps — ❌ Non-conformant
-
-The parser enforces exactly one resource-valued `rr:logicalTable` and exactly one
-subject map, accepting either `rr:subjectMap` or its `rr:subject` shortcut. It
-accepts zero or more resource-valued predicate-object maps and validates that
-columns referenced by every supported subject, object and join map exist in the
-appropriate logical table. A triples map that omits its logical table is
-reported as malformed R2RML instead of loading silently and contributing
-nothing. Section 6 is nevertheless non-conformant because Section 6.3 cannot
-execute non-constant predicate maps.
-
-### 6.1 Creating Resources with Subject Maps — ✅ Conformant
-
-Subject maps are parsed as term maps and used as the shared subject of the
-triples emitted for each logical-table row. The verbose `rr:subjectMap` form and
-constant `rr:subject` shortcut are both supported; detailed term-generation
-behavior is audited separately in Section 7.
-
-### 6.2 Typing Resources (`rr:class`) — ✅ Conformant
-
-The parser accepts any number of IRI-valued `rr:class` properties and rejects
-non-IRI values. The translator emits an `rdf:type` triple for every generated
-subject and every declared class, including multiple classes and blank-node
-subjects; integration tests also verify that these triples inherit the subject
-map's target graphs.
-
-### 6.3 Creating Properties and Values with Predicate-Object Maps — ❌ Non-conformant
-
-Constant predicate maps, term-valued object maps, referencing object maps and
-their shortcut forms are supported. Multiple predicate and object maps are
-combined as a full cross product, with end-to-end coverage. A column- or
-template-valued predicate map is now reported as an unsupported construct rather
-than as malformed R2RML, which is the accurate report for valid R2RML this
-processor cannot execute.
-
-**Open — column- and template-valued predicate maps are rejected.**
-*Engine-blocked.* A predicate map is a general term map and may generate its IRI
-from `rr:column` or `rr:template`, but every `addQuadMapping` overload types the
-predicate position as `ConstantIriMapping`. Supporting row-dependent predicates
-requires the engine to accept a general `NodeMapping` there.
-
-## 7 Creating RDF Terms with Term Maps — ❌ Non-conformant
-
-For supported subject and object maps, the parser enforces exactly one of
-`rr:constant`, `rr:column` and `rr:template`, and the translator implements
-constant, column and template term generation. Term maps are still not supported
-uniformly in all four positions, and the data-error requirement of Section 4.3
-remains open for IRIs.
-
-### 7.1 Constant RDF Terms (`rr:constant`) — ⚠️ Partial
-
-The parser enforces exactly one constant value, requires an IRI for subject,
-predicate and graph maps, permits an IRI or literal for object maps, and treats
-the four constant shortcut properties like their verbose forms. An
-`rr:termType` annotation on a constant map is correctly ignored. A constant
-literal whose datatype the engine has no built-in class for — `"2000"^^xsd:gYear`
-is the audit's original example — is now carried by a varchar-backed
-`UserLiteralClass` and returned with its lexical form and datatype IRI intact.
-
-**Open — constants using a built-in datatype are canonicalized.** *Deliberate
-deviation.* For the datatypes the engine does have a class for, the loader parses
-the lexical form into a Java value and the constant mapping serializes it back,
-so `"01"^^xsd:integer` comes back as `"1"^^xsd:integer` — value-equal, but not
-the exact term the mapping named. Routing these through `UserLiteralClass` too
-would preserve the spelling but reduce them to equality-only terms, losing the
-ordering and arithmetic SPARQL gets from the engine's native numeric and date
-classes. The spelling is the smaller loss.
-
-### 7.2 From a Column (`rr:column`) — ⚠️ Partial
-
-Column-valued subject and object maps are supported, their single `rr:column`
-value is parsed as a column name, and the loader verifies the referenced column
-against the logical table.
-
-**Open — column-valued predicate maps are rejected.** *Engine-blocked.* Same
-constant-predicate limitation as Section 6.3.
-
-**Open — column-valued graph maps are rejected.** *Engine-blocked.* Same
-constant-graph limitation as Section 9.
-
-### 7.3 From a Template (`rr:template`) — ⚠️ Partial
-
-Template-valued subject and object maps support column placeholders, escaped
-braces and backslashes, null propagation and IRI-safe UTF-8 percent-encoding of
-substituted values. Referenced placeholders are validated against the logical
-table.
-
-**Open — template-valued predicate maps are rejected.** *Engine-blocked.* Same
-constant-predicate limitation as Sections 6.3 and 7.2.
-
-**Open — template-valued graph maps are rejected.** *Engine-blocked.* Same
-constant-graph limitation as Sections 7.2 and 9.
-
-### 7.4 IRIs, Literals, Blank Nodes (`rr:termType`) — ⚠️ Partial
-
-The parser validates the permitted term types for subject and object positions,
-implements the object-map defaulting rules for columns, language tags and
-datatypes, and derives constant-map term kinds directly from `rr:constant`.
-IRI, blank-node and literal generation are covered end to end for the supported
-term-map positions.
-
-**Open — invalid IRI-valued term maps do not cause data errors.**
-*Engine-blocked.* Same missing runtime validation described in Section 4.3.
-
-### 7.5 Language Tags (`rr:language`) — ✅ Conformant
-
-The parser restricts `rr:language` to literal term maps, enforces its
-cardinality and mutual exclusion with `rr:datatype`, validates the value as a
-well-formed BCP 47 language tag through Jena's `LangTagX`, and the result path
-emits language-tagged literals.
-
-### 7.6 Typed Literals (`rr:datatype`) — ⚠️ Partial
-
-The parser permits at most one IRI-valued `rr:datatype` and restricts it to
-literal term maps without a language tag. Typed constant literals accept any
-datatype IRI. Dynamic column and template maps are narrower: natural datatypes,
-`xsd:string`, and built-in datatypes with matching native PostgreSQL storage are
-accepted; conversions and custom datatype IRIs are rejected. Thus the syntax is
-covered but the full dynamic semantics required by Section 10.3 are not.
-
-### 7.7 Inverse Expressions (`rr:inverseExpression`) — ✅ Conformant
-
-An inverse expression is an optional optimization hint that cannot change the
-generated RDF dataset, so a processor stays conformant by ignoring it. The
-loader validates it — a literal value, non-empty, and only on a column- or
-template-valued term map, as R2RML requires — and then drops it. Exploiting the
-hint would require term-map-local, safely parameterized SQL predicate templates
-instead of the fixed inverse functions the engine attaches to IRI classes; that
-is an optimization, not a conformance requirement.
-
-## 8 Foreign Key Relationships among Logical Tables — ⚠️ Partial
-
-The parser enforces exactly one resource-valued `rr:parentTriplesMap`, accepts
-one or more resource-valued `rr:joinCondition` properties, and enforces exactly
-one literal `rr:child` and `rr:parent` per condition. The loader resolves the
-parent triples map, validates child and parent columns against their respective
-logical tables, and reuses the parent subject mapping as the generated object.
-Single-column, composite, explicit self-joins and same-logical-table references
-without a join condition work end to end, including SQL null semantics. Join
-columns are parsed with the full Core SQL identifier grammar.
-
-**Open — non-1:1 joins can expose duplicate RDF triples.** *Engine-blocked.*
-Section 8 explicitly does not restrict referencing object maps to 1:1 joins, but
-the engine exposes the matching rows of a `JoinTableQuadMapping` without
-collapsing equal subject-predicate-object results. A focused probe where two
-matching parent rows generated the same parent subject returned five
-basic-graph-pattern solutions for three distinct RDF triples. Eliminating them
-requires a distinct step at the mapping boundary inside the engine's query
-translator; see Section 11.1.
-
-**Open — joins involving an R2RML view are unsupported.** *Engine-blocked.*
-Either logical table may be query-backed, and Section 8 defines the join over
-their effective SQL queries. The `rr:sqlQuery` limitation of Section 5.2
-prevents all such referencing object maps.
-
-## 9 Assigning Triples to Named Graphs — ❌ Non-conformant
-
-Constant graph maps are supported on subject maps and predicate-object maps in
-both verbose and shortcut forms. A mapping without graph maps targets the
-default graph; subject and predicate-object graph sets are combined; the
-special `rr:defaultGraph` IRI works alongside named graphs; duplicate graph
-declarations are collapsed; and class triples inherit only the subject map's
-graphs. A graph map attached to an object map is now rejected as malformed
-R2RML — R2RML associates graph maps only with subject maps and predicate-object
-maps — rather than mislabelled as an unsupported construct.
-
-**Open — column- and template-valued graph maps are rejected.**
-*Engine-blocked.* R2RML permits a graph map to select a graph IRI per row,
-including the Section 9 job-title example, but every `addQuadMapping` overload
-types the graph position as `ConstantIriMapping`. Supporting them requires a
-general graph `NodeMapping` in the engine and runtime named-graph selection in
-the SPARQL-to-SQL path; the loader rejects the mapping explicitly meanwhile.
-
-### 9.1 Scope of Blank Nodes — ❌ Non-conformant
-
-**Open — generated blank-node identity is shared across target graphs.**
-*Engine-blocked.* The same blank-node mapping is reused for every constant
-target graph, and its result identity contains the term-map value and engine
-blank-node class but no graph identity. A focused query using `sameTerm`
-therefore matched the subjects generated from one row into two different named
-graphs, where R2RML requires distinct nodes. Scoping them needs the graph to
-participate in blank-node identity inside the engine's blank-node classes.
-
-## 10 Datatype Conversions — ⚠️ Partial
-
-The PostgreSQL path implements natural mappings for integer, decimal,
-floating-point, boolean, date and timestamp values, including the required
-integer datatype unification, lowercase booleans and timestamp `T` separator.
-Datatype overrides follow the specified lexical-preservation and data-error
-behavior. The section remains partial because the natural-mapping table is
-still incomplete.
-
-### 10.1 Introduction — ℹ️ Informative
-
-### 10.2 Natural Mapping of SQL Values — ❌ Non-conformant
-
-**Open — character and fallback values are emitted as `xsd:string` typed
-literals.** *Engine-blocked.* `LiteralClassPicker` maps character types and all
-unrecognized SQL types to `BuiltinClasses.xsdString`, and `Result` constructs an
-explicitly typed literal. The 2012 Recommendation instead requires an untagged
-plain literal both for character strings and for the cast-to-string fallback.
-The engine has no plain-literal term form distinct from `xsd:string`. RDF 1.1
-later made simple literals equivalent to `xsd:string`, so the terms are equal
-under current RDF semantics even though the spelling differs from R2RML 1.0.
-
-**Open — the binary natural mapping is absent.** *Engine-blocked.* Neither the
-loader nor the engine provides a native `xsd:hexBinary` literal class or
-natural lexical transformation, so PostgreSQL `bytea` falls through to the
-`xsd:string` path. An explicit `xsd:hexBinary` override is still validated
-under Section 10.3.
-
-**Open — SQL time values are unsupported.** *Engine-blocked.* R2RML maps SQL
-`TIME` to `xsd:time`, but the engine has no native `xsd:time` literal class.
-The loader therefore rejects PostgreSQL `time` and `timetz` columns instead of
-exposing a wrong natural mapping. An explicit `xsd:time` override on a dynamic
-string-valued term map is also rejected because the engine has no native class.
-
-### 10.3 Datatype-override Mapping of SQL Values — ⚠️ Partial
-
-The natural datatype and `xsd:string` paths behave as specified; for example, a
-timestamp overridden to `xsd:string` keeps the natural `T` separator. Native
-storage pairs such as `int4`/`xsd:int`, `int8`/`xsd:long`,
-`numeric`/`xsd:decimal`, and `float4`/`xsd:float` are also supported directly.
-All overrides requiring lexical conversion or validation are rejected while
-loading the mapping. Consequently varchar/`xsd:integer`,
-numeric/`xsd:integer`, timestamp/`xsd:date`, custom dynamic datatypes, and typed
-literal templates are valid R2RML constructs outside this implementation's
-supported subset.
-
-### 10.4 Non-String Columns in String Contexts — ⚠️ Partial
-
-The subsection's preference for canonical forms is explicitly not strict. IRI
-maps, templates, language-tagged literals, `xsd:string` overrides and
-blank-node column maps all share one natural-lexical-form conversion, which now
-covers the types whose PostgreSQL rendering differs from the XSD lexical form:
-unzoned timestamps (`T` separator), zoned timestamps (normalised to UTC with a
-`Z` offset instead of PostgreSQL's `+02`), booleans (`true`/`false` instead of
-`t`/`f`) and the special floating-point values (`INF`, `-INF`, `NaN`).
-
-**Open — floating-point exponents keep PostgreSQL's spelling.** *Deliberate
-deviation.* A `float8` renders as `1e+20` where the canonical `xsd:double`
-lexical form is `1.0E20`. This subsection states the canonical form as a
-preference rather than a requirement, and a full canonicalization would mean
-reimplementing XSD double formatting in SQL.
-
-### 10.5 Summary of XSD Lexical Forms — ℹ️ Informative
-
-## 11 The Output Dataset — ❌ Non-conformant
-
-For the supported base-table subset, only tables and columns referenced by the
-loaded mapping contribute triples, and the loader does not add unrelated
-application data to the R2RML output dataset. The dataset is nevertheless not
-conformant because its graph registry can expose graphs that contain no
-generated triples, and the two generation algorithms below are incomplete.
-
-**Open — constant named graphs are registered before any triple is generated.**
-*Engine-blocked.* Loading a quad mapping immediately adds its constant graph IRI
-to the engine's graph registry, so the graph can be enumerated even when the
-logical table is empty or every candidate triple is suppressed by a null term.
-R2RML cannot generate an empty named graph. Deriving graph availability from
-generated triples means making the engine's graph enumeration query the mappings
-rather than read a registry populated at load time.
-
-### 11.1 The Generated RDF Triples of a Triples Map — ❌ Non-conformant
-
-Within its supported subset, the translator implements the required
-predicate-map/object-map cross product, emits `rdf:type` triples for every
-subject class, combines subject-map and predicate-object-map graph targets, and
-uses the parent subject map for referencing object maps. SQL null filters also
-abort triples whose supported subject, predicate or object term is empty.
-
-**Open — equal generated triples retain SQL bag multiplicity.**
-*Engine-blocked.* The query translator combines applicable mapping branches with
-`UNION ALL` and applies no final RDF-term-level distinct operation, so duplicate
-source rows, overlapping triples maps and non-1:1 joins expose repeated
-basic-graph-pattern solutions for one RDF triple. The focused join probe in
-Section 8 demonstrates it.
-
-**Open — query-backed row generation is unavailable.** *Engine-blocked.* Same
-`rr:sqlQuery` limitation as Section 5.2.
-
-**Open — row-dependent predicates are omitted from the cross product.**
-*Engine-blocked.* Same constant-predicate limitation as Section 6.3.
-
-**Open — row-dependent target graphs cannot be generated.** *Engine-blocked.*
-Same constant-graph limitation as Section 9.
-
-**Open — blank nodes are not scoped independently to each target graph.**
-*Engine-blocked.* Same limitation as Section 9.1.
-
-### 11.2 The Generated RDF Term of a Term Map — ❌ Non-conformant
-
-Supported constant IRI and language-tagged literal maps return their declared
-terms. Supported column and template maps propagate SQL null to an empty term;
-IRI templates percent-encode substituted values; relative IRI strings receive
-the processor base IRI; and literals use the natural or requested datatype path.
-
-Blank-node generation now follows the algorithm's identity rule: every
-column-valued blank-node map goes through one string-backed class over the
-value's natural lexical form. Previously integer columns were routed to an
-`int4`-backed class, which made integer `42` and character `"42"` distinct nodes
-despite equal lexical forms, did not fit a `bigint` value at all, and left every
-other non-character type uncast and failing at query time.
-
-**Open — invalid generated IRIs do not cause a data error.** *Engine-blocked.*
-Same as Section 4.3.
-
-**Open — constant typed literals with a built-in datatype are canonicalized.**
-*Deliberate deviation.* Same as Section 7.1.
-
-**Open — natural literal generation inherits the incomplete Section 10.2
-mapping.** *Engine-blocked.* Character and fallback values are represented as
-explicitly `xsd:string`-typed terms rather than plain literals, binary values do
-not produce `xsd:hexBinary`, and SQL time values cannot produce `xsd:time`.
-
-## Appendices — ℹ️ Informative or not applicable
-
-Appendices A, B and D are informative, and Appendix C contains references rather
-than processor requirements.
-
-## Verification status
-
-`mvn verify` runs 116 unit tests (Surefire, no Docker), 92 focused
-PostgreSQL-backed integration tests, and the official W3C harness (one manifest
-integrity check plus 63 R2RML cases, of which 24 known gaps are skipped in
-regular mode). The database-backed tests share one pgsparql Testcontainer. The
-cases supporting this audit's conclusions are:
+# R2RML implementation coverage
+
+This document follows the [R2RML Recommendation](https://www.w3.org/TR/r2rml/).
+It describes the loader's behavior on PostgreSQL, the assumptions behind it
+and tests for individual rules. The [W3C test report](w3c-r2rml-test-suite.md)
+records the observed outcomes. Neither the finite test suite nor this review
+establishes complete processor conformance.
+
+## Scope at a glance
+
+| Sections | Evidence | Limits |
+|---|---|---|
+| 3–4 · processor and input | Turtle parsing, base IRIs, mapping checks, query-time errors | No standalone data validator or default mapping generator |
+| 5 · logical tables | Database metadata, view preparation, quoted names and collation tests | Only the connected PostgreSQL database and SQL it accepts |
+| 6–7 · triples and terms | Parser, template, IRI and literal tests | Registry snapshot, dialect allowlist and limited inverse-expression checks |
+| 8–9 · references and graphs | Single and composite joins, same-row references, named graphs and blank-node identity | Same-query matching does not infer general SQL equivalence |
+| 10 · conversion | Natural, native, lexical and opaque mappings | Unknown lexical spaces and PostgreSQL number formatting |
+| 11 · output | Dataset comparison plus overlap, projection and count tests | Query rewrites and optimizer behavior are tested on selected inputs |
+
+## 1 Introduction
+
+The loader builds an engine configuration for virtual access to the
+output dataset. The engine translates queries over the mapping into SQL
+against the live database.
+
+## 2 R2RML Overview and Example
+
+The examples of the section are served by
+[`r2rml-mapping-example`](https://github.com/Kastanek/r2rml-mapping-example/tree/5d161338cbd0beefed05038e375aecc328b8c87c),
+including the R2RML views of sections 2.4 and 2.7.
+
+## 3 Conformance evidence
+
+The loader provides virtual access through the IDSM SPARQL engine. All 63
+archived R2RML cases passed on the versions in the test report. These cases
+exercise whole-dataset reads, mapping rejection or data errors. Focused
+integration tests additionally exercise bound terms, joins and aggregates.
+A passing result for a fixture covers the outcome the harness checked.
+
+## 4 R2RML Processors and Mapping Documents
+
+The loader requires a JDBC data source, checks that the processor base is an
+absolute IRI, and applies the simple-concatenation rule to relative generated
+IRIs.
+
+### 4.1 Mapping Graphs and the R2RML Vocabulary
+
+The parser finds mapping components in a Jena RDF graph by their R2RML
+properties. It does not require `rdf:type` statements. Unrelated metadata
+is ignored. Components identified by IRIs or blank nodes can be
+referenced and reused. A triples map is recognised by any of its defining
+properties (`rr:logicalTable`, `rr:subjectMap`, `rr:subject`,
+`rr:predicateObjectMap`), so an incomplete one is reported rather than skipped.
+The parser does not modify the mapping graph it is given.
+
+### 4.2 RDF-based Turtle Syntax; Media Type
+
+The loader reads UTF-8 Turtle with Jena's parser. The document base and the
+processor base are separate parameters of `R2RMLLoader.load`; another overload
+takes a parsed Jena `Model`.
+
+### 4.3 Data Errors
+
+The loader generates SQL for data-dependent checks. For an IRI, the general
+path checks the candidate as an absolute IRI and tries the processor base
+concatenated with it if that fails. A malformed port can thus become valid
+path text. A scheme prefix alone does not establish validity. When both
+candidates fail, the error message identifies the input value. The integer
+optimization excludes substitutions in an authority or an incomplete percent
+escape. `DataErrorIT` covers both cases.
+
+For recognized override datatypes a failed lexical conversion raises an
+error when the expression is evaluated. PostgreSQL determines which expressions
+a query evaluates. `DataErrorIT` exercises both a failing scan and a successful
+lookup of a valid row in the same table. `ObjectLiteralIT` and the official
+cases `R2RMLTC0019b` and `R2RMLTC0020b` provide additional examples.
+The loader preserves the lexical form of unrecognized datatypes without
+validating their value spaces. An infinite date or timestamp in a string
+context (section 10.4) has no lexical form and raises a data error.
+
+A template without column references generates the same term for every row,
+so the loader builds it as a constant term and checks it when the mapping is
+loaded: an invalid IRI, or a literal that its `rr:datatype` makes ill-typed,
+is rejected with `R2RMLSyntaxException` (`SubjectMapIT`, `ObjectLiteralIT`).
+This is stricter than R2RML for an empty table, which would generate nothing
+and so no error. Checking such a template in SQL is not an option: the check
+has no row value, and PostgreSQL folds the constant failing branch into an
+error of every query, valid template or not.
+
+### 4.4 Default Mappings
+
+The loader has no default mapping generator, which is optional.
+
+## 5 Defining Logical Tables
+
+A logical table is a base table, a SQL view or an R2RML view. Column names are
+parsed as SQL identifiers and checked against the columns of the table, or of
+the query of an R2RML view, when the mapping is loaded. PostgreSQL
+folds the ASCII letters of a regular identifier to lower case, so the loader
+does too; a delimited identifier keeps its spelling.
+
+The loader reads a column's type from the metadata of a query over the table,
+so a column of a domain has the type of the domain's base type, and a column
+declared `serial`, `bigserial` or `smallserial` (or as an identity) has its
+integer type. A join condition compares a column of a domain by its declared
+type, as the engine knows it, and an integer IRI template casts it to the base
+type.
+
+### 5.1 Base Tables and SQL Views (`rr:tableName`)
+
+The parser requires exactly one literal `rr:tableName` that is not empty. A name
+may be qualified by a schema, and that by a catalog; PostgreSQL can query the
+current database only, so a catalog must name it, and another catalog is
+rejected as unsupported. An unqualified name is resolved through the search
+path, as the effective query `SELECT * FROM name` resolves it, and the
+schema-qualified table it resolves to is used from then on. The table takes
+the names the catalog stores, which PostgreSQL truncates to 63 bytes, as the
+engine finds its keys and collations by them. The same path reads tables and
+database views. `LogicalTableIT` and `DatabaseIntrospectionIT` cover
+these.
+
+### 5.2 R2RML Views (`rr:sqlQuery`, `rr:sqlVersion`)
+
+The loader strips surrounding whitespace and trailing semicolons, runs the
+view as a subquery with `LIMIT 0` and reads its result metadata. This catches
+SQL errors, duplicate labels and PostgreSQL's unnamed expression label
+`?column?`. Assign explicit aliases to computed columns. The loader and the
+engine use plain JDBC statements, so the driver does not take a `?` for a
+parameter: JSONB operators such as `data ? 'key'` and question marks in quoted
+names work (`DatabaseIntrospectionIT`, `SqlQueryIT`).
+
+View joins use the query's collation. Character values read as RDF terms
+use the code-point collation. `SqlQueryIT` tests both ordering and a join
+between views whose keys compare equal under a case-insensitive ICU collation.
+The loader assumes no keys for a view.
+
+The repeatable `rr:sqlVersion` must be an IRI. The loader accepts `rr:SQL2008`
+and a fixed list in `R2RMLVocab` based on the working group's non-normative
+[list of identifiers](https://www.w3.org/2001/sw/wiki/RDB2RDF/SQL_Version_IRIs).
+This policy rejects `rr:SQL1979` in `R2RMLTC0003a`. Accepting an identifier
+does not translate SQL between dialects. PostgreSQL must accept the query.
+
+The engine executes view SQL as part of queries that read the view. Treat
+mappings as trusted configuration and restrict database privileges accordingly.
+
+## 6 Mapping Logical Tables to RDF with Triples Maps
+
+The parser requires exactly one resource-valued `rr:logicalTable` and exactly
+one subject map, given by `rr:subjectMap` or the `rr:subject` shortcut, and
+accepts any number of predicate-object maps. The columns that the subject,
+predicate, object, graph and join maps reference are checked against the
+logical tables they belong to.
+
+### 6.1 Creating Resources with Subject Maps
+
+A subject map is a term map whose term is the subject of every triple generated
+from a row. Both `rr:subjectMap` and the `rr:subject` shortcut are supported.
+
+### 6.2 Typing Resources (`rr:class`)
+
+The parser accepts any number of IRI-valued `rr:class` properties. Every
+generated subject gets an `rdf:type` triple for each class, in the graphs of the
+subject map.
+
+### 6.3 Creating Properties and Values with Predicate-Object Maps
+
+Predicate maps are term maps generating IRIs: a constant (also the
+`rr:predicate` shortcut), a column or a template; one that states another term
+type is rejected. Object maps generate terms or reference another triples map,
+also through shortcuts, and the predicate and object maps of a predicate-object
+map combine as a cross product. The predicate of a referencing object map is
+generated from the child row. `RowDependentTermMapIT` covers template- and
+column-valued predicate maps, also on joins.
+
+## 7 Creating RDF Terms with Term Maps
+
+Every term map has exactly one of `rr:constant`, `rr:column` and `rr:template`,
+and each of them is supported in all four positions.
+
+### 7.1 Constant RDF Terms (`rr:constant`)
+
+A constant must be an IRI in subject, predicate and graph maps, and an IRI or a
+literal in object maps; the shortcut properties are read as the constant maps
+they abbreviate. An `rr:termType` of a constant map is ignored.
+A constant map has no term type under [§7.4](https://www.w3.org/TR/r2rml/#termtype).
+It therefore cannot be datatypeable. [§7.6](https://www.w3.org/TR/r2rml/#typed-literals)
+prohibits a separate `rr:datatype` even if it matches the literal's datatype.
+The parser also rejects a separate `rr:language`. Put the datatype or language
+directly on the RDF literal.
+
+For example, the constant `"01"^^xsd:integer` retains its lexical form
+`"01"` and compares numerically as 1. Literals of unknown datatypes
+retain their lexical form and datatype IRI.
+
+### 7.2 From a Column (`rr:column`)
+
+The value of `rr:column` is parsed as a column name and checked against the
+logical table.
+
+### 7.3 From a Template (`rr:template`)
+
+Templates support column references, escaped curly braces and backslashes in
+the text and in column names, SQL null, and IRI-safe UTF-8 percent-encoding of
+the substituted values. An unescaped curly brace or any other escape is
+rejected. The referenced columns are checked against the logical table. A
+template without column references is a constant (section 4.3).
+
+### 7.4 IRIs, Literals, Blank Nodes (`rr:termType`)
+
+The parser checks the term types allowed in each position, applies the default
+term type of object maps (a literal for a column, a language tag or a datatype),
+and takes the term type of a constant from the constant. Section 4.3 describes
+the query-time checks for generated IRIs.
+
+### 7.5 Language Tags (`rr:language`)
+
+Only a literal-valued column or template map can specify `rr:language`.
+The parser rejects multiple values and combinations with `rr:datatype`.
+Jena checks syntax. `LanguageTags` checks subtags against the bundled
+[IANA registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
+snapshot of 2026-11-30, rejects duplicate variants and extension singletons,
+and recognizes private-use and grandfathered tags. The language tag of a
+constant literal is checked the same way. The engine stores tags in lower case. `R2RMLParserTest` includes `zz`, `english`, private-use ranges
+and a repeated variant.
+
+The snapshot contains lowercase `Subtag` or `Tag` entries grouped by `Type`,
+with private-use ranges expanded. New registrations require a snapshot
+update. The loader does not validate extension-specific vocabularies or
+enforce the registry's subtag prefix recommendations.
+
+### 7.6 Typed Literals (`rr:datatype`)
+
+At most one IRI-valued `rr:datatype` is allowed, on a literal term map without a
+language tag. Any datatype IRI is accepted for column and template maps, except
+`rdf:langString` and `rdf:dirLangString`, which need a language tag and are
+rejected as unsupported in favour of `rr:language`. Section 10.3 describes the
+generated values.
+
+### 7.7 Inverse Expressions (`rr:inverseExpression`)
+
+An inverse expression is a hint that cannot change the output dataset, so a
+processor may ignore it. The loader checks that it is a non-empty literal on a
+column- or template-valued term map, then ignores it. The loader does not
+check the SQL expression, its column references or whether it inverts the term map.
+
+## 8 Foreign Key Relationships among Logical Tables
+
+A referencing object map has exactly one resource-valued `rr:parentTriplesMap`
+and any number of `rr:joinCondition`s, each with exactly one literal `rr:child`
+and `rr:parent`. The child and parent columns are checked against their logical
+tables, and the subject map of the parent generates the object. Single-column,
+composite and self joins work, as does a reference without a join condition
+between triples maps of the same logical table, and either logical table may be
+an R2RML view. SQL null never joins. Join conditions compare the plain columns
+of base tables, so they can use indexes.
+
+A table and a view whose SQL equals the table's effective query can share a
+row without an explicit join. `SqlQueryIT` checks references in both directions.
+For explicit joins, the loader uses a direct engine join when key information
+is sufficient and each pair of join columns has the same SQL type.
+Otherwise it projects the terms of the joined rows before
+removing duplicates. See section 11.1.
+
+## 9 Assigning Triples to Named Graphs
+
+Graph maps are term maps on subject maps and predicate-object maps, given in
+full or by the `rr:graph` shortcut: constants, and columns or templates that
+generate a graph IRI per row. A mapping without graph maps generates into the
+default graph; the graphs of a subject map and of a predicate-object map are
+combined; `rr:defaultGraph`, also when a row-dependent graph map generates it,
+is the default graph; repeated graph maps are collapsed; and `rdf:type` triples
+go to the graphs of the subject map only. A graph map on an object-only resource is rejected.
+A resource used in both subject and object roles can carry a graph for its
+subject role. `RowDependentTermMapIT` and `GraphMapIT` exercise these paths.
+The official case `R2RMLTC0008a` uses a template-valued graph map.
+
+### 9.1 Scope of Blank Nodes
+
+The default graph has its own blank-node segment. Named graphs share
+another segment, with each value prefixed by the graph IRI and a space.
+A constant graph and a generated graph that name the same IRI therefore
+use the same representation. A join that needs a child graph and a parent
+blank-node value projects both in a virtual table before applying the scope.
+`RdfSetSemanticsIT` and `RowDependentTermMapIT` exercise these paths.
+
+## 10 Datatype Conversions
+
+The loader implements the natural mappings, the datatype-override mappings and
+the natural lexical forms in string contexts for PostgreSQL.
+
+### 10.1 Introduction
+
+### 10.2 Natural Mapping of SQL Values
+
+| SQL type | RDF |
+|---|---|
+| `smallint`, `integer`, `bigint` (also `serial` and identity columns) | `xsd:integer` |
+| `numeric` | `xsd:decimal` |
+| `real`, `double precision` | `xsd:double`; a `real` widens through its shortest text form, so `90.31` stays `9.031E1` rather than `9.030999755859375E1` |
+| `boolean` | `xsd:boolean` |
+| `date` | `xsd:date` |
+| `timestamp`, `timestamp with time zone` | `xsd:dateTime`; a zoned value in UTC with `Z` |
+| `time`, `time with time zone` | `xsd:time`; a zoned value in UTC with `Z`, as PostgreSQL allows offsets such as `+15` or `+01:02:03` that `xsd:time` cannot represent |
+| `bytea` | `xsd:hexBinary`, in upper case |
+| character and all other types | `xsd:string` |
+
+A `CHAR(n)` value keeps its padding. The loader reads each value through
+`pg_catalog.bpcharout` so even a view combining different widths preserves
+the trailing spaces. A column of
+a domain maps as the base type of the domain. The engine has no `xsd:time` or
+`xsd:hexBinary` class, so those literals keep their lexical form and datatype
+IRI and are compared as terms.
+
+Character values are typed `xsd:string`, where R2RML 1.0 speaks of plain
+literals; RDF 1.1 made the two the same terms, as the official cases expect.
+`ObjectLiteralIT`, `DatabaseIntrospectionIT` and the official cases
+`R2RMLTC0016a` to `R2RMLTC0016e` and `R2RMLTC0018a` cover the mappings.
+
+### 10.3 Datatype-override Mapping of SQL Values
+
+An override to the natural datatype keeps the natural mapping, and
+`xsd:string` keeps the natural lexical form. An override to a datatype the SQL
+type stores natively (`smallint` to `xsd:short`, `integer` to `xsd:int`,
+`bigint` to `xsd:long`, `real` to `xsd:float`) uses the engine's class of that
+datatype. Any other override converts the natural lexical form: `'01'`
+overridden to `xsd:integer` is `"01"^^xsd:integer`. A literal of `xsd:boolean`,
+`xsd:decimal`, `xsd:integer` and its derived integer types, `xsd:float`,
+`xsd:double`, `xsd:date`, `xsd:dateTime` or `xsd:dayTimeDuration` is built in
+the engine's universal literal type, which keeps both its lexical form and its
+value, and an ill-typed one raises a data error (section 4.3). An `xsd:time` or
+`xsd:hexBinary` literal is checked against the lexical space of its datatype
+and raises a data error when it does not match. A literal of any other
+datatype, such as `xsd:gYear`, `xsd:anyURI` or a custom one, keeps its lexical
+form and datatype IRI without a check.
+
+### 10.4 Non-String Columns in String Contexts
+
+IRI and literal templates, language-tagged literals, `xsd:string` overrides and
+blank-node column maps convert a value to its natural lexical form in the same
+way: a date or timestamp in the form of XML Schema (`2020-01-01T10:00:00`),
+whatever the `DateStyle` of the session, with the years before the common era
+of XML Schema 1.1, which the engine also uses (`0000` for 1 BC, `-0043` for
+44 BC); an infinite value is a data error; a zoned timestamp or time in UTC with
+`Z`; a boolean as `true` or `false`; the special floating-point values as
+`INF`, `-INF` and `NaN`; binary values in upper-case hexadecimal.
+
+The other conversions use PostgreSQL's text output, which assumes the default
+`extra_float_digits` of at least 1 (since PostgreSQL 12, the shortest exact
+form of a floating-point number). String constants in the generated SQL are
+written as the engine writes them, so they do not depend on
+`standard_conforming_strings` (`DatabaseIntrospectionIT`).
+
+**Number formatting in string contexts.** PostgreSQL can render a double
+as `1e+20` where the canonical XSD spelling is `1.0E20`, and can retain a
+numeric scale such as `1.50`. Section 10.4 prefers canonical forms. The loader
+uses PostgreSQL's output for these substitutions. Do not rely on canonical
+number spelling in generated identifiers.
+
+### 10.5 Summary of XSD Lexical Forms
+
+## 11 The Output Dataset
+
+Only the tables and columns the mapping references contribute triples. A named
+graph without triples is not part of the dataset: the engine evaluates graph
+patterns over the graphs the mappings generate, so the graph of an empty table
+cannot be enumerated (`GraphMapIT`).
+
+### 11.1 The Generated RDF Triples of a Triples Map
+
+The loader generates the cross product of predicate maps and object maps,
+`rdf:type` triples for every class of the subject map, the combined graphs of
+the subject map and the predicate-object map, and, for a referencing object
+map, the parent's subject. A triple is not generated when its subject,
+predicate, object or graph is null.
+
+An RDF graph is a set. SPARQL solutions can have multiplicity. The loader
+therefore removes repeated quads before projecting query variables.
+`QuadSource` groups sources that may agree in all four positions.
+Disjoint engine classes can rule out a match, for example when two integer
+templates have incompatible prefixes or literal maps use different fixed
+language tags. Isolated single-table sources use the engine's distinct flag,
+which removes duplicates over the columns of the terms; a source whose terms
+are all constants has no such columns, so it takes the `UNION` path, which
+generates its quad once, and not at all for an empty table.
+Potentially overlapping sources use SQL `UNION` over the generated terms.
+If the subject and parent lookup do not guarantee a unique result,
+the loader projects distinct terms without the join keys. The [architecture](architecture.md) describes the
+selection criteria and the cost of conservative grouping.
+
+`RdfSetSemanticsIT` covers duplicate rows, constant triples over many rows,
+a converted literal equal to a native one, equivalent object shortcuts,
+different join keys reaching one object, lexical variants of an integer,
+and an overlap between a base table and a view. In the last case, three
+different subjects share the same object. The projected object must occur
+three times and the duplicate source must not add a fourth occurrence.
+`RowDependentTermMapIT` checks overlaps involving predicates and graphs.
+The W3C harness checks for duplicate quads before dataset comparison.
+
+### 11.2 The Generated RDF Term of a Term Map
+
+A constant map generates its term exactly. Column and template maps generate
+no term for SQL null; IRI templates percent-encode the substituted values;
+the processor base is tried when the original IRI is invalid. The checks in
+section 4.3 can raise data errors. Literals follow the mappings of section 10. Every
+column-valued blank-node map reads the natural lexical form of the value, so the
+integer `42` and the string `"42"` are one blank node within a graph.
+
+## Appendices
+
+Appendices A, B and D are informative, and appendix C lists references.
+
+## Tests
+
+`mvn verify` runs the unit tests, the integration tests against PostgreSQL with
+pgsparql, and the official W3C test suite (a check of the manifest and the 63
+R2RML cases, all of which must pass). See
+[`w3c-r2rml-test-suite.md`](w3c-r2rml-test-suite.md) for the suite. The table links specific
+behaviors to the tests that exercise them.
 
 | Claim | Test |
 |---|---|
 | a database view backs a logical table | `LogicalTableIT` |
-| regular identifiers fold while delimited identifiers preserve case | `SqlIdentifiersTest`, `R2RMLAcceptanceIT` |
-| a one-part name resolves only in the default schema | `LogicalTableIT` |
-| `_` in a table name is not a metadata wildcard | `LogicalTableIT` |
-| an `xsd:string` override keeps the natural lexical form | `ObjectLiteralIT` |
-| incompatible datatype overrides fail while loading the mapping | `LiteralClassPickerTest`, `ObjectLiteralIT` |
-| native SQL/datatype pairs use the engine's dedicated built-in classes | `LiteralClassPickerTest`, `ObjectLiteralIT` |
-| dynamic custom datatypes and typed numeric templates are rejected | `ObjectLiteralIT` |
-| a constant literal keeps such a datatype unchanged | `UnsupportedAndSchemaErrorIT` |
-| explicit `rdf:type rr:TriplesMap` has no processing effect | `R2RMLParserTest` |
-| an object-map graph map is reported as malformed | `R2RMLParserTest` |
-| unsupported constructs fail with the right exception type | `UnsupportedAndSchemaErrorIT` |
-
-The project also runs all 63 R2RML cases from the official W3C RDB2RDF test
-corpus through a manifest-driven PostgreSQL harness. As of 2026-08-06, 39 cases
-pass their official expectation and 24 are classified as known unsupported:
-13 require `rr:sqlQuery`, five expose duplicate RDF triples, one requires a
-template-valued graph map, three require natural lexical forms the PostgreSQL
-path does not preserve, and two require invalid generated IRIs to raise a data
-error. Regular `mvn verify` reports those 24 as skipped and enforces the other
-39; strict mode executes all 63 as ordinary tests. See
-`docs/w3c-r2rml-test-suite.md` for the case-level matrix and commands.
+| regular identifiers fold, delimited ones keep their spelling | `SqlIdentifiersTest` |
+| an unqualified name resolves through the search path; a catalog must name the current database | `LogicalTableIT`, `DatabaseIntrospectionIT` |
+| `serial`, identity and domain columns map by their integer type | `DatabaseIntrospectionIT` |
+| an R2RML view computes columns and joins with tables and views | `SqlQueryIT` |
+| a view with duplicate or unnamed columns, or invalid SQL, is rejected | `SqlQueryIT` |
+| question marks in quoted names and the JSONB `?` operator | `SqlQueryIT`, `DatabaseIntrospectionIT` |
+| an undefined `rr:sqlVersion` is rejected | `R2RMLParserTest` |
+| row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
+| a row-dependent `rr:defaultGraph` is the default graph | `RowDependentTermMapIT` |
+| a row-dependent graph or predicate equal to a constant one generates each triple once | `RowDependentTermMapIT` |
+| blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
+| duplicate rows, also on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
+| disjoint employee and department templates retain integer keys, while overlapping prefixes can produce a single quad | `RdfSetSemanticsIT` |
+| an empty named graph is not enumerated | `GraphMapIT` |
+| invalid generated IRIs and ill-typed override literals raise a data error, and the mapping still loads | `DataErrorIT`, `ObjectLiteralIT` |
+| overrides convert lexically and keep the lexical form | `ObjectLiteralIT`, `LiteralClassPickerTest` |
+| `CHAR(n)`, `time`, `timetz`, `bytea` and `real` natural mappings | `ObjectLiteralIT` |
+| lexical forms of dates and timestamps do not depend on `DateStyle` | `DatabaseIntrospectionIT` |
+| constant literals keep their lexical form and value | `ObjectLiteralIT` |
+| a column of a locale collation is mapped and ordered by code points | `ObjectLiteralIT`, `SqlQueryIT` |
+| a join is not rejected for a namesake column of a locale collation | `RefObjectMapIT` |
+| registered subtags, duplicate variants and private-use tags | `R2RMLParserTest` |
+| template escapes are checked in the text and in column names | `R2RMLTemplateTest` |
+| a mapping that does not fit the database is rejected when it is loaded | `SchemaErrorIT`, `SqlQueryIT` |
+| foreign catalogs and overrides requiring language tags are rejected | `DatabaseIntrospectionIT`, `LiteralClassPickerTest` |

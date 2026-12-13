@@ -2,10 +2,6 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import cz.iocb.sparql.engine.database.Column;
-import cz.iocb.sparql.engine.database.ExpressionColumn;
-import cz.iocb.sparql.engine.database.TableColumn;
 
 
 /** Parses the SQL identifiers carried in rr:tableName and column properties. */
@@ -68,8 +64,7 @@ final class SqlIdentifiers
                 String identifier = value.substring(start, index);
                 if(!isRegularIdentifier(identifier))
                     throw malformed(value);
-                // PostgreSQL folds regular identifiers to lowercase.
-                part.append(identifier.toLowerCase(Locale.ROOT));
+                part.append(foldCase(identifier));
             }
 
             parts.add(part.toString());
@@ -95,11 +90,21 @@ final class SqlIdentifiers
     }
 
 
-    static Column column(String name)
+    /**
+     * PostgreSQL folds a regular identifier to lower case, but only its ASCII letters in a multibyte encoding: the
+     * name {@code ÉCOLE} is {@code École}.
+     */
+    private static String foldCase(String identifier)
     {
-        if(name.indexOf('"') >= 0)
-            return new ExpressionColumn("\"" + name.replace("\"", "\"\"") + "\"");
-        return new TableColumn(name);
+        StringBuilder folded = new StringBuilder(identifier.length());
+
+        for(int index = 0; index < identifier.length(); index++)
+        {
+            char c = identifier.charAt(index);
+            folded.append(c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c);
+        }
+
+        return folded.toString();
     }
 
 

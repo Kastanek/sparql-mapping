@@ -1,10 +1,8 @@
 package cz.iocb.sparql.mapping.r2rml;
 
 /**
- * Thrown when the R2RML Turtle document is well-formed but uses a construct the
- * loader does not yet support — e.g. {@code rr:sqlQuery}, a non-constant
- * {@code rr:graphMap} or {@code rr:predicateMap}, a catalog-qualified table
- * name, or a SQL {@code TIME} column.
+ * Thrown when the loader cannot execute a mapping. Examples include a table in another database,
+ * {@code rr:datatype rdf:langString} or {@code rr:datatype rdf:dirLangString}, and registrations the engine refuses.
  */
 public class R2RMLUnsupportedException extends R2RMLParseException
 {

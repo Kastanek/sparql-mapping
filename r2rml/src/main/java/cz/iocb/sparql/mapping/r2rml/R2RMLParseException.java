@@ -1,9 +1,8 @@
 package cz.iocb.sparql.mapping.r2rml;
 
 /**
- * Thrown when an R2RML mapping document is syntactically invalid, references
- * schema objects that don't exist, or uses constructs the engine does not
- * (yet) support.
+ * The exceptions of loading an R2RML mapping: the mapping is not valid R2RML ({@link R2RMLSyntaxException}), does not
+ * fit the database ({@link R2RMLSchemaException}), or cannot be executed ({@link R2RMLUnsupportedException}).
  */
 public class R2RMLParseException extends Exception
 {

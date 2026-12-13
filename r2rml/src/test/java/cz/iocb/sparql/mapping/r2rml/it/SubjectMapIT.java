@@ -1,9 +1,12 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
+import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
 @DisplayName("R2RML subject maps")
@@ -19,7 +22,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "c_int" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:v ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:v ?o }");
 
         assertRows(r, row("<http://ex/t/1>"), row("<http://ex/t/2>"));
     }
@@ -35,14 +38,14 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:title ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:title ?o }");
 
         assertRows(r, row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
     }
 
 
     @Test
-    @DisplayName("rr:column subject — the column value is itself the IRI")
+    @DisplayName("a column-valued subject map gives the subject IRI")
     void columnSubject() throws Exception
     {
         String ttl = PREFIXES + """
@@ -51,14 +54,14 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:id; rr:objectMap [ rr:column "id" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:id ?o }");
 
         assertRows(r, row("<http://example.com/thing/1>"), row("<http://example.com/thing/2>"));
     }
 
 
     @Test
-    @DisplayName("rr:subject constant shortcut — every row shares one subject IRI")
+    @DisplayName("the rr:subject shortcut gives every row one subject")
     void constantSubjectShortcut() throws Exception
     {
         String ttl = PREFIXES + """
@@ -67,7 +70,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:employee; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:Company ex:employee ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?o WHERE { ex:Company ex:employee ?o }");
 
         assertRows(r,
                 row("\"Alice\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -86,7 +89,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
 
         assertRows(r,
                 row("_:", "\"Alice\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -105,7 +108,7 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:title ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:title ?o }");
 
         assertRows(r,
                 row("_:", "\"Refactoring\"^^<http://www.w3.org/2001/XMLSchema#string>"),
@@ -123,8 +126,40 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
                       rr:predicateObjectMap [ rr:predicate ex:title; rr:objectMap [ rr:column "title" ] ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Book }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Book }");
 
         assertRows(r, row("<http://ex/book/isbn-1>"), row("<http://ex/book/isbn-2>"));
+    }
+
+
+    @Test
+    @DisplayName("an IRI template without column references is a constant, resolved against the base IRI")
+    void columnFreeIriTemplateIsAConstant() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.dup" ];
+                      rr:subjectMap [ rr:template "company"; rr:class ex:Org ];
+                      rr:predicateObjectMap [ rr:predicateMap [ rr:template "http://example.com/ns#p" ];
+                          rr:objectMap [ rr:template "http://ex/fixed"; rr:termType rr:IRI ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:p ?o }"),
+                row("<" + R2RMLLoader.DEFAULT_BASE_IRI + "company>", "<http://ex/fixed>"));
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s a ex:Org }"),
+                row("<" + R2RMLLoader.DEFAULT_BASE_IRI + "company>"));
+    }
+
+
+    @Test
+    @DisplayName("an IRI template without column references that generates an invalid IRI is rejected")
+    void columnFreeInvalidIriTemplateIsRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.dup" ];
+                      rr:subjectMap [ rr:template "not an iri" ].
+                """;
+
+        R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("has no column references"), ex::getMessage);
     }
 }
