@@ -132,7 +132,10 @@ an equality on `EMPNO` and omit the department table. Conversely,
 `…/a{n}` with 12 and `…/a1{m}` with 2 generate the same IRI. Their
 sources still need deduplication if the other positions can agree.
 
-An isolated single-table source uses the engine's distinct flag. A join can use
+An isolated single-table source uses the engine's distinct flag, which the
+engine reads as a request to remove duplicates over the columns of the terms. A
+source whose terms are all constants has none, so it goes through the virtual
+table below instead and generates its quad once. A join can use
 the engine's direct join mapping when the subject columns cover a child key and
 the parent lookup is unique, provided no parent blank node needs a dynamic
 child graph. Other joins use a virtual table that projects the terms and drops

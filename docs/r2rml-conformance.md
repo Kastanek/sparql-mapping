@@ -354,13 +354,17 @@ therefore removes repeated quads before projecting query variables.
 `QuadSource` groups sources that may agree in all four positions.
 Disjoint engine classes can rule out a match, for example when two integer
 templates have incompatible prefixes or literal maps use different fixed
-language tags. Isolated single-table sources use the engine's distinct flag.
+language tags. Isolated single-table sources use the engine's distinct flag,
+which removes duplicates over the columns of the terms; a source whose terms
+are all constants has no such columns, so it takes the `UNION` path, which
+generates its quad once, and not at all for an empty table.
 Potentially overlapping sources use SQL `UNION` over the generated terms.
 If the subject and parent lookup do not guarantee a unique result,
 the loader projects distinct terms without the join keys. The [architecture](architecture.md) describes the
 selection criteria and the cost of conservative grouping.
 
-`RdfSetSemanticsIT` covers duplicate rows, equivalent object shortcuts,
+`RdfSetSemanticsIT` covers duplicate rows, constant triples over many rows,
+a converted literal equal to a native one, equivalent object shortcuts,
 different join keys reaching one object, lexical variants of an integer,
 and an overlap between a base table and a view. In the last case, three
 different subjects share the same object. The projected object must occur

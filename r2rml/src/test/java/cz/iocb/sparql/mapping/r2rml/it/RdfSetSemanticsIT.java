@@ -219,4 +219,43 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { GRAPH ex:g { ?s ex:p ex:a; ex:q ex:b } }"), row("_:"));
     }
+
+
+    @Test
+    @DisplayName("a triple of constants is generated once, whatever the number of rows, and not for an empty table")
+    void constantTriplesAreGeneratedOnce() throws Exception
+    {
+        String mapping = PREFIXES + """
+                <#Rows> rr:logicalTable [ rr:tableName "t.dup" ];
+                        rr:subjectMap [ rr:constant ex:Company; rr:class ex:Org ];
+                        rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o ].
+                <#None> rr:logicalTable [ rr:tableName "t.empty" ];
+                        rr:subjectMap [ rr:constant ex:Nobody; rr:class ex:Org ].
+                """;
+
+        assertRows(loadAndQuery(mapping, EX + "SELECT ?s ?c WHERE { ?s a ?c }"), row("<http://example.com/ns#Company>",
+                "<http://example.com/ns#Org>"));
+        assertRows(loadAndQuery(mapping, EX + "SELECT ?o WHERE { ex:Company ex:p ?o }"),
+                row("<http://example.com/ns#o>"));
+        assertRows(loadAndQuery(mapping, EX + "SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }"), row("\"2\"" + INTEGER));
+    }
+
+
+    @Test
+    @DisplayName("a converted literal and the equal literal of a native column are one term in a union")
+    void convertedAndNativeLiteralsOfOneTermAreOne() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Native> rr:logicalTable [ rr:tableName "t.types" ];
+                          rr:subjectMap [ rr:constant ex:all ];
+                          rr:predicateObjectMap [ rr:predicate ex:v; rr:objectMap [ rr:column "c_int" ] ].
+                <#Converted> rr:logicalTable [ rr:sqlQuery "SELECT '42'::varchar AS v UNION ALL SELECT '043'" ];
+                             rr:subjectMap [ rr:constant ex:all ];
+                             rr:predicateObjectMap [ rr:predicate ex:v;
+                                 rr:objectMap [ rr:column "v"; rr:datatype xsd:integer ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?v WHERE { ex:all ex:v ?v }"), row("\"42\"" + INTEGER),
+                row("\"43\"" + INTEGER), row("\"043\"" + INTEGER));
+    }
 }

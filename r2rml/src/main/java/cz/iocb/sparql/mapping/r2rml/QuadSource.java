@@ -139,8 +139,10 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
 
     private boolean canRegisterDirectly(SparqlDatabaseConfiguration config)
     {
+        // The engine deduplicates a distinct mapping by the columns of its terms. A quad of constants has none, so it
+        // would repeat once per row; the union path projects it distinct instead, and an empty table still gives none.
         if(join == null)
-            return true;
+            return !isConstant();
 
         // A direct join takes each term from one side. Scoping a parent blank node to a generated
         // graph needs both the graph from the child row and the value from the parent row.
@@ -155,6 +157,19 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
     }
 
 
+    /** Whether every term of the quad is a constant, so that no column of the table tells its rows apart. */
+    private boolean isConstant()
+    {
+        return (graph.mapping() == null || graph.mapping() instanceof ConstantMapping)
+                && subject instanceof ConstantMapping && predicate instanceof ConstantMapping
+                && object instanceof ConstantMapping;
+    }
+
+
+    /**
+     * Registers a lone source. The engine reads the {@code true} passed to {@code addQuadMapping} as a request to
+     * remove duplicate rows over the columns of the terms, not as a promise that the rows are distinct already.
+     */
     private void registerDirectly(SparqlDatabaseConfiguration config) throws R2RMLUnsupportedException
     {
         TermMapping g = graph.mapping();
