@@ -8,14 +8,31 @@ question: How is a large mapping split into files?
 summary: "`IMPORT <file>`; all files form one document with one class namespace."
 ---
 
-## Context
+## Options
 
-- Class disjointness is global.
-- Configurations merged by `addService` would not see each other's classes.
+| Option | For | Against |
+| --- | --- | --- |
+| Concatenate files in a given order | nothing to write | the order lives outside the files |
+| **`IMPORT <file>`** | each file says what it needs | cycles and duplicates to define |
+| Separate configurations merged by `addService` | engine has it | classes of one are unknown to the other, so disjointness breaks |
 
 ## Proposal
 
-- `IMPORT <classes.map>`, relative to the importing file.
-- Prefixes are per file, as in TriG.
+```map
+# chembl.map
+PREFIX ex: <http://example.org/>
+IMPORT <classes.map>
+MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people
+```
+
+- `IMPORT` is relative to the importing file; prefixes stay per file, as in TriG.
 - Classes and blank-node labels are shared by all files.
-- A file imported twice is read once.
+- A file is read once, so cycles are harmless.
+- One class IRI, one declaration, compared after prefix expansion
+  ([rejected](../examples/rejected/duplicate-class.map)).
+- Merging configurations stays in the deployment (D6).
+
+## Why
+
+Class disjointness is global, so all files must form one document; the
+production mapping is far too large for one file.

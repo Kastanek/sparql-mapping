@@ -5,38 +5,44 @@ status: leaning
 topic: bnodes
 depends: D3, D7, Q10
 question: What do `_:x` and row-dependent blank nodes mean, and who picks their segments?
-summary: "`_:x` is one node, `_:x(col)` one per value; each label gets its own segment."
+summary: "`_:x` is one node, `_:x(col)` one per value; the segment is a hash of the label; one column in v1."
 ---
 
-## Engine model
+## Context
 
-- A blank node is a pair *(segment, value)*; equal iff both are equal.
-- Mapping class: `Int/StrBlankNodeInSegmentClass(seg)`, value from one column.
-- Same segment: mappings join on the value. Different: disjoint.
-- Reusing a segment by accident silently merges unrelated nodes.
+The engine's blank node is a pair *(segment, value)*. Mappings with one segment
+join on the value; different segments never meet. Segments from 0 up are free
+for mappings (the engine uses negative ones).
 
-| Segment | Taken by |
-| --- | --- |
-| `Integer.MIN_VALUE` | `BNODE()` |
-| `MIN_VALUE+1`, … | procedure results |
-| `-1`, `-2`, … per query | `SERVICE`, `CONSTRUCT` templates |
-| `0 … MAX_VALUE` | free for mappings |
+## Options
+
+| Question | Options | Chosen |
+| --- | --- | --- |
+| Segment of a label | order of appearance · alphabetical · **hash of the label** | hash |
+| Several columns `_:x(a, b)` | string encoding · a new class · **not in v1** | not in v1 |
 
 ## Proposal
 
 | Written | Meaning | Engine |
 | --- | --- | --- |
-| `_:dataset` | one node for all rows | `ConstantBlankNodeMapping`, value 0 |
-| `_:addr(ssn)` | one node per value | `ParametrisedBlankNodeMapping` |
+| `_:dataset` | one node for all rows | `ConstantBlankNodeMapping` |
+| `_:addr(ssn)` | one node per value | `Int/StrBlankNodeInSegmentClass`, by SQL type |
 
-- A label's scope is the whole document, over all files.
-- Each label gets one non-negative segment.
-- Int or string class follows the column's SQL type.
-- One label, one shape: the same arity and type everywhere, else an error.
+```map
+ex:person(ssn) ex:address _:addr(ssn) .     # in people.map
+_:addr(ssn) ex:city xsd:string(city) .      # in addresses.map: the same nodes
+```
+
+A label means the same nodes in all files; one label keeps one SQL type.
+Two labels with one hash, or two columns, are load errors
+([rejected](../examples/rejected/bnode-two-columns.map)).
+
+## Why
+
+A hash does not change when files are added or imported in another order; the
+order of appearance would renumber every label after the change.
 
 ## Still open
 
-| Question | Options |
-| --- | --- |
-| How are segments numbered? | order of appearance · alphabetical · hash of the label |
-| What does `_:x(a, b)` become? | values concatenated into a string · a new class |
+Whether blank-node values are shown to users as stable labels; if not, the
+hash only has to be stable within one deployment.

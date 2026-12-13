@@ -1,0 +1,125 @@
+# Coverage
+
+Checks the design against its inputs: the open points of the supervisor's note,
+every construct of `r2r-mapping-example`, and what the production configurations
+use beyond it. Grammar draft v0.2. "Parses" means
+[`examples/`](examples/) has it and `MappingLanguageGrammarTest` accepts it. What
+the loader then has to check is listed under *Still open*.
+
+## Supervisor's note: open points
+
+| Point of the note | Where | State |
+| --- | --- | --- |
+| Ontop-like target + source, optional id | D1 | decided |
+| Target from TriG 1.2 `block`, no implicit terms | D2, [Q17](decisions/q17-explicit-reifiers.md) | decided; explicit reifiers proposed |
+| `_:id` needs a blank-node class | [Q8](decisions/q08-blank-nodes.md) | proposal; segment numbering and multi-column labels open |
+| Mapped terms `name(columns)`, no braces | D3 | decided |
+| `ex:` in a class name: a prefix or not? | [Q14](decisions/q14-class-names.md) | proposal: an IRI; functions and procedures (Q20, Q21) are IRIs anyway, which supports it |
+| Template ≡ simple class definition, with SQL types | [Q3](decisions/q03-template-iri-class.md), [Q4](decisions/q04-placeholder-syntax.md) | proposal; several placeholders need a new `TemplateUserIriClass` |
+| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal |
+| Other definitions refer to a Java class | [Q5](decisions/q05-other-iri-classes.md), [Q25](decisions/q25-java-references.md) | proposal; declarative forms for enum, list, generic; Java with string arguments |
+| Literal classes built in | D4 | decided |
+| Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: forbidden |
+| `xsd:date<ZONE>` vs `@selector` for zones and language tags | [Q6](decisions/q06-parametrised-literals.md), [Q15](decisions/q15-selector-lexing.md) | proposal: `@selector`, only for language tags, dates, date-times |
+| Names of classes with no datatype of their own | [Q27](decisions/q27-special-class-names.md) | proposal: `xsd:date(d)` no zone, `@zoned`, `@lexical`, `rdf:PlainLiteral`, `rdfs:Resource` |
+| Sections or directives | [Q1](decisions/q01-document-structure.md) | proposal: statements |
+| Several files, shared definitions | [Q10](decisions/q10-files-and-imports.md) | proposal: `IMPORT`, one class namespace |
+| IRI classes disjoint, so kept together | D5, [Q24](decisions/q24-class-overlaps.md) | decided; `OVERLAP` proposed |
+
+Not in the note but needed: sources ([Q2](decisions/q02-sources.md)), extensions
+([Q9](decisions/q09-engine-extensions.md), Q20–Q25), constant quads
+([Q26](decisions/q26-constant-mappings.md)), endpoint prefixes
+([Q11](decisions/q11-endpoint-prefixes.md)).
+
+## `r2r-mapping-example`
+
+`ExampleDatabaseConfiguration`, construct by construct, in
+[`examples/r2r-example.map`](examples/r2r-example.map). The example is still on
+the engine's `develop` API; the "engine (`next`)" column names what the loader
+will call.
+
+| Java (`develop`) | Engine (`next`) | Language | Rests on | Parses |
+| --- | --- | --- | --- | --- |
+| `IntegerUserIriClass("…/ID", -4, "_SUFFIX")` | same, `length = -4` | `<…/ID{id%4+}_SUFFIX>` | Q4 | yes |
+| `StringUserIriClass(prefix, pattern, suffix)` | same | `(id varchar PATTERN "…")  <…/{id}_SUFFIX>` | Q4 | yes |
+| `MapUserIriClass(table, id, iri, prefix, ".*", suffix)` | same | `{id->example.iri_map(id,iri)}` | Q4 | yes |
+| `EnumUserIriClass(varchar, map)` | same | `ENUM { 'SMILES' -> enum:SMILES, … }` | Q5 | yes |
+| `ListUserIriClass(table, iri)` | same | `IN example.iri_list(iri)` | Q5 | yes |
+| `GeneralUserIriClass(schema, fn, types, regex, NEVER)` | `GenericUserIriClass` | `FUNCTION example.twointiri MATCHING "…"` | Q5 | yes |
+| `MyUserIriClass(name, prefix, types)` | a `UserIriClass` subclass | `JAVA "…MyUserIriClass"("http://example.com/my/ID")` | Q25 | yes |
+| `UserIntBlankNodeClass`, `UserStrBlankNodeClass` | `Int/StrBlankNodeInSegmentClass` | `_:int(id)`, `_:str(label)` | Q8 | yes |
+| `LangStringConstantTagClass.get("en")` | `LangStringWithTagClass` | `rdf:langString@en(c)` | Q6 | yes |
+| `DateTimeConstantZoneClass.get(3600)` | `DateTimeInZoneClass` | `xsd:dateTime@+01:00(c)` | Q6, Q15 | yes |
+| `DateConstantZoneClass.get(MIN_VALUE)` (no zone) | `DateInZoneClass.get(MIN_VALUE)` | `xsd:date(c)` | Q27 | yes |
+| `UserLiteralClass` + `DataType(…, IntArray::valueOf)` | `UserDatatype` subclass | `DATATYPE ex:intarray int4[] JAVA "…"` | Q22, Q25 | yes |
+| `FunctionDefinition(sql:repeat, …, 2, false, true)` | same | `FUNCTION sql:repeat(xsd:string, xsd:int) RETURNS xsd:string AS pg_catalog.repeat` | Q20 | yes |
+| `Condition` `isNull`, `isNotNull`, `areEqual`, `areNotEqual` | `Conditions` | `WHERE col1 IS NULL AND … AND col2 != int4 '2'` | Q2 | yes |
+| `Conditions(true/false)`, `and`, `or` | same | `AND`, `OR`, parentheses; true is no `WHERE` | Q2 | yes |
+| `ConstantIriMapping`, `ConstantLiteralMapping` | same | TriG IRIs and literals | D2 | yes |
+| `ParametrisedIriMapping`, `ParametrisedLiteralMapping` | `createIriMapping`, `createLiteralMapping` | `cls:map(id)`, `xsd:int(id)` | D3 | yes |
+| `addQuadMapping(null, const…)` | `addQuadMapping(graph, s, p, o)` | mapping without `SOURCE` | Q26 | yes |
+| `addQuadMapping(table, …)` | same | `SOURCE example.iri_map` | Q2 | yes |
+| `addQuadMapping(tables, joinColumns, …)` | `JoinTableQuadMapping` | `SOURCE example.iri_map m JOIN example.data d ON m.id = d.id` | Q2 | yes |
+| `ProcedureDefinition` + defaults + unnamed result | same | `PROCEDURE range:generate(…, range:step xsd:decimal = 1) RETURNS xsd:decimal(value) AS …` | Q21 | yes |
+| … with two named results | same | `RETURNS ( range:index xsd:long(row_no), range:value xsd:decimal(value) )` | Q21 | yes |
+
+Result: every construct of the example has syntax, and the whole file parses.
+Sources with views and the special literal classes are in [`examples/sources.map`](examples/sources.map).
+
+## Production configurations (`repos/server/config`)
+
+What they use beyond the example, in
+[`examples/idsm-extensions.map`](examples/idsm-extensions.map):
+
+| Construct | Where | Language | Rests on |
+| --- | --- | --- | --- |
+| Procedure parameter of an IRI class with an IRI default | SACHEM | `sachem:searchMode sachem:searchMode = sachem:substructureSearch` | Q21 |
+| Hidden fixed argument (`#index`) | SACHEM | `FIXED xsd:string = "pubchem"` | Q21 |
+| Result of a multi-column IRI class | SACHEM | `pubchem:compound(compound)` | Q21 |
+| One result of several classes | integrated SACHEM | `pubchem:compound(a) \| chembl:compound(b)` | Q21 |
+| Subset literal classes (11) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
+| Function with optional arguments | matchms | `OPTIONAL xsd:float, …` | Q20 |
+| String-literal argument class | `fulltext:match` | `rdf:PlainLiteral` | Q27 |
+| User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"` | Q22 |
+| `MapUserIriClass` (18 files), `GeneralUserIriClass` (4) | many | as above | Q4, Q5 |
+| Predeclared query prefixes | all | root document's `PREFIX` | Q11 |
+| Several services merged (`addService`) | 2 files | not covered: one document is one configuration | Q10 |
+
+## Still open
+
+### Questions for the supervisor
+
+Every item below has a proposal in its decision file. Only the supervisor can
+decide: where `TemplateUserIriClass` lives (Q3), whether `FIXED` needs an
+unnamed engine parameter (Q21), keyword selectors `@zoned` / `@lexical` (Q27),
+and Java for user datatypes (Q22).
+
+- [ ] Start with [date classes](decisions/q27-special-class-names.md),
+  [join filters and virtual table metadata](decisions/q02-sources.md) and
+  [reversible IRI templates](decisions/q03-template-iri-class.md).
+- [ ] Confirm how [imports](decisions/q10-files-and-imports.md) affect
+  [blank node identity](decisions/q08-blank-nodes.md) and how
+  [partial NULLs](decisions/q13-partial-null.md) affect individual triples.
+- [ ] Review [fixed procedure arguments and result types](decisions/q21-procedures.md),
+  [SQL quoting](decisions/q19-sql-quoting.md), [function keywords](decisions/q20-functions.md)
+  and [Java requirements for datatypes](decisions/q22-user-datatypes.md).
+
+### Semantic checks and examples
+
+- [ ] Document the agreed rules alongside the relevant [grammar sections](grammar.md).
+  Cover name resolution, duplicate declarations, class arity, SQL types and
+  conversions, column aliases, and the requirement that each mapped term draw
+  its columns from one table of a join. Check RDF positions, including the
+  restriction to IRIs for graphs and predicates.
+- [ ] Pair each validation rule with a valid example and an expected diagnostic.
+  Reserve [invalid syntax examples](examples/invalid/) for parser failures.
+  A mapped column without a `SOURCE` parses in v0.2 and would fail during
+  [loader validation](decisions/q26-constant-mappings.md).
+- [ ] Record conclusions in the [decision files](decisions/), update examples
+  and coverage, regenerate the index and run the grammar tests before v1.0.
+
+### Engine comparison
+
+- **Validation in practice.** `r2r-mapping-example` is on the `develop` API. To
+  load `r2r-example.map` and compare it with the Java configuration it has to be
+  ported to `next` (including `MyUserIriClass` and an `IntArrayDatatype`).

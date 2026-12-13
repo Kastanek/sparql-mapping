@@ -10,16 +10,26 @@ summary: PostgreSQL dollar quoting `$$ … $$`, raw text without escapes.
 
 ## Options
 
-| | For | Against |
+| Option | For | Against |
 | --- | --- | --- |
-| `"""…"""` (TriG string) | no new token | `\` must be doubled in regexes |
-| `$$…$$` (PostgreSQL) | raw; known to PostgreSQL users | a new token |
+| `"""…"""` (a TriG string) | no new token | `\` must be doubled in SQL regexes |
+| **`$$…$$` (PostgreSQL)** | raw text; known to PostgreSQL users | a new token |
 
 ## Proposal
 
-`$$ … $$`, raw text without escapes.
+```map
+SOURCE $$
+    SELECT id, regexp_replace(code, '\s+', '') AS code FROM hr.people
+$$
+```
+
+The text between `$$` is passed to PostgreSQL unchanged.
+
+## Why
+
+SQL is copied from `psql` and back; escapes would make that error-prone.
 
 ## Still open
 
-- `$tag$ … $tag$` for SQL that itself contains `$$`. ANTLR cannot check that both
-  tags match without a target-specific lexer predicate.
+`$tag$ … $tag$` for SQL containing `$$`: ANTLR cannot match the two tags without
+a target-specific lexer predicate.

@@ -10,11 +10,21 @@ summary: An IRI. Built-ins are named by their datatype, e.g. `rdf:langString@en`
 
 ## Options
 
-| | For | Against |
+| Option | For | Against |
 | --- | --- | --- |
 | Opaque name (the note) | close to the engine's string names | `ex:` looks like a prefix but is not |
-| IRI | no prefix confusion; unique across files | `rdf:lang` becomes the longer `rdf:langString` |
+| **An IRI, resolved by `PREFIX`** | no confusion; unique across files | `rdf:lang` becomes `rdf:langString` |
 
 ## Proposal
 
-IRI.
+```map
+PREFIX ex: <http://example.org/class/>
+IRI CLASS ex:person(id int4) ex:person/{id}     # the class <http://example.org/class/person>
+… ex:person(id) …  rdf:langString@en(bio) …      # built-ins: named by their datatype
+```
+
+## Why
+
+Functions and procedures are IRIs anyway ([Q20](q20-functions.md),
+[Q21](q21-procedures.md)); one naming rule for all, and two files cannot
+mean different classes by one name.

@@ -5,14 +5,29 @@ status: leaning
 topic: terms
 depends: D3, Q3
 question: What if only some columns of a multi-column term are NULL?
-summary: No triple, as in R2RML.
+summary: Only the triples that use the incomplete term are dropped, as in R2RML.
 ---
 
-## Context
+## Options
 
-- All columns NULL means an unbound value.
-- The engine tolerates NULL in some columns of an IRI (supervisor's e-mail).
+| Option | For | Against |
+| --- | --- | --- |
+| Let the engine build the IRI anyway | nothing to do | a partial tuple is another IRI than meant |
+| Drop the whole row | simple | loses triples whose terms are complete |
+| **Drop the triples using the incomplete term** | as R2RML does per term map | an `IS NOT NULL` per column |
 
 ## Proposal
 
-No triple, as in R2RML.
+```map
+TARGET ex:person(id) ex:department ex:dept(site, code) ;
+                     ex:name       xsd:string(name) .
+```
+
+If only `code` is NULL, the name triple stays and the department triple goes;
+if `id` is NULL, both lose their subject. The loader adds `IS NOT NULL` for
+every column of a multi-column term to its quad mappings.
+
+## Why
+
+All-NULL columns mean "unbound" to the engine; a partly NULL tuple has no
+meaning, and R2RML users expect exactly this.

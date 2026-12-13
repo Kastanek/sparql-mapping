@@ -3,21 +3,37 @@ id: Q5
 title: Enum, list, generic, custom classes
 status: leaning
 topic: iri
-depends: D3, Q1
+depends: D3, Q1, Q25
 question: How are the IRI classes that are not templates written?
 summary: Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes.
 ---
 
+## Options
+
+| Option | For | Against |
+| --- | --- | --- |
+| Every non-template class in Java | one mechanism | Java for what is only data |
+| **Declarative bodies, Java as the fallback** | no code for enum, list, generic | more syntax |
+
 ## Proposal
+
+```map
+IRI CLASS ex:role(code varchar)  ENUM { 'dev' -> ex:Developer, 'mgr' -> ex:Manager }
+IRI CLASS ex:term(iri varchar)   IN onto.terms(iri)
+IRI CLASS ex:pair(x int4, y int4)
+    FUNCTION chem.pair_iri MATCHING "http://example\\.org/pair/[0-9]+_[0-9]+" CHECK IF MATCH
+IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org/my/")
+```
 
 | Written | Engine |
 | --- | --- |
-| `ENUM { 'dev' -> ex:Developer, … }` | `EnumUserIriClass` |
-| `IN onto.terms(iri)` | `ListUserIriClass` |
-| `FUNCTION chem.compound_iri MATCHING "…"` | `GenericUserIriClass` |
-| `JAVA "com.example.MyClass"` | any `UserIriClass` |
+| `ENUM { … }` | `EnumUserIriClass` |
+| `IN t(col)` | `ListUserIriClass` |
+| `FUNCTION f MATCHING "…" [CHECK IF [NOT] MATCH]` | `GenericUserIriClass`, `SqlCheck` (default `NEVER`) |
+| `JAVA "C"("arg", …)` | any `UserIriClass` ([Q25](q25-java-references.md)) |
 
-## Still open
+## Why
 
-- Constructor arguments of a `JAVA` class.
-- `SqlCheck` of a generic class.
+These engine classes take only data (values, a table, a function and a regex);
+Java stays for classes with logic of their own, as `MyUserIriClass` in
+`r2r-mapping-example`.

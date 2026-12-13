@@ -1,5 +1,5 @@
 /*
- * Mapping language — grammar draft v0.1.
+ * Mapping language — grammar draft v0.2.
  *
  * The single source of the grammar: the Java parser, the design view's railroad diagrams and
  * its playground are all generated from this file. Prose and rationale are in
@@ -22,12 +22,18 @@ document
     : statement* EOF
     ;
 
-// new · Q1 Q18
+// new · Q1 Q18 Q9
 statement
     : prefixDecl
     | baseDecl
     | importDecl
     | classDecl
+    | overlapDecl
+    | literalClassDecl
+    | datatypeDecl
+    | functionDecl
+    | procedureDecl
+    | viewDecl
     | mapping
     ;
 
@@ -56,7 +62,7 @@ classDecl
 
 // new · Q4
 parameter
-    : columnName sqlName (PATTERN string)?
+    : columnName sqlType (PATTERN string)?
     ;
 
 // new · Q5
@@ -91,12 +97,27 @@ listBody
 
 // new · Q5
 functionBody
-    : FUNCTION sqlName MATCHING string
+    : FUNCTION sqlName MATCHING string sqlCheck?
     ;
 
-// new · Q5
+// new · Q5 · GenericUserIriClass.SqlCheck; NEVER when left out
+sqlCheck
+    : CHECK IF NOT? MATCH
+    ;
+
+// new · Q5 Q25
 javaBody
-    : JAVA string
+    : javaRef
+    ;
+
+// new · Q25 · string arguments appended to the constructor of the kind
+javaRef
+    : JAVA string ('(' string (',' string)* ')')?
+    ;
+
+// new · Q24
+overlapDecl
+    : OVERLAP iri ',' iri
     ;
 
 // new · Q4 · parsed on its own, from each {…} of a template token
@@ -115,16 +136,147 @@ lookup
     ;
 
 
-// ===== Mappings =====
+// ===== Extensions =====
 
-// new · D1 Q18
-mapping
-    : MAPPING iri? TARGET block+ SOURCE source
+// new · Q23 Q25
+literalClassDecl
+    : LITERAL CLASS iri SUBSET OF classRef javaRef?
     ;
 
-// new · Q2 Q19
+// new · Q22 Q25
+datatypeDecl
+    : DATATYPE iri sqlType javaRef
+    ;
+
+// new · Q20
+functionDecl
+    : FUNCTION iri '(' functionArguments? ')' RETURNS classRef NULLABLE? VOLATILE? AS sqlName
+    ;
+
+// new · Q20 · OPTIONAL makes the argument and all after it optional
+functionArguments
+    : classRef (',' classRef)* (',' OPTIONAL classRef (',' classRef)*)?
+    | OPTIONAL classRef (',' classRef)*
+    ;
+
+// new · Q21
+procedureDecl
+    : PROCEDURE iri '(' (procedureParameter (',' procedureParameter)*)? ')' RETURNS procedureResults
+      VOLATILE? (SPECIALIZED BY javaRef)? AS sqlName
+    ;
+
+// new · Q21 · in the order of the SQL function's arguments
+procedureParameter
+    : iri classRef ('=' constantTerm)?
+    | FIXED classRef '=' constantTerm
+    ;
+
+// new · Q21
+procedureResults
+    : resultTerm
+    | '(' iri resultTerm (',' iri resultTerm)* ')'
+    ;
+
+// new · Q21 · class(fields of the result row); alternatives for a result of several classes
+resultTerm
+    : mappedTerm ('|' mappedTerm)*
+    ;
+
+// new · Q14 Q27 · a class named in a signature
+classRef
+    : iri selector?
+    ;
+
+// new · Q21
+constantTerm
+    : iri
+    | literal
+    ;
+
+
+// ===== Mappings =====
+
+// new · D1 Q18 Q26 · SOURCE may be left out when the target maps no column
+mapping
+    : MAPPING iri? TARGET block+ (SOURCE source)?
+    ;
+
+
+// ===== Sources =====
+
+// new · Q2 Q19 · DISTINCT never with JOIN: the engine removes duplicates per table only
 source
-    : DISTINCT? (sqlName | SQL)
+    : DISTINCT? (tableRef (WHERE condition)? | SQL)
+    | joinSource
+    ;
+
+// new · Q2 · JoinTableQuadMapping; each conjunct of WHERE names columns of one table (loader)
+joinSource
+    : tableRef (JOIN tableRef ON joinPair (AND joinPair)*)+ (WHERE condition)?
+    ;
+
+// new · Q2 Q19 · a VirtualTable with the facts the optimiser needs; SOURCE names it as a table
+viewDecl
+    : VIEW columnName AS SQL viewFact*
+    ;
+
+// new · Q2
+viewFact
+    : KEY columnList
+    | NOT NULL columnList
+    | FOREIGN KEY columnList REFERENCES sqlName columnList
+    | MATERIALIZED
+    ;
+
+// new · Q2
+columnList
+    : '(' columnName (',' columnName)* ')'
+    ;
+
+// new · Q2 · an alias is never a keyword, so it cannot swallow WHERE or the next statement
+tableRef
+    : sqlName (AS? alias)?
+    ;
+
+// new · Q2
+alias
+    : NAME
+    | STRING_LITERAL_QUOTE
+    ;
+
+// new · Q2
+joinPair
+    : columnRef '=' columnRef
+    ;
+
+// new · Q2 · Conditions: the loader brings it to a disjunction of conjunctions
+condition
+    : conjunction (OR conjunction)*
+    ;
+
+// new · Q2
+conjunction
+    : predicate (AND predicate)*
+    ;
+
+// new · Q2 · createIsNullCondition, createIsNotNullCondition, createAreEqualCondition, createAreNotEqualCondition
+predicate
+    : columnRef IS NOT? NULL
+    | operand ('=' | '!=') operand
+    | '(' condition ')'
+    ;
+
+// new · Q2
+operand
+    : columnRef
+    | sqlConstant
+    ;
+
+// new · Q2 · SQL literals; a typed one in SQL's own form, int4 '2'
+sqlConstant
+    : INTEGER
+    | DECIMAL
+    | sqlType? STRING_LITERAL_SINGLE_QUOTE
     ;
 
 
@@ -237,9 +389,14 @@ selector
     | ZONE
     ;
 
-// new · Q7
+// new · Q7 Q2 · a column may be qualified by the alias of its table in a join
 arguments
-    : '(' columnName (',' columnName)* ')'
+    : '(' columnRef (',' columnRef)* ')'
+    ;
+
+// new · Q2 Q16
+columnRef
+    : (columnName '.')? columnName
     ;
 
 // changed · Q8
@@ -259,10 +416,19 @@ sqlName
     : columnName ('.' columnName)?
     ;
 
+// new · Q22 · int4, sachem.tautomer_mode, int4[]
+sqlType
+    : sqlName ('[' ']')*
+    ;
+
 // new · Q18 · contextual: reserved only where a statement starts
 keyword
     : PREFIX | BASE | IMPORT | IRI | CLASS | PATTERN | ENUM | IN | FUNCTION | MATCHING | JAVA
     | MAPPING | TARGET | SOURCE | DISTINCT | GRAPH
+    | CHECK | IF | NOT | MATCH | OVERLAP | LITERAL | SUBSET | OF | DATATYPE | RETURNS | OPTIONAL
+    | NULLABLE | VOLATILE | AS | PROCEDURE | FIXED | SPECIALIZED | BY
+    | JOIN | ON | WHERE | AND | OR | IS | NULL
+    | VIEW | KEY | FOREIGN | REFERENCES | MATERIALIZED
     ;
 
 // trig
@@ -310,6 +476,36 @@ TARGET   options { caseInsensitive = true; } : 'target';
 SOURCE   options { caseInsensitive = true; } : 'source';
 DISTINCT options { caseInsensitive = true; } : 'distinct';
 GRAPH    options { caseInsensitive = true; } : 'graph';
+CHECK    options { caseInsensitive = true; } : 'check';
+IF       options { caseInsensitive = true; } : 'if';
+NOT      options { caseInsensitive = true; } : 'not';
+MATCH    options { caseInsensitive = true; } : 'match';
+OVERLAP  options { caseInsensitive = true; } : 'overlap';
+LITERAL  options { caseInsensitive = true; } : 'literal';
+SUBSET   options { caseInsensitive = true; } : 'subset';
+OF       options { caseInsensitive = true; } : 'of';
+DATATYPE options { caseInsensitive = true; } : 'datatype';
+RETURNS  options { caseInsensitive = true; } : 'returns';
+OPTIONAL options { caseInsensitive = true; } : 'optional';
+NULLABLE options { caseInsensitive = true; } : 'nullable';
+VOLATILE options { caseInsensitive = true; } : 'volatile';
+AS       options { caseInsensitive = true; } : 'as';
+PROCEDURE   options { caseInsensitive = true; } : 'procedure';
+FIXED       options { caseInsensitive = true; } : 'fixed';
+SPECIALIZED options { caseInsensitive = true; } : 'specialized';
+BY       options { caseInsensitive = true; } : 'by';
+JOIN     options { caseInsensitive = true; } : 'join';
+ON       options { caseInsensitive = true; } : 'on';
+WHERE    options { caseInsensitive = true; } : 'where';
+AND      options { caseInsensitive = true; } : 'and';
+OR       options { caseInsensitive = true; } : 'or';
+IS       options { caseInsensitive = true; } : 'is';
+NULL     options { caseInsensitive = true; } : 'null';
+VIEW     options { caseInsensitive = true; } : 'view';
+KEY      options { caseInsensitive = true; } : 'key';
+FOREIGN  options { caseInsensitive = true; } : 'foreign';
+REFERENCES   options { caseInsensitive = true; } : 'references';
+MATERIALIZED options { caseInsensitive = true; } : 'materialized';
 
 
 // ===== Tokens =====

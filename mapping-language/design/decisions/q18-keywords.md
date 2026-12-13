@@ -8,13 +8,26 @@ question: Which keywords introduce statements, and how are they written?
 summary: "`IRI CLASS`, `MAPPING`/`TARGET`/`SOURCE`, case-insensitive as in TriG."
 ---
 
+## Options
+
+| Option | For | Against |
+| --- | --- | --- |
+| Reserved lower-case words | simple lexer | columns called `source` or `class` become unwritable |
+| **Case-insensitive, reserved only where a statement starts** | as TriG's `PREFIX`; columns keep their names | the grammar lists keywords as names |
+
 ## Proposal
 
-| Keyword | Why this one |
+| Keyword | Taken from |
 | --- | --- |
 | `IRI CLASS` | the engine's term; Virtuoso's `create iri class` |
 | `MAPPING` / `TARGET` / `SOURCE` | Ontop's `mappingId` / `target` / `source` |
-| `IMPORT` | — |
+| `FUNCTION`, `PROCEDURE`, `RETURNS`, `VIEW` | SQL |
 
-- Case-insensitive, as TriG's `PREFIX` and `GRAPH`.
-- Not reserved inside arguments ([Q16](q16-column-names.md)).
+```map
+mapping target ex:a(source) ex:p ex:b(class) . source hr.people
+```
+
+## Why
+
+Readers know the words from Ontop, Virtuoso and SQL; case-insensitivity
+follows TriG.

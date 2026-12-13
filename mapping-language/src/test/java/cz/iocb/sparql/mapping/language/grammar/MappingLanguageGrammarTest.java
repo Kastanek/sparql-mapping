@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.language.grammar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,7 +26,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Keeps the grammar and the design examples in step: every {@code design/examples/*.map} must parse, every
- * {@code design/examples/invalid/*.map} must not. The design view's playground runs the same grammar, generated for
+ * {@code design/examples/invalid/*.map} must not. Every {@code design/examples/rejected/*.map} must parse and state
+ * the diagnostic the loader is to give in an {@code # Expected:} line: it breaks a rule the grammar cannot check. The design view's playground runs the same grammar, generated for
  * JavaScript.
  */
 class MappingLanguageGrammarTest
@@ -46,6 +48,12 @@ class MappingLanguageGrammarTest
     }
 
 
+    static Stream<Path> rejectedExamples() throws IOException
+    {
+        return mapFiles(EXAMPLES.resolve("rejected"));
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("validExamples")
     void exampleParses(Path file) throws IOException
@@ -62,11 +70,22 @@ class MappingLanguageGrammarTest
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rejectedExamples")
+    void rejectedByLoaderParses(Path file) throws IOException
+    {
+        String text = Files.readString(file);
+        assertEquals(List.of(), syntaxErrors(text), file + " must match the grammar");
+        assertTrue(text.lines().anyMatch(l -> l.startsWith("# Expected: ")), file + " must state the diagnostic");
+    }
+
+
     @Test
     void examplesExist() throws IOException
     {
         assertFalse(validExamples().toList().isEmpty(), "no valid examples in " + EXAMPLES);
         assertFalse(invalidExamples().toList().isEmpty(), "no invalid examples in " + EXAMPLES.resolve("invalid"));
+        assertFalse(rejectedExamples().toList().isEmpty(), "no rejected examples in " + EXAMPLES.resolve("rejected"));
     }
 
 

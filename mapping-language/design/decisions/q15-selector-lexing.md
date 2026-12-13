@@ -10,11 +10,21 @@ summary: A dedicated `ZONE` token; `@en` and `@Z` stay TriG's `LANG_DIR`.
 
 ## Options
 
-| | For | Against |
+| Option | For | Against |
 | --- | --- | --- |
-| `ZONE` token | exact; fits "not general for now" | a new token per new kind |
-| one generic token | general | would swallow literal tags (`"x"@en,`) |
+| **A `ZONE` token** | exact; "not general for now" (the note) | a token per new kind |
+| One generic selector token | general | would swallow literal tags (`"x"@en,`) |
 
 ## Proposal
 
-`ZONE ::= '@' [+-] [0-9]{2} ':' [0-9]{2}`.
+`ZONE ::= '@' [+-] [0-9]{2} ':' [0-9]{2}`; `@en`, `@Z`, `@zoned` stay TriG's
+`LANG_DIR`.
+
+```map
+xsd:dateTime@+01:00(at)    xsd:date@Z(day)    rdf:langString@en(label)
+```
+
+## Why
+
+`@+01:00` is no valid language tag, so a token of its own cannot clash with
+TriG.

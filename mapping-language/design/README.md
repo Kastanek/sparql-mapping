@@ -8,11 +8,12 @@ not the other way round.
 | File | Contents |
 | ---- | -------- |
 | [`inputs.md`](inputs.md) | What the design starts from: the assignment, the supervisor's design note and e-mail, meeting notes, prior art (Ontop) |
+| [`coverage.md`](coverage.md) | The design checked against the supervisor's note, `r2r-mapping-example` and the production configurations |
 | [`engine-analysis.md`](engine-analysis.md) | How the proposed constructs map onto the engine's `next` API, and what the engine offers that the proposal does not cover yet |
 | [`MappingLanguage.g4`](../src/main/antlr4/cz/iocb/sparql/mapping/language/grammar/MappingLanguage.g4) | **The grammar** (ANTLR 4): the single source of the rules, each tagged new / changed / TriG and with the decisions it rests on |
 | [`grammar.md`](grammar.md) | The grammar explained, section by section, and how its constructs map onto the engine |
 | [`trig-derivation.md`](trig-derivation.md) | How the target part was derived from TriG 1.2, production by production |
-| [`examples/`](examples/) | Example documents in the current draft; `examples/invalid/` holds documents the grammar must reject |
+| [`examples/`](examples/) | Example documents in the current draft; `examples/invalid/` holds documents the grammar must reject, `examples/rejected/` documents that parse but the loader must reject |
 | [`decisions.md`](decisions.md) | Decision log: index of what is decided (D*n*) and what is open (Q*n*), with the current leaning — generated |
 | [`decisions/`](decisions/) | One file per decision and open question: the text that is discussed and commented on |
 
@@ -20,9 +21,16 @@ not the other way round.
 
 - Every decision and open question is a file `decisions/d<nn>-….md` /
   `q<nn>-….md` with a small front matter (`id`, `title`, `status`
-  `decided`/`leaning`/`open`, `topic`, `depends`) and short sections: *Context*,
-  *Options* (a table), *Proposal*, *Still open* — or *Decision* / *Why*. When a question is
-  settled, its file is replaced by a `D` file that says *why* and links the
+  `decided`/`leaning`/`open`, `topic`, `depends`) and these sections, short:
+  - *Context* — only if the options need it;
+  - *Options* — a table of what was considered, with for and against;
+  - *Proposal* (Q) or *Decision* (D) — the choice, with an example in a
+    ` ```map ` block;
+  - *Why* — the reasons that decided it;
+  - *Still open* — only if anything is.
+
+  `build_view.py` warns when *Options*, the answer or *Why* is missing. When a
+  question is settled, its file is replaced by a `D` file that links the
   discussion it came from (meeting, e-mail, review comment).
 - The front matter also carries `question` (Q only, one line) and `summary`
   (the decision or proposal, one line); keep both short, they are what the
@@ -32,7 +40,9 @@ not the other way round.
   decisions exist. A `// ===== Title =====` banner starts a section, explained by
   the `## Title` of `grammar.md`.
 - `mvn test` (`MappingLanguageGrammarTest`) parses every `examples/*.map`, which
-  must pass, and every `examples/invalid/*.map`, which must fail.
+  must pass, and every `examples/invalid/*.map`, which must fail. Every
+  `examples/rejected/*.map` must parse and state in an `# Expected:` line the
+  diagnostic the loader is to give: it breaks a rule the grammar cannot check.
 - Review happens in the pull request: comments go to the lines of the
   `decisions/` files.
 - Example mapping documents go to `examples/` as soon as there is syntax to write

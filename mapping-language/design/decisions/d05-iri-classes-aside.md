@@ -7,13 +7,25 @@ depends: D1
 summary: IRI classes are declared on their own, not inline in mappings.
 ---
 
+## Options
+
+| Option | Looks like | For | Against |
+| --- | --- | --- | --- |
+| Inline at the use | `ex:person/{id}(id)` in a mapping | nothing to look up | two uses, two classes |
+| **A statement of its own** | `IRI CLASS ex:person(id int4) …` | one class, one place | a name to look up |
+
 ## Decision
 
-An IRI class is a statement of its own; mappings only refer to it by name.
+```map
+IRI CLASS ex:person(id int4)  ex:person/{id%6}
+
+MAPPING TARGET ex:person(id) a foaf:Person . SOURCE hr.people
+```
 
 ## Why
 
-- Meeting notes: "only IRI classes aside".
-- Classes are disjoint unless declared otherwise, so they are best checked together.
-
-Section or convention: [Q1](q01-document-structure.md).
+- Classes are disjoint unless declared overlapping ([Q24](q24-class-overlaps.md)):
+  two inline copies of one template would be two disjoint classes over the same
+  IRIs, and joins between them would silently find nothing.
+- Meeting notes: "only IRI classes aside". Section or convention:
+  [Q1](q01-document-structure.md).
