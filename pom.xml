@@ -9,6 +9,7 @@
 
   <modules>
     <module>r2rml</module>
+    <module>mapping-language</module>
   </modules>
 
   <properties>
