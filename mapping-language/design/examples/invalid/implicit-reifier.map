@@ -1,0 +1,13 @@
+# Rejected: reified triple without a reifier (Q17)
+# Without ~ r the reifier would be a fresh blank node.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)    ex:person/{id}
+IRI CLASS ex:project(id int4)   ex:project/{id}
+
+MAPPING
+TARGET
+    << ex:person(person) ex:worksOn ex:project(project) >> ex:since xsd:date(start) .
+SOURCE hr.assignments

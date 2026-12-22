@@ -1,0 +1,57 @@
+# Sources (Q2): what stays a real table, what becomes a view, and the facts a view
+# declares for the optimiser. Special literal classes (Q27) along the way.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+IRI CLASS ex:person(id int4)            ex:person/{id%6}
+IRI CLASS ex:dept(code varchar)         ex:dept/{code}
+IRI CLASS ex:project(dept varchar, no int4)
+                                        ex:project/{dept}/{no%3}
+
+# A view: SQL the engine cannot express, with the facts a table would get from the catalog.
+VIEW active_people AS $$
+    SELECT p.id, p.name, p.dept, max(l.at) AS last_login
+    FROM hr.people p JOIN hr.logins l ON l.person = p.id
+    GROUP BY p.id, p.name, p.dept
+$$
+    KEY (id)
+    NOT NULL (id, name)
+    FOREIGN KEY (dept) REFERENCES hr.depts (code)
+
+# Expensive and read at several places: evaluated once, not inlined.
+VIEW dept_stats AS $$
+    SELECT dept, count(*) AS size, avg(salary) AS salary FROM hr.people GROUP BY dept
+$$
+    KEY (dept)
+    MATERIALIZED
+
+# a table with conditions: DatabaseTable + Conditions
+MAPPING ex:people
+TARGET
+    ex:person(id) ex:name     xsd:string(name) ;
+                  ex:born     xsd:date(born) ;           # plain date column, no zone (Q27)
+                  ex:bornText xsd:date@lexical(born_text) ;  # lexical form kept (Q27)
+                  ex:joined   xsd:dateTime@Z(joined) .   # timestamptz: a fixed zone must be named
+SOURCE DISTINCT hr.people WHERE name IS NOT NULL AND (kind = 'E' OR kind = 'C')
+
+# a join: every conjunct of WHERE stays within one table
+MAPPING
+TARGET
+    ex:project(p.dept, p.no) ex:lead ex:person(m.id) .
+SOURCE hr.projects p JOIN hr.people m ON p.lead = m.id
+WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
+
+# views used as tables
+MAPPING
+TARGET
+    ex:person(id) ex:memberOf ex:dept(dept) ;
+                  ex:lastLogin xsd:dateTime(last_login) .
+SOURCE active_people
+
+MAPPING
+TARGET
+    ex:dept(dept) ex:size xsd:int(size) ;
+                  ex:averageSalary xsd:decimal(salary) .
+SOURCE dept_stats

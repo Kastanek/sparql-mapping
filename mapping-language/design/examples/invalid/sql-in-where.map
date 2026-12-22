@@ -1,0 +1,13 @@
+# Rejected: an SQL expression in WHERE (Q2)
+# WHERE takes only the conditions the engine understands; anything else is
+# written as SQL in $$ … $$ and becomes a virtual table.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4) ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:name xsd:string(name) .
+SOURCE hr.people WHERE lower(name) = 'smith'

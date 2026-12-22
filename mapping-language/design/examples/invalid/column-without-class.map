@@ -1,0 +1,12 @@
+# Rejected: column without a class (D3)
+# A column becomes a term only through a class, e.g. xsd:string(name).
+
+PREFIX ex:   <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) foaf:name name .
+SOURCE hr.people

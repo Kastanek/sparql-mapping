@@ -1,0 +1,12 @@
+# Rejected by the loader: one mapped term from two tables of a join (Q2)
+# Expected: ex:project(p.dept, d.no): the columns of a term must come from one table of the join
+# The engine takes every term of a JoinTableQuadMapping from one table.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:project(dept varchar, no int4)  ex:project/{dept}/{no}
+
+MAPPING
+TARGET
+    ex:project(p.dept, d.no) a ex:Project .
+SOURCE hr.projects p JOIN hr.depts d ON p.dept = d.code

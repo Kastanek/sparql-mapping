@@ -1,0 +1,9 @@
+# Rejected: a FIXED procedure argument without its value (Q21)
+# The query cannot set it, so the declaration has to.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+PROCEDURE ex:search(FIXED xsd:string, ex:query xsd:string)
+RETURNS xsd:int(id)
+AS ex.search

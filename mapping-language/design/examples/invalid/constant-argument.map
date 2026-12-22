@@ -1,0 +1,12 @@
+# Rejected: constant as an argument (Q7)
+# Arguments are column names; a constant belongs in the source SELECT.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:born xsd:date(born, '+01:00') .
+SOURCE hr.people

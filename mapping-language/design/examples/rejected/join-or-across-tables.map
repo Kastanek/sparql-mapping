@@ -1,0 +1,15 @@
+# Rejected by the loader: OR across the tables of a join (Q2)
+# Expected: WHERE of a join: a condition names columns of p and d; each condition may name the columns of one table only (write the source as $$ SQL $$)
+# The engine filters each table on its own, so p.active = 1 OR d.public = 1
+# would turn into both conditions holding.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+IRI CLASS ex:dept(code varchar) ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:memberOf ex:dept(d.code) .
+SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code
+WHERE p.active = 1 OR d.public = 1
