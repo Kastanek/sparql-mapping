@@ -161,10 +161,19 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
                                           rr:joinCondition [ rr:child "dept_id"; rr:parent "id" ] ] ].
                 <#Dept> rr:logicalTable [ rr:tableName "t.dept" ];
                         rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode ].
+                <#Label> rr:logicalTable [ rr:sqlQuery
+                             "SELECT e.name AS employee, d.name FROM t.emp e JOIN t.dept d ON e.dept_id = d.id" ];
+                         rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode;
+                                         rr:graphMap [ rr:template "http://example.com/graph/{employee}" ] ];
+                         rr:predicateObjectMap [ rr:predicate ex:label; rr:objectMap [ rr:column "name" ] ].
                 """;
 
-        assertRows(loadAndQuery(ttl, EX + "SELECT ?g ?o WHERE { GRAPH ?g { ?s ex:department ?o } }"),
-                row("<" + G + "Alice>", "_:"), row("<" + G + "Bob>", "_:"));
+        // the label is generated from one row, so the two maps share a node only if the join takes the graph from the
+        // child: both tables have a column "name"
+        assertRows(loadAndQuery(ttl, EX + """
+                SELECT ?g ?s ?l WHERE { GRAPH ?g { ?s ex:department ?o . ?o ex:label ?l } }"""),
+                row("<" + G + "Alice>", "<http://ex/emp/1>", literal("Engineering")),
+                row("<" + G + "Bob>", "<http://ex/emp/2>", literal("Sales")));
     }
 
 

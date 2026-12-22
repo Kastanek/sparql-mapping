@@ -413,6 +413,8 @@ final class R2RMLParser
         // Jena types plain literals as xsd:string
         if(R2RMLVocab.XSD_STRING.equals(datatypeIri) || language != null)
             datatypeIri = null;
+        if(datatypeIri != null)
+            validIri(datatypeIri, "the datatype of rr:constant", om);
 
         return new TermSource.ConstantLiteral(literal.getLexicalForm(), datatypeIri, language);
     }
@@ -442,7 +444,7 @@ final class R2RMLParser
         {
             if(!datatype.isURIResource())
                 throw new R2RMLSyntaxException("rr:datatype must be an IRI (subject: " + om + ")");
-            datatypeIri = datatype.asResource().getURI();
+            datatypeIri = validIri(datatype, "rr:datatype", om);
         }
 
         String language = optionalString(om, R2RMLVocab.language);
@@ -680,12 +682,17 @@ final class R2RMLParser
 
 
     /**
-     * The IRI of a node that generated triples contain. Jena only warns about one that is not valid, such as the
-     * {@code <http://example.com/{id}>} of a template written as a constant.
+     * The IRI of a node that generated triples contain, as a term or as the datatype of a literal. Jena only warns
+     * about one that is not valid, such as the {@code <http://example.com/{id}>} of a template written as a constant.
      */
     private static String validIri(RDFNode node, String name, Resource owner) throws R2RMLSyntaxException
     {
-        String iri = node.asResource().getURI();
+        return validIri(node.asResource().getURI(), name, owner);
+    }
+
+
+    private static String validIri(String iri, String name, Resource owner) throws R2RMLSyntaxException
+    {
         if(!IriSyntax.isIri(iri))
             throw new R2RMLSyntaxException(name + " is not a valid IRI: <" + iri + "> (subject: " + owner + ")");
         return iri;

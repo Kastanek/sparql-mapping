@@ -1037,7 +1037,12 @@ class R2RMLParserTest
             "rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:graph <http://ex/{X}> ]",
             "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate <http://ex/{X}>; rr:object ex:o ]",
             "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object <http://ex/{X}> ]",
-            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o; rr:graph <http://ex/{X}> ]"
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o; rr:graph <http://ex/{X}> ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object \"v\"^^<http://ex/{X}> ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; "
+                    + "rr:objectMap [ rr:column \"X\"; rr:datatype <http://ex/{X}> ] ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; "
+                    + "rr:objectMap [ rr:template \"{X}\"; rr:datatype <http://ex/{X}> ] ]"
     })
     void constantIriThatIsNotValidIsRejected(String maps)
     {

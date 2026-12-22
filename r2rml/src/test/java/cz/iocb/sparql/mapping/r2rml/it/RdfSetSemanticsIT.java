@@ -3,6 +3,7 @@ package cz.iocb.sparql.mapping.r2rml.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -106,6 +107,30 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl, EX + """
                 SELECT ?t WHERE { GRAPH ex:g1 { ?a ex:title ?t } GRAPH ex:g1 { ?b ex:title ?t } FILTER(sameTerm(?a, ?b)) }
                 """), row(literal("Refactoring")), row(literal("SICP")));
+    }
+
+
+    @Test
+    @DisplayName("a joined blank node belongs to each constant graph its triple is generated into")
+    void joinedBlankNodesAreScopedToConstantGraphs() throws Exception
+    {
+        SparqlDatabaseConfiguration config = load(PREFIXES + """
+                <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
+                       rr:subjectMap [ rr:template "http://ex/emp/{id}"; rr:graph ex:g1, ex:g2 ];
+                       rr:predicateObjectMap [ rr:predicate ex:department;
+                           rr:objectMap [ rr:parentTriplesMap <#Dept>;
+                                          rr:joinCondition [ rr:child "dept_id"; rr:parent "id" ] ] ].
+                <#Dept> rr:logicalTable [ rr:tableName "t.dept" ];
+                        rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode; rr:graph ex:g1, ex:g2 ];
+                        rr:predicateObjectMap [ rr:predicate ex:label; rr:objectMap [ rr:column "name" ] ].
+                """);
+
+        // both keys are known, so the engine joins the tables itself
+        assertTrue(config.getMappings(null).stream().anyMatch(JoinTableQuadMapping.class::isInstance));
+        assertRows(rows(config, EX + "SELECT ?s ?l WHERE { GRAPH ex:g1 { ?s ex:department ?o . ?o ex:label ?l } }"),
+                row("<http://ex/emp/1>", literal("Engineering")), row("<http://ex/emp/2>", literal("Sales")));
+        assertRows(rows(config, EX + """
+                SELECT ?s WHERE { GRAPH ex:g1 { ?s ex:department ?o } GRAPH ex:g2 { ?s ex:department ?o } }"""));
     }
 
 

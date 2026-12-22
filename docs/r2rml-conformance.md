@@ -248,10 +248,11 @@ enforce the registry's subtag prefix recommendations.
 ### 7.6 Typed Literals (`rr:datatype`)
 
 At most one IRI-valued `rr:datatype` is allowed, on a literal term map without a
-language tag. Any datatype IRI is accepted for column and template maps, except
-`rdf:langString` and `rdf:dirLangString`, which need a language tag and are
-rejected as unsupported in favour of `rr:language`. Section 10.3 describes the
-generated values.
+language tag. Any valid IRI is accepted as the datatype of column and template
+maps, except `rdf:langString` and `rdf:dirLangString`, which need a language tag
+and are rejected as unsupported in favour of `rr:language`. An IRI that is not
+valid is rejected with `R2RMLSyntaxException`, also as the datatype of a constant
+literal. Section 10.3 describes the generated values.
 
 ### 7.7 Inverse Expressions (`rr:inverseExpression`)
 
@@ -497,7 +498,7 @@ behaviors to the tests that exercise them.
 | a row-dependent graph or predicate equal to a constant one generates each triple once | `RowDependentTermMapIT` |
 | a row with a null predicate matches no negated property path | `RowDependentTermMapIT` |
 | a constant subject and object are not repeated per row under `FROM` or a negated property path | `RdfSetSemanticsIT` |
-| blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
+| blank nodes, also joined ones, are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
 | duplicate rows, also on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
 | parent keys that are equal only by an implicit conversion or a collation generate each triple once | `RdfSetSemanticsIT` |
 | disjoint employee and department templates retain integer keys, while overlapping prefixes can produce a single quad | `RdfSetSemanticsIT` |
@@ -508,7 +509,7 @@ behaviors to the tests that exercise them.
 | lexical forms of dates and timestamps do not depend on `DateStyle`, the text of an interval follows `IntervalStyle` | `DatabaseIntrospectionIT` |
 | constant literals keep their lexical form and value | `ObjectLiteralIT` |
 | a constant literal with a base direction is rejected | `R2RMLParserTest` |
-| a constant IRI that is not valid is rejected in every position | `R2RMLParserTest` |
+| a constant IRI that is not valid is rejected in every position, also as a datatype | `R2RMLParserTest` |
 | a document that is not UTF-8 is rejected, and a failure to read it is an `IOException` | `R2RMLLoaderTest` |
 | several mapping documents are served together by merging their graphs | `StructureAndEdgeCaseIT` |
 | a template without column references generates the IRI that a column with the same text does | `ObjectIriIT`, `IriSyntaxTest` |
