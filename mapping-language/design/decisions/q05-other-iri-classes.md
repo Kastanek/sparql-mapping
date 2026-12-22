@@ -1,0 +1,46 @@
+---
+id: Q5
+title: Enum, list, generic, custom classes
+status: leaning
+topic: iri
+depends: D3, Q1, Q25
+question: How are the IRI classes that are not templates written?
+summary: Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes.
+origin: note, proposal
+---
+
+## Options
+
+| Option | For | Against |
+| --- | --- | --- |
+| Every non-template class in Java | one mechanism | Java for what is only data |
+| **Declarative bodies, Java as the fallback** | no code for enum, list, generic | more syntax |
+
+## Proposal
+
+```map
+IRI CLASS ex:role(code varchar)  ENUM { 'dev' -> ex:Developer, 'mgr' -> ex:Manager }
+IRI CLASS ex:term(iri varchar)   IN onto.terms(iri)
+IRI CLASS ex:pair(x int4, y int4)
+    FUNCTION chem.pair_iri MATCHING "http://example\\.org/pair/[0-9]+_[0-9]+" CHECK IF MATCH
+IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org/my/")
+```
+
+| Written | Engine |
+| --- | --- |
+| `ENUM { … }` | `EnumUserIriClass` |
+| `IN t(col)` | `ListUserIriClass` |
+| `FUNCTION f MATCHING "…" [CHECK IF [NOT] MATCH]` | `GenericUserIriClass`, `SqlCheck` (default `NEVER`) |
+| `JAVA "C"("arg", …)` | any `UserIriClass` ([Q25](q25-java-references.md)) |
+
+## Why
+
+These engine classes take only data (values, a table, a function and a regex);
+Java stays for classes with logic of their own, as `MyUserIriClass` in
+`r2r-mapping-example`.
+
+## History
+
+- 2026-12-05 · Supervisor's note, p. 2: where a template is not enough, the definition refers to a Java class.
+- 2026-12-05 · Proposed: declarative syntax for the engine's built-in kinds, Java only for custom classes.
+- 2026-12-06 · Proposed: `ENUM`, `IN`, `FUNCTION … MATCHING` in grammar v0.1.

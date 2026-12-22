@@ -1,0 +1,55 @@
+---
+id: Q27
+title: Names of the special classes
+status: leaning
+topic: literals
+depends: Q14, Q6, Q20
+question: What are the names of classes that have no datatype IRI of their own?
+summary: "`xsd:date(d)` has no zone, `@zoned` one column with a zone, `@lexical` the base class; `rdf:PlainLiteral`, `rdfs:Resource`."
+origin: me, proposal
+---
+
+## Options
+
+| Class | Options | Chosen |
+| --- | --- | --- |
+| Date without zone | **`xsd:date(d)`** · `xsd:date@none(d)` | plain form: the common `date` column |
+| Date and zone in one column | `xsd:date(d)` over `zoneddate` (by type) · **`xsd:date@zoned(d)`** | explicit, not by column type |
+| Valid literals, lexical form kept | **`xsd:date@lexical(s)`** · a separate class name | selector |
+| String of a plain or tagged literal | **`rdf:PlainLiteral`** (OWL 2's datatype for exactly these) · a keyword | an existing IRI |
+| Any term, whole | **`rdfs:Resource`** · a keyword | an existing IRI |
+
+## Proposal
+
+```map
+ex:person(id) ex:born     xsd:date(born) ;              # date, no zone
+              ex:bornText xsd:date@lexical(born_text) ; # any valid form, kept
+              ex:joined   xsd:dateTime@Z(joined) .      # timestamptz: name the zone
+
+FUNCTION fulltext:match(rdf:PlainLiteral, xsd:string) RETURNS xsd:boolean AS common.fulltext_match
+```
+
+- A missing zone is a class of its own, distinct from `@Z`, a fixed offset and
+  a zone per row.
+- `timestamptz` stores an instant: `xsd:dateTime(t)` over it is an error.
+- `rdf:langString@word` is always a language tag (`lexical` is a valid tag).
+- In a signature a bare datatype is its one-column class: `xsd:date` there is
+  `xsd:date@zoned`.
+
+## Why
+
+- The meaning never depends on the column's SQL type, which a reader of the
+  mapping does not see.
+- Existing IRIs where there are any; selectors only where a datatype has
+  several classes.
+
+## Still open
+
+Keyword selectors (`@zoned`, `@lexical`) share the slot with language tags;
+the supervisor may prefer another spelling.
+
+## History
+
+- 2026-12-12 · Proposed as an open question: `r2r-mapping-example` maps a date without a zone, which clashed with Q6's reading of `xsd:date(d)`.
+- 2026-12-12 · I added: keep a missing zone distinct from `@Z`, a fixed offset and a per-row zone; the same for `xsd:dateTime`.
+- 2026-12-12 · I adopted a review's recommendation: `xsd:date(d)` for plain dates, `@zoned`, `@lexical`. Proposed from it: bare datatypes in signatures, `rdf:PlainLiteral`, `rdfs:Resource`.
