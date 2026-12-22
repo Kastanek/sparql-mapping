@@ -8,9 +8,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.DatabaseSchema;
@@ -26,7 +28,8 @@ import cz.iocb.sparql.engine.database.VirtualTable;
 /**
  * Lazy cache of the columns of logical tables: the PostgreSQL type name (e.g. {@code "int4"}, {@code "varchar"}) of
  * every column of a base table or of every result column of an R2RML view, read through the metadata of a query over
- * it that returns no rows.
+ * it that returns no rows. The database role needs the SELECT privilege only on the columns of a base table that the
+ * mapping uses.
  *
  * <p>The loader keeps the PostgreSQL type name besides the engine's {@link SqlType} because it chooses the natural RDF
  * mapping by it, and several PostgreSQL types (e.g. {@code timestamp}, {@code time}) have no built-in engine type.
@@ -41,6 +44,7 @@ class ColumnTypeResolver
     private final DataSource datasource;
     private final DatabaseSchema schema;
     private final Map<SourceTable, Map<String, String>> cache = new HashMap<>();
+    private final Map<SourceTable, Set<String>> unreadable = new HashMap<>();
 
 
     ColumnTypeResolver(DataSource datasource, DatabaseSchema schema)
@@ -55,6 +59,9 @@ class ColumnTypeResolver
         Map<String, String> cols = columnsOf(table);
 
         String type = cols.get(column);
+        if(type == null && unreadable.getOrDefault(table, Set.of()).contains(column))
+            throw new R2RMLSchemaException("the database role has no SELECT privilege on column \"" + column
+                    + "\" of table " + table);
         if(type == null)
             throw new R2RMLSchemaException("column \"" + column + "\" not found in table " + table);
         return type;
@@ -180,10 +187,18 @@ class ColumnTypeResolver
     private Map<String, String> loadColumns(DatabaseTable table) throws R2RMLSchemaException
     {
         Map<String, String> cols = new LinkedHashMap<>();
+        List<String> readable = new ArrayList<>();
+        Set<String> denied = new HashSet<>();
 
         try
         {
-            for(ResultColumn column : describe(R2RMLSql.tableColumnsQuery(table)))
+            readColumnNames(table, readable, denied);
+
+            if(readable.isEmpty())
+                throw new R2RMLSchemaException(denied.isEmpty() ? "table " + table + " has no columns"
+                        : "cannot read table " + table + ": the database role has no SELECT privilege on it");
+
+            for(ResultColumn column : describe(R2RMLSql.tableColumnsQuery(table, readable)))
                 cols.put(column.name(), column.type());
         }
         catch(SQLException e)
@@ -191,10 +206,30 @@ class ColumnTypeResolver
             throw new R2RMLSchemaException("cannot read table " + table + ": " + e.getMessage(), e);
         }
 
-        if(cols.isEmpty())
-            throw new R2RMLSchemaException("table " + table + " has no columns");
-
+        unreadable.put(table, denied);
         return cols;
+    }
+
+
+    /** Reads the columns the database role may read, as SQL identifiers, and the names of the other ones. */
+    private void readColumnNames(DatabaseTable table, List<String> readable, Set<String> denied) throws SQLException
+    {
+        try(Connection c = datasource.getConnection();
+                PreparedStatement statement = c.prepareStatement(R2RMLSql.TABLE_COLUMNS_QUERY))
+        {
+            statement.setString(1, table.toString());
+
+            try(ResultSet rs = statement.executeQuery())
+            {
+                while(rs.next())
+                {
+                    if(rs.getBoolean(3))
+                        readable.add(rs.getString(2));
+                    else
+                        denied.add(rs.getString(1));
+                }
+            }
+        }
     }
 
 

@@ -1,10 +1,13 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
+import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
@@ -113,6 +116,24 @@ class SubjectMapIT extends AbstractR2RMLIntegrationTest
         assertRows(r,
                 row("_:", "\"Refactoring\"^^<http://www.w3.org/2001/XMLSchema#string>"),
                 row("_:", "\"SICP\"^^<http://www.w3.org/2001/XMLSchema#string>"));
+    }
+
+
+    @Test
+    @DisplayName("an integer template with the placeholder in a fragment generates and finds its IRIs")
+    void integerTemplateInAFragment() throws Exception
+    {
+        SparqlDatabaseConfiguration config = load(PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.emp" ];
+                      rr:subjectMap [ rr:template "http://ex/emp#{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """);
+
+        assertInstanceOf(IntegerUserIriClass.class,
+                config.getMappings(null).getFirst().getSubject().getResourceClass(null));
+        assertRows(rows(config, EX + "SELECT ?s WHERE { ?s ex:name ?n }"),
+                row("<http://ex/emp#1>"), row("<http://ex/emp#2>"), row("<http://ex/emp#3>"));
+        assertRows(rows(config, EX + "SELECT ?n WHERE { <http://ex/emp#2> ex:name ?n }"), row(literal("Bob")));
     }
 
 

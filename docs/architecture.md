@@ -84,7 +84,8 @@ and the first error reported, may change between runs; the generated quads do
 not. The parser checks `rr:inverseExpression` and then ignores it. The collaborators:
 
 - `ColumnTypeResolver` reads the column types of tables and of R2RML views from
-  the metadata of a query over them that returns no rows, and resolves unqualified table
+  the metadata of a query over them that returns no rows, which selects only the
+  columns of a table that the database role may read, and resolves unqualified table
   names through the search path. It also gives the column a term map reads,
   padded for `CHAR(n)` or read in the `"C"` collation where needed.
 - `IriClassPicker` and `LiteralClassPicker` choose the engine class of a term
@@ -200,6 +201,7 @@ flowchart TD
 
 Integer templates can keep their source column when substitution cannot
 change IRI validity. The picker checks the fixed text with a sample value
+against the RFC 3987 grammar, so a placeholder in a fragment is allowed,
 and excludes authority positions and incomplete percent escapes. For example,
 zero would complete `%2{id}` as `%20`, but −1 would produce `%2-1`. A bound IRI
 can translate back to a column comparison when the typed class is retained.

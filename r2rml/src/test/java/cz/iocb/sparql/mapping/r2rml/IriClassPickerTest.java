@@ -72,6 +72,22 @@ class IriClassPickerTest
 
 
     @Test
+    void integerTemplateWithAFragmentOrAnyValidSchemeKeepsTheTypedClass() throws Exception
+    {
+        IriClassPicker picker = picker(Map.of("id", "int4"));
+
+        for(String prefix : List.of("http://example/item#", "http://example/doc#part-", "urn:x:", "urn:uuid:"))
+        {
+            IriClassPicker.IriMapping mapping = picker.pick(config, T, prefix + "{id}");
+            IntegerUserIriClass iriClass = assertInstanceOf(IntegerUserIriClass.class, mapping.iriClass(), prefix);
+
+            assertInstanceOf(TableColumn.class, mapping.columns().get(0));
+            assertEquals("5", ((ValueColumn) iriClass.toColumns(null, new Iri(prefix + "5")).get(0)).getValue());
+        }
+    }
+
+
+    @Test
     void engineRejectionKeepsTheOriginalCause() throws Exception
     {
         // Independent pickers assign the same first class name to different templates.

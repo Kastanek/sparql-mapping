@@ -58,6 +58,15 @@ final class R2RMLSql
             + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = pg_catalog.to_regclass("
             + "coalesce(pg_catalog.quote_ident(?::text) || '.', '') || pg_catalog.quote_ident(?::text))";
 
+    /**
+     * The columns of a table, given by its name as SQL text, in their order: the name, the name as an SQL identifier,
+     * and whether the current role may read the column.
+     */
+    static final String TABLE_COLUMNS_QUERY = "SELECT a.attname, pg_catalog.quote_ident(a.attname), "
+            + "pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'SELECT') FROM pg_catalog.pg_attribute a "
+            + "WHERE a.attrelid = pg_catalog.to_regclass(?::text) AND a.attnum > 0 AND NOT a.attisdropped "
+            + "ORDER BY a.attnum";
+
 
     private R2RMLSql()
     {
@@ -317,10 +326,10 @@ final class R2RMLSql
     }
 
 
-    /** Every column of a base table. */
-    static String tableColumnsQuery(DatabaseTable table)
+    /** The given columns of a base table, written as SQL identifiers. */
+    static String tableColumnsQuery(DatabaseTable table, List<String> columns)
     {
-        return "SELECT * FROM " + table;
+        return "SELECT " + String.join(", ", columns) + " FROM " + table;
     }
 
 

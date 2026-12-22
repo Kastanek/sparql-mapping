@@ -65,7 +65,7 @@ final class IriClassPicker
 
             // A signed number is safe in a path, query or fragment, except inside a percent escape.
             // A sample alone cannot prove this for a port or an IP literal.
-            if(engineType != null && safeIntegerPosition(prefix) && isValidAbsoluteIri(prefix + "0" + single.suffix()))
+            if(engineType != null && safeIntegerPosition(prefix) && IriSyntax.isIri(prefix + "0" + single.suffix()))
             {
                 String suffix = single.suffix().isEmpty() ? null : single.suffix();
                 IntegerUserIriClass iriClass = integerClass(config, new IntegerTemplate(engineType, prefix, suffix));

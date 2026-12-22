@@ -111,6 +111,11 @@ integer type. A join condition compares a column of a domain by its declared
 type, as the engine knows it, and an integer IRI template casts it to the base
 type.
 
+The database role needs the `SELECT` privilege only on the columns of a table
+or SQL view that the mapping uses, although the effective query of section 5.1
+is `SELECT *`. A mapped column it may not read is an error when the mapping is
+loaded (`DatabaseIntrospectionIT`).
+
 ### 5.1 Base Tables and SQL Views (`rr:tableName`)
 
 The parser requires exactly one literal `rr:tableName` that is not empty. A name
@@ -446,6 +451,7 @@ behaviors to the tests that exercise them.
 | regular identifiers fold, delimited ones keep their spelling | `SqlIdentifiersTest` |
 | an unqualified name resolves through the search path; a catalog must name the current database | `LogicalTableIT`, `DatabaseIntrospectionIT` |
 | `serial`, identity and domain columns map by their integer type | `DatabaseIntrospectionIT` |
+| the database role needs to read only the mapped columns | `DatabaseIntrospectionIT` |
 | an R2RML view computes columns and joins with tables and views | `SqlQueryIT` |
 | a view with duplicate or unnamed columns, or invalid SQL, is rejected | `SqlQueryIT` |
 | question marks in quoted names and the JSONB `?` operator | `SqlQueryIT`, `DatabaseIntrospectionIT` |

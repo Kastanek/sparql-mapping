@@ -441,3 +441,8 @@ insert into t.bigint_parent values (9007199254740992), (9007199254740993);
 create role no_extension login password 'test';
 grant usage on schema t to no_extension;
 grant select on t.serial_keys to no_extension;
+
+-- A role that may read only some columns of a table.
+create role column_reader login password 'test';
+grant usage on schema t, sparql, uuid, pgcrypto to column_reader;
+grant select (id, name) on t.emp to column_reader;

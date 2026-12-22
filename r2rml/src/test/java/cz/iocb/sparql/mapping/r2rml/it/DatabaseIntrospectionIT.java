@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
+import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 import cz.iocb.sparql.mapping.r2rml.R2RMLUnsupportedException;
 
 
@@ -256,6 +257,46 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
         SQLException error = assertThrows(SQLException.class, () -> loadAs("no_extension", ttl));
         assertEquals("42501", error.getSQLState());
         assertTrue(error.getMessage().contains("sparql"), error::getMessage);
+    }
+
+
+    @Test
+    @DisplayName("the database role needs the SELECT privilege only on the columns the mapping uses")
+    void onlyTheMappedColumnsNeedToBeReadable() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.emp" ];
+                      rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        assertRows(rows(loadAs("column_reader", ttl), EX + "SELECT ?s ?n WHERE { ?s ex:name ?n }"),
+                row("<http://ex/emp/1>", literal("Alice")), row("<http://ex/emp/2>", literal("Bob")),
+                row("<http://ex/emp/3>", literal("Carol")));
+    }
+
+
+    @Test
+    @DisplayName("a mapped column or table the database role may not read is reported when the mapping is loaded")
+    void unreadableColumnsAndTablesAreRejected()
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "%s" ];
+                      rr:subjectMap [ rr:template "http://ex/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:column "%s" ] ].
+                """;
+
+        R2RMLSchemaException column = assertThrows(R2RMLSchemaException.class,
+                () -> loadAs("column_reader", ttl.formatted("t.emp", "dept_id")));
+        assertTrue(column.getMessage().contains("no SELECT privilege on column \"dept_id\""), column::getMessage);
+
+        R2RMLSchemaException missing = assertThrows(R2RMLSchemaException.class,
+                () -> loadAs("column_reader", ttl.formatted("t.emp", "nothing")));
+        assertTrue(missing.getMessage().contains("column \"nothing\" not found"), missing::getMessage);
+
+        R2RMLSchemaException table = assertThrows(R2RMLSchemaException.class,
+                () -> loadAs("column_reader", ttl.formatted("t.dept", "name")));
+        assertTrue(table.getMessage().contains("cannot read table"), table::getMessage);
     }
 
 
