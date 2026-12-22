@@ -11,6 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+# the publish job raises its own
+permissions:
+  contents: read
+
 env:
   # sparql-engine is not published, so it is built from this commit of its next branch.
   ENGINE_REF: 4e6e749fa6a07bdf720c1aff6083f4312ffe0dbc
@@ -90,7 +94,7 @@ jobs:
       # tag v0.1.0 releases 0.1.0; the POMs are changed in the runner only
       - name: Set the version from the tag
         run: >
-          mvn -B -ntp versions:set
+          mvn -B -ntp org.codehaus.mojo:versions-maven-plugin:2.26.0:set
           -DnewVersion="${GITHUB_REF_NAME#v}"
           -DprocessAllModules
           -DgenerateBackupPoms=false
@@ -98,11 +102,13 @@ jobs:
       - name: Build the JARs
         run: mvn -B -ntp -pl r2rml package source:jar javadoc:jar -DskipTests
 
+      # the JARs depend on the unpublished engine, so the notes name its commit
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME"
           --title "$GITHUB_REF_NAME"
+          --notes "Built with sparql-engine at https://github.com/idsm-src/sparql/commit/$ENGINE_REF"
           --generate-notes
           r2rml/target/*.jar
