@@ -1,0 +1,75 @@
+---
+id: Q2
+title: What a source becomes
+status: leaning
+topic: sources
+depends: D1
+question: What does `SOURCE` become in the engine, and how is it written?
+summary: "Tables, joins and conditions in a small syntax of our own; SQL is a virtual table, with facts when declared by `VIEW`. No SQL parser."
+origin: email, me, proposal
+---
+
+## Options
+
+| Option | For | Against |
+| --- | --- | --- |
+| Only SQL, every source a virtual table | simplest | the optimiser loses keys, foreign keys and nullability on large tables |
+| Parse SQL, recognise simple shapes as tables | the author writes plain SQL | an SQL parser; a small edit silently loses the optimisation |
+| **A small source syntax, SQL as the fallback** | what stays a table is visible; no SQL parser | two ways to write a source |
+
+## Proposal
+
+| Written | Engine |
+| --- | --- |
+| `SOURCE hr.people` | `DatabaseTable`, facts from the catalog |
+| `SOURCE hr.people WHERE kind = 'A' OR boss IS NULL` | `DatabaseTable` + `Conditions` |
+| `SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code` | `JoinTableQuadMapping` |
+| `SOURCE $$ any SQL $$` | `VirtualTable` |
+| `VIEW v AS $$ … $$ KEY (…) …`, then `SOURCE v` | `VirtualTable` with declared facts |
+| `SOURCE DISTINCT hr.people` | distinct quad mapping |
+
+```map
+VIEW active_people AS $$ SELECT … FROM hr.people p JOIN hr.logins l … $$
+    KEY (id)
+    NOT NULL (id, name)
+    FOREIGN KEY (dept) REFERENCES hr.depts (code)
+    MATERIALIZED
+
+MAPPING
+TARGET ex:project(p.dept, p.no) ex:lead ex:person(m.id) .
+SOURCE hr.projects p JOIN hr.people m ON p.lead = m.id
+WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
+```
+
+Rules for joins, from what the engine can do:
+
+- Each conjunct of `WHERE` names the columns of one table: the engine filters
+  each table on its own, so `p.a = 1 OR d.b = 1` would become "both"
+  ([rejected](../examples/rejected/join-or-across-tables.map)).
+- No `DISTINCT` with `JOIN`: the engine removes duplicates per table only
+  ([invalid](../examples/invalid/distinct-join.map)).
+- A mapped term takes its columns from one table
+  ([rejected](../examples/rejected/term-across-join.map)).
+
+## Why
+
+- Exactly what the engine can use with full facts gets a syntax; everything else
+  is SQL, and the reader sees which is which.
+- `VIEW` gives SQL the facts a table would have, once, so other views can refer
+  to it; a column's type comes from the query's metadata, as in Phase 1.
+- Spelling: `<>` lexes as TriG's empty IRI and `'2'::int4` as a prefixed name,
+  so the language writes `!=` and `int4 '2'`.
+
+## Still open
+
+- A view reading another view needs the dependency declared (`USES (v)`), since
+  nothing parses the SQL.
+- `addUnjoinableColumns` has no syntax; no input uses it.
+
+## History
+
+- 2026-10-13 · Supervisor's e-mail: `rr:sqlQuery` can become a virtual table; `distinct` is complete for one table, per table for a join.
+- 2026-12-05 · Proposed: recognise simple SQL shapes as tables, the rest a virtual table.
+- 2026-12-12 · Proposed: no SQL parser; a small source syntax, `$$ SQL $$` as the fallback.
+- 2026-12-12 · I asked: how does `WHERE p.active = 1 OR d.public = 1` split over the tables of a join?
+- 2026-12-12 · I adopted a review's recommendation: restricted table/join syntax, SQL as the fallback, explicit virtual-table metadata, no SQL parser. Proposed from it: `VIEW … KEY / NOT NULL / FOREIGN KEY / MATERIALIZED`, one table per conjunct, no `DISTINCT` with `JOIN`.
