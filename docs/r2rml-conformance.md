@@ -420,8 +420,8 @@ which a negated property path does not read.
 
 An RDF graph is a set. SPARQL solutions can have multiplicity. The loader
 therefore removes repeated quads before projecting query variables.
-Merging several graphs with `FROM` is the exception
-([known limits](#known-limits)).
+Merging several graphs with `FROM` and tables with inheritance children are the
+exceptions ([known limits](#known-limits)).
 `QuadSource` groups sources that may agree in all four positions.
 Disjoint engine classes can rule out a match, for example when two integer
 templates have incompatible prefixes or literal maps use different fixed
@@ -466,6 +466,20 @@ a query can give a wrong result or fail:
 - **Several `FROM` graphs.** SPARQL merges the graphs of `FROM <g1> FROM <g2>`
   into one default graph, where a triple exists once. The engine only unites
   them, so a triple that is in both graphs is returned twice and counted twice.
+- **Tables with inheritance children.** PostgreSQL enforces a unique index only
+  within one table, but a query of a parent table also reads the rows of its
+  `INHERITS` children. The engine takes the index for a key of all these rows, so
+  a triple generated from a parent row and from a child row with the same key is
+  returned twice. An R2RML view over the table has no key and gives the triple
+  once. Partitioned tables are not affected, as their unique indexes cover all
+  partitions.
+- **Number of solutions of a negated property path.** Two triples that differ
+  only in the predicate, `ex:s ex:a "x"` and `ex:s ex:b "x"`, can give
+  `?s !ex:c ?o` one solution or two. SPARQL 1.1 (section 18.4) defines the result
+  as a set, so one is expected. The engine returns one when a row-dependent
+  predicate map generates both triples and the loader can rule out that another
+  map generates them too, and otherwise two. An added triples map can therefore
+  change a `COUNT(*)`; use `SELECT DISTINCT` or `COUNT(DISTINCT ...)`.
 - **Infinite and special values.** Without a datatype override, an infinite
   `date` gives the wrong literal `"+999999999-12-31"^^xsd:date`. An infinite
   `timestamp`, and `NaN` or an infinity of `numeric`, fail when the result is
