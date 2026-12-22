@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.apache.jena.rdf.model.AnonId;
 import org.apache.jena.rdf.model.Literal;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
@@ -113,8 +114,8 @@ final class R2RMLParser
 
     /**
      * Finds triples maps from all defining properties, including malformed maps without a logical table, ordered by
-     * their identifiers: the order decides the names the configuration gives to views, classes and blank-node
-     * segments.
+     * their identifiers: the order decides the names the configuration gives to views, classes and the virtual tables
+     * of quads.
      */
     private List<TriplesMap> collectTriplesMaps(Model model) throws R2RMLParseException
     {
@@ -416,6 +417,11 @@ final class R2RMLParser
         if(datatypeIri != null)
             validIri(datatypeIri, "the datatype of rr:constant", om);
 
+        // Jena accepts "x"^^rdf:langString, which is no RDF literal without a language tag
+        if(R2RMLVocab.RDF_LANG_STRING.equals(datatypeIri) || R2RMLVocab.RDF_DIR_LANG_STRING.equals(datatypeIri))
+            throw new R2RMLSyntaxException("rr:constant has the datatype <" + datatypeIri
+                    + "> but no language tag (subject: " + om + ")");
+
         return new TermSource.ConstantLiteral(literal.getLexicalForm(), datatypeIri, language);
     }
 
@@ -492,7 +498,7 @@ final class R2RMLParser
             return v.getObject().asResource();
         }
 
-        return sc == null ? null : constantTermMap(sc.getObject());
+        return sc == null ? null : constantTermMap(owner, shortcut, sc.getObject());
     }
 
 
@@ -510,16 +516,20 @@ final class R2RMLParser
         }
 
         for(RDFNode value : values(owner, shortcut))
-            maps.add(constantTermMap(value));
+            maps.add(constantTermMap(owner, shortcut, value));
 
         return maps;
     }
 
 
-    /** The constant-valued term map of a shortcut, in a model of its own, as the mapping graph is not modified. */
-    private static Resource constantTermMap(RDFNode constant)
+    /**
+     * The constant-valued term map of a shortcut, in a model of its own, as the mapping graph is not modified. The
+     * document has no node for it, so its label tells an error message where the constant is written.
+     */
+    private static Resource constantTermMap(Resource owner, Property shortcut, RDFNode constant)
     {
-        return ModelFactory.createDefaultModel().createResource().addProperty(R2RMLVocab.constant, constant);
+        AnonId label = new AnonId("rr:" + shortcut.getLocalName() + " of " + owner);
+        return ModelFactory.createDefaultModel().createResource(label).addProperty(R2RMLVocab.constant, constant);
     }
 
 

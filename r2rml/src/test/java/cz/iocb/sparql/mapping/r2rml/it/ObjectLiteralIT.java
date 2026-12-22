@@ -225,6 +225,36 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     })
     void literalOutsideItsPostgresTypeRaisesADataError(String datatype, String last, String beyond) throws Exception
     {
+        assertLexicalSpace(datatype, last, beyond);
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("an override converts text to a numeric datatype and raises a data error outside its lexical space")
+    @CsvSource({
+            "byte,               -128,                 128",
+            "short,              -32768,               32768",
+            "int,                -2147483648,          2147483648",
+            "long,               -9223372036854775808, 9223372036854775808",
+            "float,              1.50E0,               1.5E",
+            "double,             1.50E0,               1.5E",
+            "unsignedByte,       255,                  256",
+            "unsignedShort,      65535,                65536",
+            "unsignedInt,        4294967295,           4294967296",
+            "unsignedLong,       18446744073709551615, 18446744073709551616",
+            "nonPositiveInteger, 0,                    1",
+            "negativeInteger,    -1,                   0",
+            "nonNegativeInteger, 0,                    -1"
+    })
+    void textConvertsToANumericDatatype(String datatype, String valid, String invalid) throws Exception
+    {
+        assertLexicalSpace(datatype, valid, invalid);
+    }
+
+
+    /** Asserts that text overridden to the datatype keeps the valid form and raises a data error for the invalid one. */
+    private static void assertLexicalSpace(String datatype, String valid, String invalid) throws Exception
+    {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:sqlQuery "SELECT '%s'::varchar AS v" ]; rr:subject ex:s;
                       rr:predicateObjectMap [ rr:predicate ex:v;
@@ -232,10 +262,10 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
                 """;
         String query = EX + "SELECT ?o WHERE { ex:s ex:v ?o }";
 
-        assertRows(loadAndQuery(ttl.formatted(last, datatype), query),
-                row("\"" + last + "\"^^<" + XSD + datatype + ">"));
+        assertRows(loadAndQuery(ttl.formatted(valid, datatype), query),
+                row("\"" + valid + "\"^^<" + XSD + datatype + ">"));
 
-        SparqlDatabaseConfiguration config = load(ttl.formatted(beyond, datatype));
+        SparqlDatabaseConfiguration config = load(ttl.formatted(invalid, datatype));
         Exception ex = assertThrows(Exception.class, () -> terms(config, query));
         assertTrue(causeMessages(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + datatype + ">"),
                 () -> "message: " + causeMessages(ex));

@@ -87,7 +87,8 @@ try(Request request = new Engine(config).getRequest(); Result result = request.e
 ```
 
 The loader needs a live connection to read column types and choose the engine's IRI and literal classes.
-It reports missing tables and columns at load time through `R2RMLSchemaException`.
+It reports missing tables and columns, and join columns the database cannot compare, at load time through
+`R2RMLSchemaException`.
 
 ### Java model changes
 

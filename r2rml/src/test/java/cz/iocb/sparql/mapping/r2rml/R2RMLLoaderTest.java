@@ -44,6 +44,18 @@ class R2RMLLoaderTest
 
 
     @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "relative/base/", "http://example.com/invalid base/" })
+    void invalidDocumentBaseIsRejectedBeforeDatabaseAccess(String baseIri)
+    {
+        ByteArrayInputStream mapping = new ByteArrayInputStream(new byte[0]);
+        R2RMLSyntaxException error = assertThrows(R2RMLSyntaxException.class,
+                () -> new R2RMLLoader().load(null, null, mapping, baseIri, "http://example.com/"));
+        assertTrue(error.getMessage().startsWith("document base IRI must be"), error::getMessage);
+    }
+
+
+    @ParameterizedTest
     @ValueSource(strings = { "http://example.com/", "urn:example:base", "https://example.com/kořen/" })
     void validProcessorBasePassesValidation(String baseIri)
     {

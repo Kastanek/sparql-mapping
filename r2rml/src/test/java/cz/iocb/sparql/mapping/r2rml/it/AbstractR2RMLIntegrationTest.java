@@ -85,9 +85,16 @@ abstract class AbstractR2RMLIntegrationTest
 
     protected static SparqlDatabaseConfiguration load(String turtle, String baseIri) throws Exception
     {
+        return load(turtle, baseIri, baseIri);
+    }
+
+
+    protected static SparqlDatabaseConfiguration load(String turtle, String documentBaseIri, String processorBaseIri)
+            throws Exception
+    {
         try(InputStream in = new ByteArrayInputStream(turtle.getBytes(StandardCharsets.UTF_8)))
         {
-            return new R2RMLLoader().load(null, DATASOURCE, in, baseIri);
+            return new R2RMLLoader().load(null, DATASOURCE, in, documentBaseIri, processorBaseIri);
         }
     }
 

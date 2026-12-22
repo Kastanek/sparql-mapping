@@ -45,6 +45,8 @@ class ColumnTypeResolver
     private final DatabaseSchema schema;
     private final Map<SourceTable, Map<String, String>> cache = new HashMap<>();
     private final Map<SourceTable, Set<String>> unreadable = new HashMap<>();
+    private final Map<SourceTable, String> viewQueries = new HashMap<>();
+    private final Set<String> checkedJoins = new HashSet<>();
 
 
     ColumnTypeResolver(DataSource datasource, DatabaseSchema schema)
@@ -165,7 +167,46 @@ class ColumnTypeResolver
         }
 
         cache.put(table, cols);
+        viewQueries.put(table, query);
         return cols;
+    }
+
+
+    /**
+     * Checks that the database can compare the columns of a join, by the metadata of the join read with no rows. Two
+     * types may have no common equality, as {@code int4} and {@code varchar}, or a type may have none, as
+     * {@code json}. The engine only stores the SQL of a join, so each query that uses it would fail instead.
+     *
+     * @throws R2RMLSchemaException if the database refuses the join
+     */
+    void checkJoin(SourceTable child, SourceTable parent, List<Column> childColumns, List<Column> parentColumns)
+            throws R2RMLSchemaException
+    {
+        String query = R2RMLSql.joinQuery(source(child), source(parent), childColumns, parentColumns);
+
+        if(checkedJoins.contains(query))
+            return;
+
+        try
+        {
+            describe(query);
+        }
+        catch(SQLException e)
+        {
+            throw new R2RMLSchemaException("the database cannot compare the columns of the rr:joinCondition: child "
+                    + child + " " + childColumns + ", parent " + parent + " " + parentColumns + ": " + e.getMessage(),
+                    e);
+        }
+
+        checkedJoins.add(query);
+    }
+
+
+    /** The SQL of a table in a FROM clause: its name, or the query of a view, which has no name in the database. */
+    private String source(SourceTable table)
+    {
+        String query = viewQueries.get(table);
+        return query == null ? table.toString() : "(" + R2RMLSql.viewQuery(query) + ")";
     }
 
 

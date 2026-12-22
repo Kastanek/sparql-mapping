@@ -334,6 +334,21 @@ final class R2RMLSql
 
 
     /**
+     * The join of two sources, each a table or a subquery, under the comparison a join condition gives. Its result is
+     * not used, only whether the database accepts it.
+     */
+    static String joinQuery(String child, String parent, List<Column> childColumns, List<Column> parentColumns)
+    {
+        List<String> comparisons = new ArrayList<>();
+        for(int i = 0; i < childColumns.size(); i++)
+            comparisons.add("c." + childColumns.get(i) + " = r." + parentColumns.get(i));
+
+        return "SELECT 1 AS joined FROM " + child + " AS c JOIN " + parent + " AS r ON "
+                + String.join(" AND ", comparisons);
+    }
+
+
+    /**
      * A blank-node value scoped by the IRI of its row-dependent graph (section 9.1). An IRI contains no space, so
      * distinct graph and value pairs give distinct strings.
      */

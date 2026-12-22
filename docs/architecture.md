@@ -237,13 +237,15 @@ flowchart TD
     om -- "datatype without an<br/>engine class" --> opaque["unsupportedType<br/>lexical form + datatype IRI"]
 ```
 
-Everything but the override paths uses the column's natural lexical form. The
-natural mapping follows the SQL type: integers map to `xsd:integer`, `numeric`
-to `xsd:decimal`, floating-point types to `xsd:double`, and likewise `bool`,
-`date` and `timestamp`; `time` and `timetz` map to `xsd:time`, `bytea` to
-`xsd:hexBinary`, and the rest to `xsd:string`. A `real` widens to `xsd:double`
-through its shortest text form, so `90.31` stays `9.031E1`, and a `CHAR(n)`
-value keeps its padding.
+A natural mapping to an engine class, and an override the SQL type stores
+natively, cast the SQL value; language-tagged literals, `xsd:string`, lexical
+conversions and datatypes without an engine class read the column's natural
+lexical form. The natural mapping follows the SQL type: integers map to
+`xsd:integer`, `numeric` to `xsd:decimal`, floating-point types to `xsd:double`,
+and likewise `bool`, `date` and `timestamp`; `time` and `timetz` map to
+`xsd:time`, `bytea` to `xsd:hexBinary`, and the rest to `xsd:string`. A `real`
+widens to `xsd:double` through its shortest text form, so `90.31` stays
+`9.031E1`, and a `CHAR(n)` value keeps its padding.
 
 A datatype override keeps the natural mapping's native class when it is the SQL
 type's natural datatype or the datatype the SQL type stores natively

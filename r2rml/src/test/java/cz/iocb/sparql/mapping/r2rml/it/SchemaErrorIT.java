@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import cz.iocb.sparql.engine.rdf.RdfTerm;
 import cz.iocb.sparql.engine.rdf.TypedLiteral;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
@@ -99,6 +101,29 @@ class SchemaErrorIT extends AbstractR2RMLIntegrationTest
 
         R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("no_such_child"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("a join condition on columns that the database cannot compare is rejected")
+    @CsvSource(delimiter = '|', value = {
+            "rr:tableName \"t.emp\"                                  | dept_id | name",
+            "rr:sqlQuery \"SELECT dept_id FROM t.emp -- a comment\"  | dept_id | name",
+            "rr:sqlQuery \"SELECT '1'::json AS doc\"                 | doc     | doc"
+    })
+    void incomparableJoinColumnsRejected(String childTable, String childColumn, String parentColumn)
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ %s ]; rr:subject ex:s;
+                         rr:predicateObjectMap [ rr:predicate ex:p; rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                             rr:joinCondition [ rr:child "%s"; rr:parent "%s" ] ] ].
+                <#Parent> rr:logicalTable [ rr:sqlQuery "SELECT id, name, '1'::json AS doc FROM t.dept" ];
+                          rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
+                """.formatted(childTable, childColumn, parentColumn);
+
+        R2RMLSchemaException ex = assertThrows(R2RMLSchemaException.class, () -> load(ttl));
+        assertTrue(ex.getMessage().contains("operator does not exist"), () -> "message: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains(childColumn), () -> "message: " + ex.getMessage());
     }
 
 

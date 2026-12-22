@@ -190,7 +190,9 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
 
         SparqlDatabaseConfiguration standard = load(ttl);
         assertRows(rows(standard, text), row(literal("1 day 02:00:00")));
-        assertThrows(Exception.class, () -> rows(standard, duration));
+        Exception ex = assertThrows(Exception.class, () -> rows(standard, duration));
+        assertTrue(causeMessages(ex).contains("R2RML data error: ill-typed literal"),
+                () -> "message: " + causeMessages(ex));
 
         DataSource iso = dataSource("-c IntervalStyle=iso_8601");
 

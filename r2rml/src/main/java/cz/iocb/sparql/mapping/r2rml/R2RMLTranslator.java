@@ -273,6 +273,7 @@ final class R2RMLTranslator
             parentCols.add(columnTypes.tableColumn(parentTable, SqlIdentifiers.parseColumnName(join.parentColumn())));
         }
 
+        columnTypes.checkJoin(childTable, parentTable, childCols, parentCols);
         sources.add(new QuadSource(childTable, graph, childSubject, predicate, parentSubject, parentTable,
                 new JoinColumns(childCols, parentCols)));
     }
@@ -416,9 +417,9 @@ final class R2RMLTranslator
     /**
      * Registers an R2RML view (R2RML section 5.2) as an engine virtual table computed by its query. Views of the same
      * query are one logical table, so a referencing object map between them needs no join condition. The result
-     * columns and their types come from the metadata of the prepared query; nothing is known about their keys or
-     * nullability, so the optimiser treats them conservatively. Character columns are read in the {@code "C"}
-     * collation, as SPARQL compares and orders strings by code points.
+     * columns and their types come from the metadata of the query read with no rows; nothing is known about their keys
+     * or nullability, so the optimiser treats them conservatively. The columns keep the collations of the query, which
+     * joins compare by; {@link ColumnTypeResolver#column} collates the terms.
      */
     private SourceTable resolveView(SparqlDatabaseConfiguration config, String query) throws R2RMLParseException
     {

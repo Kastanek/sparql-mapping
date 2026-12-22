@@ -90,6 +90,21 @@ class R2RMLConformanceIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
+    @DisplayName("the document base resolves the IRIs of the mapping, the processor base the generated ones")
+    void documentAndProcessorBasesAreSeparate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.dept" ];
+                      rr:subjectMap [ rr:template "row/{id}"; rr:class <Thing> ].
+                """;
+
+        assertRows(rows(load(ttl, "http://doc.example/", "http://proc.example/"), "SELECT ?s ?c WHERE { ?s a ?c }"),
+                row("<http://proc.example/row/10>", "<http://doc.example/Thing>"),
+                row("<http://proc.example/row/20>", "<http://doc.example/Thing>"));
+    }
+
+
+    @Test
     @DisplayName("absolute column-valued IRIs are not prefixed with the base")
     void absoluteColumnIriIsUnchanged() throws Exception
     {

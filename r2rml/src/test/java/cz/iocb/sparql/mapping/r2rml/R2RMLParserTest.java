@@ -976,6 +976,38 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
+    @ValueSource(strings = { "langString", "dirLangString" })
+    void constantLiteralOfALanguageStringNeedsALanguageTag(String datatype)
+    {
+        assertRejected("rr:constant has the datatype <http://www.w3.org/1999/02/22-rdf-syntax-ns#" + datatype
+                + "> but no language tag", PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p;
+                          rr:object "value"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#%s> ].
+                """.formatted(datatype));
+    }
+
+
+    @Test
+    void errorInAShortcutNamesThePropertyAndItsOwner()
+    {
+        // rr:object instead of rr:objectMap
+        String object = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ]; rr:subject ex:s;
+                      rr:predicateObjectMap <#POM>.
+                <#POM> rr:predicate ex:p; rr:object [ rr:column "X" ].
+                """;
+        String subject = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ]; rr:subject [ rr:template "http://ex/{X}" ].
+                """;
+
+        assertRejected("rr:object of " + R2RMLLoader.DEFAULT_BASE_IRI + "#POM", object);
+        assertRejected("rr:subject of " + R2RMLLoader.DEFAULT_BASE_IRI + "#TM", subject);
+    }
+
+
+    @ParameterizedTest
     @ValueSource(strings = { "ltr", "rtl" })
     void constantLiteralWithABaseDirectionIsUnsupported(String direction)
     {

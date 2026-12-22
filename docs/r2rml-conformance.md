@@ -206,6 +206,10 @@ For example, the constant `"01"^^xsd:integer` retains its lexical form
 `"01"` and compares numerically as 1. Literals of unknown datatypes
 retain their lexical form and datatype IRI.
 
+A constant literal of `rdf:langString` or `rdf:dirLangString` without a language
+tag, `"x"^^rdf:langString`, is not an RDF literal and is rejected with
+`R2RMLSyntaxException`.
+
 A literal with a base direction (`"x"@he--rtl`, RDF 1.2) is rejected as
 unsupported, as the literal without the direction would be a different term.
 
@@ -275,9 +279,16 @@ of base tables, so they can use indexes.
 A table and a view whose SQL equals the table's effective query can share a
 row without an explicit join. `SqlQueryIT` checks references in both directions.
 For explicit joins, the loader uses a direct engine join when key information
-is sufficient and each pair of join columns has the same SQL type.
+is sufficient, each pair of join columns has the same SQL type, every join column
+has the default collation or one that orders by code points, and the join does
+not generate a blank node of the parent into a row-dependent graph (section 9.1).
 Otherwise it projects the terms of the joined rows before
 removing duplicates. See section 11.1.
+
+PostgreSQL compares the join columns, so their types need a common equality. The
+loader lets it check every join when the mapping is loaded and rejects one it
+cannot compare, such as `integer` with `varchar` or any `json` column, with
+`R2RMLSchemaException`. Convert such a column in an R2RML view (`SchemaErrorIT`).
 
 ## 9 Assigning Triples to Named Graphs
 
@@ -307,6 +318,8 @@ The loader implements the natural mappings, the datatype-override mappings and
 the natural lexical forms in string contexts for PostgreSQL.
 
 ### 10.1 Introduction
+
+This section of the Recommendation is informative.
 
 ### 10.2 Natural Mapping of SQL Values
 
@@ -384,6 +397,9 @@ uses PostgreSQL's output for these substitutions. Do not rely on canonical
 number spelling in generated identifiers.
 
 ### 10.5 Summary of XSD Lexical Forms
+
+This section of the Recommendation is informative. Sections 10.2 and 10.4
+describe the lexical forms that the loader generates.
 
 ## 11 The Output Dataset
 
@@ -508,7 +524,7 @@ behaviors to the tests that exercise them.
 | `CHAR(n)`, `time`, `timetz`, `bytea` and `real` natural mappings | `ObjectLiteralIT` |
 | lexical forms of dates and timestamps do not depend on `DateStyle`, the text of an interval follows `IntervalStyle` | `DatabaseIntrospectionIT` |
 | constant literals keep their lexical form and value | `ObjectLiteralIT` |
-| a constant literal with a base direction is rejected | `R2RMLParserTest` |
+| a constant literal with a base direction, or of `rdf:langString` without a language tag, is rejected | `R2RMLParserTest` |
 | a constant IRI that is not valid is rejected in every position, also as a datatype | `R2RMLParserTest` |
 | a document that is not UTF-8 is rejected, and a failure to read it is an `IOException` | `R2RMLLoaderTest` |
 | several mapping documents are served together by merging their graphs | `StructureAndEdgeCaseIT` |
