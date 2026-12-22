@@ -1,0 +1,4 @@
+# Rejected: Turtle-style @prefix (Q1)
+# Only the SPARQL-style PREFIX, without the final dot.
+
+@prefix ex: <http://example.org/> .

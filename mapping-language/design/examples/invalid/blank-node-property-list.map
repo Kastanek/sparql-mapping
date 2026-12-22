@@ -1,0 +1,12 @@
+# Rejected: [ … ] blank node (D2)
+# No row could produce such a blank node; a labelled one, _:addr(id), can.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:address [ ex:city xsd:string(city) ] .
+SOURCE hr.people

@@ -1,0 +1,31 @@
+# A small HR database mapped to RDF: grammar draft v0.1 in use.
+
+PREFIX ex:     <http://example.org/>
+PREFIX foaf:   <http://xmlns.com/foaf/0.1/>
+PREFIX schema: <http://schema.org/>
+PREFIX rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX xsd:    <http://www.w3.org/2001/XMLSchema#>
+
+IMPORT <classes.map>
+
+MAPPING ex:people
+TARGET
+    ex:person(id) a foaf:Person ;
+        foaf:name          xsd:string(name) ;
+        schema:birthDate   xsd:date@Z(born) ;
+        schema:description rdf:langString@en(bio) ;
+        schema:nationality ex:country(country) ;
+        ex:memberOf        ex:dept(dept) ;
+        ex:hasRole         ex:role(role) .
+SOURCE hr.people
+
+MAPPING
+TARGET
+    GRAPH ex:dept(dept) {
+        << ex:person(person) ex:worksOn ex:project(dept, no) ~ _:assignment(id) >>
+            ex:since xsd:date(start, zone) .
+    }
+SOURCE $$
+    SELECT a.id, a.person, p.dept, p.no, a.start, a.zone
+    FROM hr.assignments a JOIN hr.projects p ON p.id = a.project
+$$
