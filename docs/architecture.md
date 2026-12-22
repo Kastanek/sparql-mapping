@@ -146,9 +146,11 @@ leaves out the graph and a negated property path the predicate, so it goes throu
 the virtual table below instead and generates each quad once. A join can use
 the engine's direct join mapping when the subject columns cover a child key and
 the parent lookup is unique, provided each pair of join columns has the
-same SQL type and no parent blank node needs a dynamic child graph.
+same SQL type, no parent blank node needs a dynamic child graph, and every
+join column has the default collation or one that orders by code points.
 Implicit conversion can make two distinct `bigint` keys equal to one
-`double precision` value. Other joins use a virtual table that projects the terms and drops
+`double precision` value, and a nondeterministic collation can make the keys
+`a` and `A` equal to one child value. Other joins use a virtual table that projects the terms and drops
 the join keys before applying `DISTINCT`. For example, two enrolments of one
 student in different courses of the same department yield a single
 student–department triple.

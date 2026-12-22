@@ -1,10 +1,15 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.TableColumn;
+import cz.iocb.sparql.engine.mapping.JoinTableQuadMapping;
 import cz.iocb.sparql.engine.mapping.classes.IntegerUserIriClass;
 
 
@@ -276,6 +281,30 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
 
         assertRows(loadAndQuery(ttl, "SELECT ?s ?p ?o WHERE { ?s ?p ?o }"),
                 row("<http://ex/child/1>", "<http://example.com/ns#p>", "<http://example.com/ns#one>"));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "t.text_parent", "t.ci_parent" })
+    @DisplayName("two parent keys equal to one child key in its collation generate the same triple only once")
+    void caseInsensitiveJoinDeduplicatesAfterComparison(String parent) throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Child> rr:logicalTable [ rr:tableName "t.ci_child" ];
+                         rr:subjectMap [ rr:template "http://ex/child/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:p;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                 rr:joinCondition [ rr:child "code"; rr:parent "code" ] ] ].
+                <#Parent> rr:logicalTable [ rr:tableName "%s" ];
+                          rr:subjectMap [ rr:template "http://ex/dept/{dept}" ].
+                """.formatted(parent);
+
+        SparqlDatabaseConfiguration config = load(ttl);
+
+        // the number of rows of a direct join depends on the plan PostgreSQL chooses
+        assertFalse(config.getMappings(null).getFirst() instanceof JoinTableQuadMapping);
+        assertRows(rows(config, "SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }"), row("\"20\"" + INTEGER));
+        assertRows(rows(config, "SELECT ?o WHERE { <http://ex/child/1> ?p ?o }"), row("<http://ex/dept/CS>"));
     }
 
 

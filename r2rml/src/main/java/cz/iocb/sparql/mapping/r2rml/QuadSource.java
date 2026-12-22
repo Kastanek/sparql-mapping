@@ -8,6 +8,7 @@ import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
 import cz.iocb.sparql.engine.database.Condition;
 import cz.iocb.sparql.engine.database.Conditions;
+import cz.iocb.sparql.engine.database.DatabaseSchema;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
 import cz.iocb.sparql.engine.database.TableColumn;
@@ -152,16 +153,34 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         if(graph.mapping() != null && graph.selector() != null && kind(object) == Kind.BLANK)
             return false;
 
-        // Equality after implicit conversion can collapse distinct parent keys, e.g. bigint to double precision.
+        // Equality after implicit conversion can collapse distinct parent keys, e.g. bigint to double precision, and so
+        // can a collation of either column that ignores case. The key of the parent may use another collation.
+        DatabaseSchema schema = config.getDatabaseSchema();
         for(int i = 0; i < join.getLeftColumns().size(); i++)
-            if(!join.getLeftColumns().get(i).getType().equals(join.getRightColumns().get(i).getType()))
+        {
+            Column child = join.getLeftColumns().get(i);
+            Column key = join.getRightColumns().get(i);
+            if(!child.getType().equals(key.getType()) || !comparesByText(schema, table, child)
+                    || !comparesByText(schema, parent, key))
                 return false;
+        }
 
         // Distinct rows on each side can still produce the same quad through different join keys.
         // A subject that identifies a child row and a unique parent lookup rule out that case.
         return !(subject instanceof ConstantMapping)
-                && config.getDatabaseSchema().isKey(table, Set.copyOf(subject.getColumns(null)))
-                && config.getDatabaseSchema().isKey(parent, Set.copyOf(join.getRightColumns()));
+                && schema.isKey(table, Set.copyOf(subject.getColumns(null)))
+                && schema.isKey(parent, Set.copyOf(join.getRightColumns()));
+    }
+
+
+    /**
+     * Whether only identical strings of the column are equal, which holds for the default collation of a database and
+     * for one that orders by code points. The schema does not tell which of the other collations are deterministic, so
+     * none of them is trusted. A column without a collation passes.
+     */
+    private static boolean comparesByText(DatabaseSchema schema, SourceTable table, Column column)
+    {
+        return schema.getCollation(table, column) == null || schema.getForeignCollation(table, column) == null;
     }
 
 

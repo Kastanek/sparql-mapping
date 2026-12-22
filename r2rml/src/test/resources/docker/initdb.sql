@@ -438,6 +438,18 @@ create table t.bigint_parent (id bigint primary key);
 insert into t.float_child values (1, 9007199254740992);
 insert into t.bigint_parent values (9007199254740992), (9007199254740993);
 
+-- Keys that are unique by their text, but not in a case-insensitive comparison: a join compares them in the collation
+-- of the child column, or in that of both columns when only the unique index compares by text. The parents outnumber the
+-- children, so that PostgreSQL hashes the children and does not stop at the first parent of a child.
+create table t.ci_child (id integer primary key, code varchar collate t.case_insensitive);
+create table t.text_parent (code varchar primary key, dept varchar);
+create table t.ci_parent (code varchar collate t.case_insensitive, dept varchar);
+create unique index on t.ci_parent (code collate "C");
+insert into t.ci_child select i, 'a' || i from generate_series(1, 20) i;
+insert into t.text_parent select c || i, 'CS' from generate_series(1, 1000) i, unnest(array['a', 'A']) c;
+insert into t.ci_parent select * from t.text_parent;
+analyze t.ci_child, t.text_parent, t.ci_parent;
+
 create role no_extension login password 'test';
 grant usage on schema t to no_extension;
 grant select on t.serial_keys to no_extension;

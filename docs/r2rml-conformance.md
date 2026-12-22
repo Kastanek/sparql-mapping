@@ -47,7 +47,8 @@ IRIs.
 
 The parser finds mapping components in a Jena RDF graph by their R2RML
 properties. It does not require `rdf:type` statements. Unrelated metadata
-is ignored. Components identified by IRIs or blank nodes can be
+is ignored, and so are unknown or misplaced terms of the `rr:` namespace
+([known limits](#known-limits)). Components identified by IRIs or blank nodes can be
 referenced and reused. A triples map is recognised by any of its defining
 properties (`rr:logicalTable`, `rr:subjectMap`, `rr:subject`,
 `rr:predicateObjectMap`), so an incomplete one is reported rather than skipped.
@@ -325,7 +326,8 @@ A `CHAR(n)` value keeps its padding. The loader reads each value through
 the trailing spaces. A column of
 a domain maps as the base type of the domain. The engine has no `xsd:time` or
 `xsd:hexBinary` class, so those literals keep their lexical form and datatype
-IRI and are compared as terms.
+IRI and are compared as terms. Infinite dates and timestamps and the special
+values of `numeric` have no correct mapping ([known limits](#known-limits)).
 
 Character values are typed `xsd:string`, where R2RML 1.0 speaks of plain
 literals; RDF 1.1 made the two the same terms, as the official cases expect.
@@ -401,6 +403,8 @@ which a negated property path does not read.
 
 An RDF graph is a set. SPARQL solutions can have multiplicity. The loader
 therefore removes repeated quads before projecting query variables.
+Merging several graphs with `FROM` is the exception
+([known limits](#known-limits)).
 `QuadSource` groups sources that may agree in all four positions.
 Disjoint engine classes can rule out a match, for example when two integer
 templates have incompatible prefixes or literal maps use different fixed
@@ -437,6 +441,38 @@ integer `42` and the string `"42"` are one blank node within a graph.
 
 Appendices A, B and D are informative, and appendix C lists references.
 
+## Known limits
+
+The mapping loads in the following cases, except for the long column name, but
+a query can give a wrong result or fail:
+
+- **Several `FROM` graphs.** SPARQL merges the graphs of `FROM <g1> FROM <g2>`
+  into one default graph, where a triple exists once. The engine only unites
+  them, so a triple that is in both graphs is returned twice and counted twice.
+- **Infinite and special values.** Without a datatype override, an infinite
+  `date` gives the wrong literal `"+999999999-12-31"^^xsd:date`. An infinite
+  `timestamp`, and `NaN` or an infinity of `numeric`, fail when the result is
+  read, and `STR` of such a `numeric` gives `"NaN.0"` or `"Infinity.0"`. XML
+  Schema has no such dates or decimals. The values of `real` and
+  `double precision` are correct, and in a string context (section 10.4) an
+  infinite date or timestamp is a data error.
+- **Unknown or misplaced `rr:` terms.** The parser ignores them without a
+  message, as section 4.1 of the Recommendation allows. A misspelled
+  `rr:joinConditions` therefore removes the join: the referencing object map
+  then takes the parent's subject from the same row.
+- **Text that depends on the session.** The text of a range, an array of dates
+  or timestamps, or another type without a natural mapping is PostgreSQL's
+  output, so it follows the `DateStyle` and `TimeZone` of the session, and the
+  text of `money` follows `lc_monetary`. Set them for the data source, or
+  convert the value in an R2RML view.
+- **Long column names.** PostgreSQL keeps 63 bytes of a name. The mapping can
+  use the full name of a table, but it has to name a column as the catalog
+  stores it; a longer name is rejected with `R2RMLSchemaException`.
+- **Joins under a nondeterministic collation.** When several parent keys equal
+  one child value only by the collation, for example `a` and `A`, and a unique
+  index tells them apart, PostgreSQL 16 can stop at the first parent it finds.
+  A triple with another parent can then be missing, depending on the query plan.
+
 ## Tests
 
 `mvn verify` runs the unit tests, the integration tests against PostgreSQL with
@@ -463,6 +499,7 @@ behaviors to the tests that exercise them.
 | a constant subject and object are not repeated per row under `FROM` or a negated property path | `RdfSetSemanticsIT` |
 | blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
 | duplicate rows, also on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
+| parent keys that are equal only by an implicit conversion or a collation generate each triple once | `RdfSetSemanticsIT` |
 | disjoint employee and department templates retain integer keys, while overlapping prefixes can produce a single quad | `RdfSetSemanticsIT` |
 | an empty named graph is not enumerated | `GraphMapIT` |
 | invalid generated IRIs and ill-typed override literals raise a data error, and the mapping still loads | `DataErrorIT`, `ObjectLiteralIT` |
