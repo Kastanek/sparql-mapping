@@ -1,8 +1,13 @@
 package cz.iocb.sparql.mapping.r2rml;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,5 +52,36 @@ class R2RMLLoaderTest
         R2RMLSyntaxException error = assertThrows(R2RMLSyntaxException.class,
                 () -> new R2RMLLoader().load(null, null, mapping, baseIri));
         assertTrue(error.getMessage().startsWith("invalid R2RML Turtle:"), error::getMessage);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "@prefix rr: <http://www.w3.org/ns/r2rml#>.\n" })
+    void failureToReadTheDocumentReachesTheCaller(String readBefore)
+    {
+        IOException failure = new IOException("connection reset");
+        InputStream broken = new InputStream()
+        {
+            @Override
+            public int read() throws IOException
+            {
+                throw failure;
+            }
+        };
+        InputStream mapping = new SequenceInputStream(
+                new ByteArrayInputStream(readBefore.getBytes(StandardCharsets.UTF_8)), broken);
+
+        assertSame(failure, assertThrows(IOException.class, () -> new R2RMLLoader().load(null, null, mapping)));
+    }
+
+
+    @Test
+    void documentThatIsNotUtf8IsRejected()
+    {
+        byte[] turtle = "<http://ex/s> <http://ex/p> \"Kladská\".".getBytes(Charset.forName("windows-1250"));
+
+        R2RMLSyntaxException error = assertThrows(R2RMLSyntaxException.class,
+                () -> new R2RMLLoader().load(null, null, new ByteArrayInputStream(turtle)));
+        assertTrue(error.getMessage().contains("not valid UTF-8"), error::getMessage);
     }
 }

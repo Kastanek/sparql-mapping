@@ -1,5 +1,6 @@
 package cz.iocb.sparql.mapping.r2rml;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.sql.SQLException;
 import java.util.List;
@@ -16,6 +17,11 @@ import cz.iocb.sparql.mapping.r2rml.model.TriplesMap;
  * Loads an R2RML mapping into a {@link SparqlDatabaseConfiguration} of the IDSM SPARQL engine. The document base
  * resolves the relative IRIs of the mapping document; the processor base resolves the relative IRIs that the mapping
  * generates.
+ *
+ * <p>The names of the IRI classes and virtual tables of a configuration are unique within one load only, so the engine
+ * refuses to combine most pairs of loaded configurations by {@link SparqlDatabaseConfiguration#addService}. Several
+ * mapping documents are served together by merging their graphs, each parsed with its own document base, and loading
+ * the merged one.
  */
 public class R2RMLLoader
 {
@@ -28,13 +34,14 @@ public class R2RMLLoader
      *
      * @param service the service IRI, or null
      * @param datasource the database of the mapping, from which the loader reads the types of the mapped columns
-     * @param r2rmlTurtle the mapping document in Turtle, which the caller closes
+     * @param r2rmlTurtle the mapping document in UTF-8 Turtle, which the caller closes
      * @return the configuration
+     * @throws IOException if the document cannot be read
      * @throws SQLException if the engine cannot read the schema or validate a registered IRI class
      * @throws R2RMLParseException if the mapping is not valid R2RML, does not fit the database, or cannot be executed
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle)
-            throws SQLException, R2RMLParseException
+            throws IOException, SQLException, R2RMLParseException
     {
         return load(service, datasource, r2rmlTurtle, DEFAULT_BASE_IRI);
     }
@@ -42,7 +49,7 @@ public class R2RMLLoader
 
     /** Loads an R2RML mapping with {@code baseIri} as both the document and the processor base. */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle,
-            String baseIri) throws SQLException, R2RMLParseException
+            String baseIri) throws IOException, SQLException, R2RMLParseException
     {
         return load(service, datasource, r2rmlTurtle, baseIri, baseIri);
     }
@@ -56,7 +63,7 @@ public class R2RMLLoader
      * @param processorBaseIri the base of the relative IRIs generated from database values
      */
     public SparqlDatabaseConfiguration load(String service, DataSource datasource, InputStream r2rmlTurtle,
-            String documentBaseIri, String processorBaseIri) throws SQLException, R2RMLParseException
+            String documentBaseIri, String processorBaseIri) throws IOException, SQLException, R2RMLParseException
     {
         validateBaseIri(processorBaseIri, "processor");
         validateBaseIri(documentBaseIri, "document");

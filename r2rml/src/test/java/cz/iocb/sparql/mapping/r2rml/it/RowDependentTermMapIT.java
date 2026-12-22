@@ -243,4 +243,53 @@ class RowDependentTermMapIT extends AbstractR2RMLIntegrationTest
                 row("<http://ex/row/2>", "<http://example.com/ns#q>"),
                 row("<http://ex/row/3>", "<http://example.com/ns#p>"));
     }
+
+
+    @Test
+    @DisplayName("a negated property path does not match a row whose predicate is null")
+    void negatedPathSkipsANullPredicate() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}" ];
+                      rr:predicateObjectMap [ rr:predicateMap [ rr:column "p" ]; rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s !ex:q ?o }"), row("<http://ex/row/1>"));
+    }
+
+
+    @Test
+    @DisplayName("a negated property path does not match a null predicate in a union of sources")
+    void negatedPathSkipsANullPredicateOfAUnion() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "t.overlaps" ];
+                      rr:subjectMap [ rr:template "http://ex/row/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:predicateMap [ rr:column "p" ];
+                                              rr:objectMap [ rr:column "id" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s !ex:p ?o }"), row("<http://ex/row/2>"));
+    }
+
+
+    @Test
+    @DisplayName("a negated property path does not match a null predicate of a referencing object map")
+    void negatedPathSkipsANullPredicateOfAJoin() throws Exception
+    {
+        // Carol has no department
+        String ttl = PREFIXES + """
+                <#Emp> rr:logicalTable [ rr:tableName "t.emp" ];
+                       rr:subjectMap [ rr:template "http://ex/emp/{id}" ];
+                       rr:predicateObjectMap [ rr:predicateMap [ rr:template "http://example.com/ns#in{dept_id}" ];
+                           rr:objectMap [ rr:parentTriplesMap <#Person>;
+                                          rr:joinCondition [ rr:child "id"; rr:parent "id" ] ] ].
+                <#Person> rr:logicalTable [ rr:tableName "t.emp" ];
+                          rr:subjectMap [ rr:template "http://ex/person/{id}" ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s !ex:in20 ?o }"),
+                row("<http://ex/emp/1>", "<http://ex/person/1>"));
+    }
 }

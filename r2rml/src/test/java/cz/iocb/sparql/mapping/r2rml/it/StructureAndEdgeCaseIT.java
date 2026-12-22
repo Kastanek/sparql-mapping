@@ -1,8 +1,14 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import java.io.StringReader;
 import java.util.List;
+import org.apache.jena.rdf.model.Model;
+import org.apache.jena.rdf.model.ModelFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFDataMgr;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import cz.iocb.sparql.mapping.r2rml.R2RMLLoader;
 
 
 @DisplayName("Structure and edge cases")
@@ -81,5 +87,27 @@ class StructureAndEdgeCaseIT extends AbstractR2RMLIntegrationTest
         List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:name ?o }");
 
         assertRows(r); // empty
+    }
+
+
+    @Test
+    @DisplayName("documents that use the same names are served together by merging their graphs")
+    void mergedDocuments() throws Exception
+    {
+        Model mapping = ModelFactory.createDefaultModel();
+        RDFDataMgr.read(mapping, new StringReader(PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id FROM t.emp WHERE id = 1" ];
+                      rr:subjectMap [ rr:template "http://ex/emp/{id}"; rr:class ex:Employee ].
+                """), "http://example.com/employees", Lang.TURTLE);
+        RDFDataMgr.read(mapping, new StringReader(PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT id FROM t.dept WHERE id = 10" ];
+                      rr:subjectMap [ rr:template "http://ex/dept/{id}"; rr:class ex:Department ].
+                """), "http://example.com/departments", Lang.TURTLE);
+
+        var config = new R2RMLLoader().load(null, DATASOURCE, mapping, R2RMLLoader.DEFAULT_BASE_IRI);
+
+        assertRows(rows(config, EX + "SELECT ?s ?c WHERE { ?s a ?c }"),
+                row("<http://ex/emp/1>", "<http://example.com/ns#Employee>"),
+                row("<http://ex/dept/10>", "<http://example.com/ns#Department>"));
     }
 }

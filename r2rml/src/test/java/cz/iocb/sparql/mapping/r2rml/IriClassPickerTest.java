@@ -191,6 +191,9 @@ class IriClassPickerTest
         assertEquals("http://ex/ns#a", picker.constantIri("http://ex/ns#a", "http://ex/ns#a"));
         assertEquals(BASE + "a#b", picker.constantIri("a#b", "a#b"));
         assertEquals(BASE + "a/b", picker.constantIri("a/b", "a/b"));
+        // valid by RFC 3987, whatever the rules of their schemes
+        for(String iri : List.of("urn:uuid:graph", "urn:x:1", "http://user@ex.com/x", "file:/x", "http:x"))
+            assertEquals(iri, picker.constantIri(iri, iri));
         assertThrows(R2RMLSyntaxException.class, () -> picker.constantIri("a b", "a b"));
     }
 

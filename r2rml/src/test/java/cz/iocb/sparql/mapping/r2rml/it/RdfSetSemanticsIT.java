@@ -277,4 +277,35 @@ class RdfSetSemanticsIT extends AbstractR2RMLIntegrationTest
         assertRows(loadAndQuery(ttl, "SELECT ?s ?p ?o WHERE { ?s ?p ?o }"),
                 row("<http://ex/child/1>", "<http://example.com/ns#p>", "<http://example.com/ns#one>"));
     }
+
+
+    @Test
+    @DisplayName("a constant subject and object are not repeated per row when FROM merges their generated graph")
+    void constantSubjectAndObjectInAGeneratedGraphGiveOneSolution() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:tableName "t.facts" ];
+                     rr:subjectMap [ rr:constant ex:Company; rr:class ex:Org;
+                                     rr:graphMap [ rr:template "http://example.com/graph/{graph}" ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s FROM <http://example.com/graph/g2> WHERE { ?s a ex:Org }"),
+                row("<http://example.com/ns#Company>"));
+    }
+
+
+    @Test
+    @DisplayName("a constant subject and object are not repeated per row for a negated property path")
+    void constantSubjectAndObjectGiveOneSolutionForANegatedPath() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#T> rr:logicalTable [ rr:tableName "t.facts" ];
+                     rr:subject ex:s;
+                     rr:predicateObjectMap [ rr:predicateMap [ rr:template "http://example.com/ns#{property}" ];
+                                             rr:object ex:o ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s !ex:size ?o }"),
+                row("<http://example.com/ns#s>"));
+    }
 }

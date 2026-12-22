@@ -55,9 +55,11 @@ The parser does not modify the mapping graph it is given.
 
 ### 4.2 RDF-based Turtle Syntax; Media Type
 
-The loader reads UTF-8 Turtle with Jena's parser. The document base and the
-processor base are separate parameters of `R2RMLLoader.load`; another overload
-takes a parsed Jena `Model`.
+The loader reads UTF-8 Turtle with Jena's parser. A document that is not valid
+UTF-8 is rejected with `R2RMLSyntaxException`, and a failure to read it reaches
+the caller as the `IOException` it is (`R2RMLLoaderTest`). The document base and
+the processor base are separate parameters of `R2RMLLoader.load`; another
+overload takes a parsed Jena `Model`.
 
 ### 4.3 Data Errors
 
@@ -82,6 +84,9 @@ A template without column references generates the same term for every row,
 so the loader builds it as a constant term and checks it when the mapping is
 loaded: an invalid IRI, or a literal that its `rr:datatype` makes ill-typed,
 is rejected with `R2RMLSyntaxException` (`SubjectMapIT`, `ObjectLiteralIT`).
+`IriSyntax` checks the RFC 3987 grammar that `pgsparql` checks at query time,
+without the rules of particular schemes that Jena adds, so `urn:uuid:graph`
+stays as it is in a template and in a column (`ObjectIriIT`, `IriSyntaxTest`).
 This is stricter than R2RML for an empty table, which would generate nothing
 and so no error. Checking such a template in SQL is not an option: the check
 has no row value, and PostgreSQL folds the constant failing branch into an
@@ -182,6 +187,9 @@ and each of them is supported in all four positions.
 A constant must be an IRI in subject, predicate and graph maps, and an IRI or a
 literal in object maps; the shortcut properties are read as the constant maps
 they abbreviate. An `rr:termType` of a constant map is ignored.
+A constant IRI, and one given by `rr:class`, must be valid by the grammar of
+section 4.3. Jena only warns about `<http://example.com/{id}>`, a template
+written as a constant, which would map every row to that IRI.
 A constant map has no term type under [§7.4](https://www.w3.org/TR/r2rml/#termtype).
 It therefore cannot be datatypeable. [§7.6](https://www.w3.org/TR/r2rml/#typed-literals)
 prohibits a separate `rr:datatype` even if it matches the literal's datatype.
@@ -191,6 +199,9 @@ directly on the RDF literal.
 For example, the constant `"01"^^xsd:integer` retains its lexical form
 `"01"` and compares numerically as 1. Literals of unknown datatypes
 retain their lexical form and datatype IRI.
+
+A literal with a base direction (`"x"@he--rtl`, RDF 1.2) is rejected as
+unsupported, as the literal without the direction would be a different term.
 
 ### 7.2 From a Column (`rr:column`)
 
@@ -327,7 +338,12 @@ overridden to `xsd:integer` is `"01"^^xsd:integer`. A literal of `xsd:boolean`,
 `xsd:decimal`, `xsd:integer` and its derived integer types, `xsd:float`,
 `xsd:double`, `xsd:date`, `xsd:dateTime` or `xsd:dayTimeDuration` is built in
 the engine's universal literal type, which keeps both its lexical form and its
-value, and an ill-typed one raises a data error (section 4.3). An `xsd:time` or
+value, and an ill-typed one raises a data error (section 4.3). The value is one
+of a PostgreSQL type, so a valid literal outside that type raises the same
+error: a fraction of a second beyond microseconds, an `xsd:dateTime` after the
+year 294276, an `xsd:date` after 5874897, either of them before 24 November
+-4713, or an `xsd:dayTimeDuration` of 106751992 days or more (`ObjectLiteralIT`).
+An `xsd:time` or
 `xsd:hexBinary` literal is checked against the lexical space of its datatype
 and raises a data error when it does not match. A literal of any other
 datatype, such as `xsd:gYear`, `xsd:anyURI` or a custom one, keeps its lexical
@@ -346,7 +362,10 @@ of XML Schema 1.1, which the engine also uses (`0000` for 1 BC, `-0043` for
 
 The other conversions use PostgreSQL's text output, which assumes the default
 `extra_float_digits` of at least 1 (since PostgreSQL 12, the shortest exact
-form of a floating-point number). String constants in the generated SQL are
+form of a floating-point number). The text of an `interval` follows the
+`IntervalStyle` of the session: `1 day 02:00:00` by default, and `P1DT2H`, the
+only form an override to `xsd:dayTimeDuration` accepts, with `iso_8601`. String
+constants in the generated SQL are
 written as the engine writes them, so they do not depend on
 `standard_conforming_strings` (`DatabaseIntrospectionIT`).
 
@@ -371,7 +390,9 @@ The loader generates the cross product of predicate maps and object maps,
 `rdf:type` triples for every class of the subject map, the combined graphs of
 the subject map and the predicate-object map, and, for a referencing object
 map, the parent's subject. A triple is not generated when its subject,
-predicate, object or graph is null.
+predicate, object or graph is null. The engine requires the terms a query reads
+to be present; the loader adds the condition for a row-dependent predicate,
+which a negated property path does not read.
 
 An RDF graph is a set. SPARQL solutions can have multiplicity. The loader
 therefore removes repeated quads before projecting query variables.
@@ -379,9 +400,11 @@ therefore removes repeated quads before projecting query variables.
 Disjoint engine classes can rule out a match, for example when two integer
 templates have incompatible prefixes or literal maps use different fixed
 language tags. Isolated single-table sources use the engine's distinct flag,
-which removes duplicates over the columns of the terms; a source whose terms
-are all constants has no such columns, so it takes the `UNION` path, which
-generates its quad once, and not at all for an empty table.
+which removes duplicates over the columns of the terms a query reads. A query
+with `FROM` does not read the graph, and a negated property path does not read
+the predicate, so a source with a constant subject and object may have no such
+columns. It takes the `UNION` path, which generates each quad once, and none
+for an empty table.
 Potentially overlapping sources use SQL `UNION` over the generated terms.
 If the subject and parent lookup do not guarantee a unique result,
 the loader projects distinct terms without the join keys. The [architecture](architecture.md) describes the
@@ -430,6 +453,8 @@ behaviors to the tests that exercise them.
 | row-dependent predicates and graphs, also on joins | `RowDependentTermMapIT` |
 | a row-dependent `rr:defaultGraph` is the default graph | `RowDependentTermMapIT` |
 | a row-dependent graph or predicate equal to a constant one generates each triple once | `RowDependentTermMapIT` |
+| a row with a null predicate matches no negated property path | `RowDependentTermMapIT` |
+| a constant subject and object are not repeated per row under `FROM` or a negated property path | `RdfSetSemanticsIT` |
 | blank nodes are scoped to constant and row-dependent graphs | `RdfSetSemanticsIT`, `RowDependentTermMapIT` |
 | duplicate rows, also on either side of a join, generate each triple once | `RdfSetSemanticsIT` |
 | disjoint employee and department templates retain integer keys, while overlapping prefixes can produce a single quad | `RdfSetSemanticsIT` |
@@ -437,8 +462,13 @@ behaviors to the tests that exercise them.
 | invalid generated IRIs and ill-typed override literals raise a data error, and the mapping still loads | `DataErrorIT`, `ObjectLiteralIT` |
 | overrides convert lexically and keep the lexical form | `ObjectLiteralIT`, `LiteralClassPickerTest` |
 | `CHAR(n)`, `time`, `timetz`, `bytea` and `real` natural mappings | `ObjectLiteralIT` |
-| lexical forms of dates and timestamps do not depend on `DateStyle` | `DatabaseIntrospectionIT` |
+| lexical forms of dates and timestamps do not depend on `DateStyle`, the text of an interval follows `IntervalStyle` | `DatabaseIntrospectionIT` |
 | constant literals keep their lexical form and value | `ObjectLiteralIT` |
+| a constant literal with a base direction is rejected | `R2RMLParserTest` |
+| a constant IRI that is not valid is rejected in every position | `R2RMLParserTest` |
+| a document that is not UTF-8 is rejected, and a failure to read it is an `IOException` | `R2RMLLoaderTest` |
+| several mapping documents are served together by merging their graphs | `StructureAndEdgeCaseIT` |
+| a template without column references generates the IRI that a column with the same text does | `ObjectIriIT`, `IriSyntaxTest` |
 | a column of a locale collation is mapped and ordered by code points | `ObjectLiteralIT`, `SqlQueryIT` |
 | a join is not rejected for a namesake column of a locale collation | `RefObjectMapIT` |
 | registered subtags, duplicate variants and private-use tags | `R2RMLParserTest` |

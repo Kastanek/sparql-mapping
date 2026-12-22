@@ -976,6 +976,21 @@ class R2RMLParserTest
 
 
     @ParameterizedTest
+    @ValueSource(strings = { "ltr", "rtl" })
+    void constantLiteralWithABaseDirectionIsUnsupported(String direction)
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName "T" ];
+                      rr:subjectMap [ rr:template "http://ex/{X}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:p; rr:object "value"@he--%s ].
+                """.formatted(direction);
+
+        R2RMLUnsupportedException ex = assertThrows(R2RMLUnsupportedException.class, () -> parse(ttl));
+        assertTrue(ex.getMessage().contains("base direction \"" + direction + "\""), ex::getMessage);
+    }
+
+
+    @ParameterizedTest
     @ValueSource(strings = { "rr:datatype xsd:string", "rr:language \"en\"" })
     void literalAnnotationsOnAReferencingObjectMapAreRejected(String annotation)
     {
@@ -990,17 +1005,55 @@ class R2RMLParserTest
 
 
     @Test
-    void triplesMapsComeInTheSameOrderOnEveryParse() throws Exception
+    void documentGivesTheSameTriplesMapsOnEveryParse() throws Exception
     {
         StringBuilder ttl = new StringBuilder(PREFIXES);
         for(int index = 0; index < 20; index++)
-            ttl.append("[] rr:logicalTable [ rr:tableName \"T").append(index)
-                    .append("\" ]; rr:subjectMap [ rr:template \"http://ex/{X}\" ].\n");
+            ttl.append("""
+                    [] rr:logicalTable [ rr:tableName "T%d" ];
+                       rr:subjectMap [ rr:template "http://ex/{X}"; rr:class ex:A, ex:B, ex:C; rr:graph ex:g, ex:h ];
+                       rr:predicateObjectMap
+                           [ rr:predicate ex:p, ex:q, ex:r; rr:predicateMap [ rr:column "P" ], [ rr:column "Q" ];
+                             rr:object ex:o, "o", 1; rr:objectMap [ rr:column "Y" ], [ rr:template "{Z}" ] ],
+                           [ rr:predicate ex:s; rr:graphMap [ rr:column "G" ], [ rr:column "H" ];
+                             rr:objectMap [ rr:parentTriplesMap <#P>;
+                                 rr:joinCondition [ rr:child "A"; rr:parent "B" ],
+                                                  [ rr:child "C"; rr:parent "D" ] ] ].
+                    """.formatted(index));
 
-        List<String> first = parse(ttl.toString()).stream().map(TriplesMap::id).toList();
+        List<TriplesMap> first = parse(ttl.toString());
+        assertEquals(20, first.size());
 
         for(int run = 0; run < 5; run++)
-            assertEquals(first, parse(ttl.toString()).stream().map(TriplesMap::id).toList());
+            assertEquals(first, parse(ttl.toString()));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "rr:subject <http://ex/{X}>",
+            "rr:subjectMap [ rr:constant <http://ex/{X}> ]",
+            "rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:class <http://ex/{X}> ]",
+            "rr:subjectMap [ rr:template \"http://ex/{X}\"; rr:graph <http://ex/{X}> ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate <http://ex/{X}>; rr:object ex:o ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object <http://ex/{X}> ]",
+            "rr:subject ex:s; rr:predicateObjectMap [ rr:predicate ex:p; rr:object ex:o; rr:graph <http://ex/{X}> ]"
+    })
+    void constantIriThatIsNotValidIsRejected(String maps)
+    {
+        assertRejected("is not a valid IRI: <http://ex/{X}>",
+                PREFIXES + "<#TM> rr:logicalTable [ rr:tableName \"T\" ]; " + maps + ".");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = { "urn:uuid:0", "http://user@ex.com/x", "http://ex.com/kořen#f" })
+    void constantIriIsCheckedWithoutTheRulesOfItsScheme(String iri) throws Exception
+    {
+        TriplesMap tm = parse(PREFIXES + "<#TM> rr:logicalTable [ rr:tableName \"T\" ]; rr:subject <" + iri + ">.")
+                .getFirst();
+
+        assertEquals(new TermSource.ConstantIri(iri), tm.subject().source());
     }
 
 

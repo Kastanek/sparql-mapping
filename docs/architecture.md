@@ -63,12 +63,14 @@ flowchart TD
         litpick["LiteralClassPicker"]
         tmpl["R2RMLTemplate"]
         sql["R2RMLSql"]
+        irisyntax["IriSyntax"]
         ident["SqlIdentifiers"]
     end
 
     translator --- helpers
     iripick --> ctr
     litpick --> ctr
+    iripick --> irisyntax
     tmpl --> sql
     db[("live database")] -.-> ctr
 ```
@@ -92,6 +94,8 @@ not. The parser checks `rr:inverseExpression` and then ignores it. The collabora
   collation and `CHAR(n)` padding, natural lexical forms, IRI percent-encoding
   and the checked general IRI, data errors and checked literals, the queries of
   views, and graph-scoped blank-node values.
+- `IriSyntax` checks an IRI known when the mapping is loaded against the RFC 3987
+  grammar, as `pgsparql` checks a generated one.
 - `SqlIdentifiers` parses delimited and regular identifiers and folds regular
   ones as PostgreSQL does.
 
@@ -135,9 +139,10 @@ an equality on `EMPNO` and omit the department table. Conversely,
 sources still need deduplication if the other positions can agree.
 
 An isolated single-table source uses the engine's distinct flag, which the
-engine reads as a request to remove duplicates over the columns of the terms. A
-source whose terms are all constants has none, so it goes through the virtual
-table below instead and generates its quad once. A join can use
+engine reads as a request to remove duplicates over the columns of the terms a
+query reads. A source with a constant subject and object may have none, as `FROM`
+leaves out the graph and a negated property path the predicate, so it goes through
+the virtual table below instead and generates each quad once. A join can use
 the engine's direct join mapping when the subject columns cover a child key and
 the parent lookup is unique, provided each pair of join columns has the
 same SQL type and no parent blank node needs a dynamic child graph.
@@ -283,8 +288,9 @@ depends on the resulting SQL and the database planner.
 ## Error model
 
 Mapping errors have a checked exception hierarchy. Reading the engine schema and
-validating IRI classes in PostgreSQL can also raise `SQLException`. The loader
-unwraps the engine's `SQLRuntimeException` to preserve the original SQL state.
+validating IRI classes in PostgreSQL can also raise `SQLException`, and reading the
+mapping document `IOException`. The loader unwraps the engine's `SQLRuntimeException`
+to preserve the original SQL state.
 
 ```mermaid
 classDiagram
@@ -296,12 +302,13 @@ classDiagram
 
 - **`R2RMLSyntaxException`**: the document is not valid R2RML: bad Turtle, a
   triples map without `rr:logicalTable`, an empty `rr:tableName`, an invalid
-  language tag, an undefined `rr:sqlVersion`, a graph map on an object-only resource, a
-  predicate or graph map generating something other than IRIs.
-- **`R2RMLUnsupportedException`** covers foreign databases and explicit datatype
-  overrides of `rdf:langString` or `rdf:dirLangString`. It also preserves the
-  original `IllegalArgumentException` when the engine rejects an IRI class,
-  an overlap declaration, a virtual table or a quad mapping during registration.
+  language tag or constant IRI, an undefined `rr:sqlVersion`, a graph map on an
+  object-only resource, a predicate or graph map generating something other than IRIs.
+- **`R2RMLUnsupportedException`** covers foreign databases, explicit datatype
+  overrides of `rdf:langString` or `rdf:dirLangString`, and constant literals with
+  a base direction. It also preserves the original `IllegalArgumentException` when
+  the engine rejects an IRI class, an overlap declaration, a virtual table or a quad
+  mapping during registration.
   An internal `IllegalStateException` propagates to the caller.
 - **`R2RMLSchemaException`**: the mapping does not fit the database: a
   referenced table or column is missing, or an `rr:sqlQuery` is invalid or has

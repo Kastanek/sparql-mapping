@@ -14,7 +14,8 @@ base IRI `http://example.com/base/`.
 
 ## Result
 
-All 63 cases passed on 2026-12-12 with engine `4e6e749f`, `pgsparql` `743e225` and PostgreSQL 16 Alpine.
+All 63 cases passed on 2026-12-22 with the loader of the commit that records this run, engine `4e6e749f`,
+`pgsparql` `743e225` and PostgreSQL 16 Alpine.
 The local run used Maven 3.9.12 and JDK 26.0.1 on macOS arm64.
 
 | Expectation | Cases |

@@ -1,6 +1,11 @@
 package cz.iocb.sparql.mapping.r2rml;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,15 +43,29 @@ final class R2RMLParser
     }
 
 
-    /** Parses Turtle using {@code documentBaseIri} for relative IRIs. */
-    List<TriplesMap> parse(InputStream r2rmlTurtle, String documentBaseIri) throws R2RMLParseException
+    /**
+     * Parses Turtle using {@code documentBaseIri} for relative IRIs. The document is read before Jena parses it: Jena
+     * would report a failure to read as a syntax error or an unchecked exception, and replace bytes that are not UTF-8.
+     */
+    List<TriplesMap> parse(InputStream r2rmlTurtle, String documentBaseIri) throws IOException, R2RMLParseException
     {
+        byte[] document = r2rmlTurtle.readAllBytes();
+
+        try
+        {
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(document));
+        }
+        catch(CharacterCodingException e)
+        {
+            throw new R2RMLSyntaxException("invalid R2RML Turtle: the document is not valid UTF-8", e);
+        }
+
         Model model = ModelFactory.createDefaultModel();
 
         try
         {
             // blank nodes labelled in document order, so that a document always yields the same configuration
-            RDFParser.source(r2rmlTurtle).lang(Lang.TURTLE).base(documentBaseIri)
+            RDFParser.source(new ByteArrayInputStream(document)).lang(Lang.TURTLE).base(documentBaseIri)
                     .labelToNode(LabelToNode.createIncremental()).parse(model);
         }
         catch(RiotException e)
@@ -193,7 +212,7 @@ final class R2RMLParser
         {
             if(!value.isURIResource())
                 throw new R2RMLSyntaxException("rr:class must be an IRI (subject: " + sm + ")");
-            classes.add(value.asResource().getURI());
+            classes.add(validIri(value, "rr:class", sm));
         }
 
         return new SubjectMap(termType, source, classes, parseGraphs(sm));
@@ -204,7 +223,7 @@ final class R2RMLParser
      * Reads the value source of a term map that may generate IRIs: exactly one of {@code rr:template},
      * {@code rr:column} and an IRI-valued {@code rr:constant}.
      */
-    private static TermSource parseIriTermSource(Resource map, String name) throws R2RMLSyntaxException
+    private static TermSource parseIriTermSource(Resource map, String name) throws R2RMLParseException
     {
         rejectLiteralAnnotations(map, name);
         return parseTermSource(map, name, false);
@@ -224,7 +243,7 @@ final class R2RMLParser
      * Reads a predicate or graph map, which generates IRIs only (R2RML sections 6.3 and 9): a template or column
      * map may state rr:termType rr:IRI, nothing else.
      */
-    private static TermSource parseIriTermMap(Resource map, String name) throws R2RMLSyntaxException
+    private static TermSource parseIriTermMap(Resource map, String name) throws R2RMLParseException
     {
         TermSource source = parseIriTermSource(map, name);
 
@@ -258,7 +277,7 @@ final class R2RMLParser
         {
             if(!predicate.isURIResource())
                 throw new R2RMLSyntaxException("rr:predicate must be an IRI (subject: " + pom + ")");
-            predicates.add(new TermSource.ConstantIri(predicate.asResource().getURI()));
+            predicates.add(new TermSource.ConstantIri(validIri(predicate, "rr:predicate", pom)));
         }
 
         for(RDFNode predicateMap : values(pom, R2RMLVocab.predicateMap))
@@ -345,7 +364,7 @@ final class R2RMLParser
 
 
     private static TermSource parseTermSource(Resource om, String name, boolean allowLiteral)
-            throws R2RMLSyntaxException
+            throws R2RMLParseException
     {
         String template = optionalString(om, R2RMLVocab.template);
         String column = optionalString(om, R2RMLVocab.column);
@@ -367,10 +386,10 @@ final class R2RMLParser
     }
 
 
-    private static TermSource parseConstantSource(Resource om, RDFNode constant) throws R2RMLSyntaxException
+    private static TermSource parseConstantSource(Resource om, RDFNode constant) throws R2RMLParseException
     {
         if(constant.isURIResource())
-            return new TermSource.ConstantIri(constant.asResource().getURI());
+            return new TermSource.ConstantIri(validIri(constant, "rr:constant", om));
 
         if(!constant.isLiteral())
             throw new R2RMLSyntaxException("rr:constant must be an IRI or literal (subject: " + om + ")");
@@ -383,6 +402,12 @@ final class R2RMLParser
         if(language != null && !LanguageTags.valid(language))
             throw new R2RMLSyntaxException(
                     "rr:constant has the invalid language tag \"" + language + "\" (subject: " + om + ")");
+
+        // the model has no place for a direction, and without it the literal would be another term
+        String direction = literal.getBaseDirection();
+        if(direction != null && !direction.isEmpty())
+            throw new R2RMLUnsupportedException("rr:constant with the base direction \"" + direction
+                    + "\" is not supported (subject: " + om + ")");
 
         String datatypeIri = literal.getDatatypeURI();
         // Jena types plain literals as xsd:string
@@ -522,7 +547,7 @@ final class R2RMLParser
      * {@code rr:graphMap}, a general term map generating IRIs. Both are repeatable; {@code rr:defaultGraph} stays the
      * constant it is. An empty result means no graph map was given.
      */
-    private static List<TermSource> parseGraphs(Resource owner) throws R2RMLSyntaxException
+    private static List<TermSource> parseGraphs(Resource owner) throws R2RMLParseException
     {
         List<TermSource> graphs = new ArrayList<>();
 
@@ -530,7 +555,7 @@ final class R2RMLParser
         {
             if(!graph.isURIResource())
                 throw new R2RMLSyntaxException("rr:graph must be an IRI (subject: " + owner + ")");
-            graphs.add(new TermSource.ConstantIri(graph.asResource().getURI()));
+            graphs.add(new TermSource.ConstantIri(validIri(graph, "rr:graph", owner)));
         }
 
         for(RDFNode value : values(owner, R2RMLVocab.graphMap))
@@ -651,6 +676,19 @@ final class R2RMLParser
         if(!node.isResource())
             throw new R2RMLSyntaxException(name + " must reference a resource (subject: " + owner + ")");
         return node.asResource();
+    }
+
+
+    /**
+     * The IRI of a node that generated triples contain. Jena only warns about one that is not valid, such as the
+     * {@code <http://example.com/{id}>} of a template written as a constant.
+     */
+    private static String validIri(RDFNode node, String name, Resource owner) throws R2RMLSyntaxException
+    {
+        String iri = node.asResource().getURI();
+        if(!IriSyntax.isIri(iri))
+            throw new R2RMLSyntaxException(name + " is not a valid IRI: <" + iri + "> (subject: " + owner + ")");
+        return iri;
     }
 
 

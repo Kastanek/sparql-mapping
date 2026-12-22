@@ -141,7 +141,6 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
     }
 
 
-    /** A data source whose connections start with the given server options. */
     @Test
     @DisplayName("string constants keep their backslashes whatever standard_conforming_strings")
     void stringConstantsDoNotDependOnStandardConformingStrings() throws Exception
@@ -175,6 +174,41 @@ class DatabaseIntrospectionIT extends AbstractR2RMLIntegrationTest
     }
 
 
+    @Test
+    @DisplayName("the text of an interval follows the IntervalStyle, and only iso_8601 gives an xsd:dayTimeDuration")
+    void intervalTextFollowsTheIntervalStyle() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT interval '1 day 2 hours' AS v" ]; rr:subject ex:s;
+                      rr:predicateObjectMap [ rr:predicate ex:text; rr:objectMap [ rr:column "v" ] ],
+                          [ rr:predicate ex:duration;
+                            rr:objectMap [ rr:column "v"; rr:datatype xsd:dayTimeDuration ] ].
+                """;
+        String text = EX + "SELECT ?o WHERE { ex:s ex:text ?o }";
+        String duration = EX + "SELECT ?o WHERE { ex:s ex:duration ?o }";
+
+        SparqlDatabaseConfiguration standard = load(ttl);
+        assertRows(rows(standard, text), row(literal("1 day 02:00:00")));
+        assertThrows(Exception.class, () -> rows(standard, duration));
+
+        DataSource iso = dataSource("-c IntervalStyle=iso_8601");
+
+        try(InputStream in = new ByteArrayInputStream(ttl.getBytes(StandardCharsets.UTF_8)))
+        {
+            SparqlDatabaseConfiguration config = new R2RMLLoader().load(null, iso, in);
+
+            assertRows(rows(config, text), row(literal("P1DT2H")));
+            assertRows(rows(config, duration),
+                    row("\"P1DT2H\"^^<http://www.w3.org/2001/XMLSchema#dayTimeDuration>"));
+        }
+        finally
+        {
+            iso.close();
+        }
+    }
+
+
+    /** A data source whose connections start with the given server options. */
     private static DataSource dataSource(String options)
     {
         String url = CONTAINER.getJdbcUrl();

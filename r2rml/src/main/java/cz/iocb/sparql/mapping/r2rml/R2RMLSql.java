@@ -231,6 +231,18 @@ final class R2RMLSql
     }
 
 
+    /** The {@code ucschar} ranges as they are written inside a character class of a Java pattern. */
+    static String ucscharClass()
+    {
+        StringBuilder ranges = new StringBuilder();
+
+        for(CodePointRange range : UNENCODED_UNICODE_RANGES)
+            ranges.append(String.format("\\x{%x}-\\x{%x}", range.first(), range.last()));
+
+        return ranges.toString();
+    }
+
+
     /**
      * The IRI of an integer template, prefix, number and suffix, which an integer IRI class represents by the number
      * alone. The suffix may be null.

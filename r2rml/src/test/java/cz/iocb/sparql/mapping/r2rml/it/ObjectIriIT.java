@@ -1,5 +1,6 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,5 +64,29 @@ class ObjectIriIT extends AbstractR2RMLIntegrationTest
 
         // Carol's dept_id is NULL, so no object for her
         assertRows(r, row("<http://ex/dept/10>"), row("<http://ex/dept/20>"));
+    }
+
+
+    @Test
+    @DisplayName("a template without column references generates the IRI that a column with the same text does")
+    void columnFreeTemplateAgreesWithAColumn() throws Exception
+    {
+        List<String> texts = List.of("urn:uuid:graph", "urn:x:1", "http://user@example.com/x", "file:/x", "http:x",
+                "http://[::1]:80/x", "http://example.com:abc/", "HTTP://Example.com/%c3%a9?q#f", "kořen/a", "a#b", "");
+
+        for(String text : texts)
+        {
+            String ttl = PREFIXES + """
+                    <#T> rr:logicalTable [ rr:sqlQuery "SELECT '%1$s'::varchar AS v" ]; rr:subject ex:s;
+                         rr:predicateObjectMap [ rr:predicate ex:template; rr:objectMap [ rr:template "%1$s" ] ],
+                             [ rr:predicate ex:column; rr:objectMap [ rr:column "v"; rr:termType rr:IRI ] ].
+                    """.formatted(text);
+
+            List<List<String>> rows = loadAndQuery(ttl, "http://base.example/",
+                    EX + "SELECT ?t ?c WHERE { ex:s ex:template ?t; ex:column ?c }");
+
+            assertEquals(1, rows.size(), text);
+            assertEquals(rows.getFirst().get(1), rows.getFirst().get(0), text);
+        }
     }
 }

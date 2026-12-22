@@ -89,9 +89,9 @@ final class IriClassPicker
      */
     String constantIri(String template, String text) throws R2RMLSyntaxException
     {
-        String iri = ABSOLUTE_IRI.matcher(text).find() && isValidIri(text) ? text : baseIri + text;
+        String iri = IriSyntax.isIri(text) ? text : baseIri + text;
 
-        if(!isValidIri(iri))
+        if(!IriSyntax.isIri(iri))
             throw new R2RMLSyntaxException("rr:template '" + template + "' has no column references and generates "
                     + "the invalid IRI <" + iri + ">");
 
@@ -150,7 +150,10 @@ final class IriClassPicker
     }
 
 
-    /** Whether the string is a valid absolute IRI, as RFC 3987 defines it. */
+    /**
+     * Whether Jena accepts the string as an absolute IRI, which has no fragment. Jena also applies the rules of
+     * particular schemes, so it refuses some IRIs that {@link IriSyntax} accepts.
+     */
     static boolean isValidAbsoluteIri(String iri)
     {
         if(iri == null)
@@ -160,21 +163,6 @@ final class IriClassPicker
         {
             IRIx parsed = IRIx.create(iri);
             return parsed.isAbsolute() && !parsed.hasViolations();
-        }
-        catch(IRIException e)
-        {
-            return false;
-        }
-    }
-
-
-    /** Whether the string is a valid IRI with a scheme, which, unlike an absolute IRI, may have a fragment. */
-    private static boolean isValidIri(String iri)
-    {
-        try
-        {
-            IRIx parsed = IRIx.create(iri);
-            return (parsed.isAbsolute() || parsed.isReference()) && !parsed.hasViolations();
         }
         catch(IRIException e)
         {

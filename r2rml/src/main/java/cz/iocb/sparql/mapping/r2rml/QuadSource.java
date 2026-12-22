@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.Condition;
 import cz.iocb.sparql.engine.database.Conditions;
 import cz.iocb.sparql.engine.database.SourceTable;
 import cz.iocb.sparql.engine.database.SqlType;
@@ -139,10 +140,12 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
 
     private boolean canRegisterDirectly(SparqlDatabaseConfiguration config)
     {
-        // The engine deduplicates a distinct mapping by the columns of its terms. A quad of constants has none, so it
-        // would repeat once per row; the union path projects it distinct instead, and an empty table still gives none.
+        // The engine deduplicates a distinct mapping by the columns of the terms a query reads. FROM leaves out the
+        // graph and a negated property path the predicate, so with a constant subject and object no column may remain
+        // and the quad would repeat once per row. The union path projects it distinct instead, and an empty table
+        // still gives none.
         if(join == null)
-            return !isConstant();
+            return !(subject instanceof ConstantMapping && object instanceof ConstantMapping);
 
         // A direct join takes each term from one side. Scoping a parent blank node to a generated
         // graph needs both the graph from the child row and the value from the parent row.
@@ -162,15 +165,6 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
     }
 
 
-    /** Whether every term of the quad is a constant, so that no column of the table tells its rows apart. */
-    private boolean isConstant()
-    {
-        return (graph.mapping() == null || graph.mapping() instanceof ConstantMapping)
-                && subject instanceof ConstantMapping && predicate instanceof ConstantMapping
-                && object instanceof ConstantMapping;
-    }
-
-
     /**
      * Registers a lone source. The engine reads the {@code true} passed to {@code addQuadMapping} as a request to
      * remove duplicate rows over the columns of the terms, not as a promise that the rows are distinct already.
@@ -180,7 +174,7 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         TermMapping g = graph.mapping();
         TermMapping s = scoped(subject, g);
         TermMapping o = scoped(object, g);
-        Conditions filter = graph.conditions(config, table);
+        Conditions filter = Conditions.and(graph.conditions(config, table), present(predicate));
 
         if(join == null)
             R2RMLTranslator.registerWithEngine("a quad mapping",
@@ -227,7 +221,23 @@ record QuadSource(SourceTable table, Graph graph, TermMapping subject, TermMappi
         TermMapping object = scoped(projected(definition, "o", kind(first.object)), graph);
         R2RMLTranslator.registerWithEngine("virtual table " + table, () -> config.addVirtualTable(table, definition));
         R2RMLTranslator.registerWithEngine("a quad mapping",
-                () -> config.addQuadMapping(table, graph, subject, predicate, object, new Conditions(true), false));
+                () -> config.addQuadMapping(table, graph, subject, predicate, object, present(predicate), false));
+    }
+
+
+    /**
+     * The condition that a row has a predicate, without which it generates no triple (R2RML section 11.1). The engine
+     * adds it for the terms a query reads, but a negated property path reads no predicate and accepts a null one.
+     */
+    private static Conditions present(TermMapping predicate)
+    {
+        Condition condition = new Condition();
+
+        if(!(predicate instanceof ConstantMapping))
+            for(Column column : predicate.getColumns(null))
+                condition.addIsNotNull(column);
+
+        return new Conditions(condition);
     }
 
 

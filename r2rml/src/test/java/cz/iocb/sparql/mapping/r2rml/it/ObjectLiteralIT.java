@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import cz.iocb.sparql.engine.config.SparqlDatabaseConfiguration;
 import cz.iocb.sparql.engine.rdf.LangStringLiteral;
@@ -208,6 +209,36 @@ class ObjectLiteralIT extends AbstractR2RMLIntegrationTest
     void datatypeDateOnTimestampRaisesADataError() throws Exception
     {
         assertDataError("c_ts", "; rr:datatype xsd:date", "date");
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("a valid literal that its PostgreSQL type cannot hold raises a data error")
+    @CsvSource({
+            "dateTime,        2020-01-01T00:00:00.123456, 2020-01-01T00:00:00.1234567",
+            "dateTime,        294276-12-31T23:59:59Z,     294277-01-01T00:00:00Z",
+            "dateTime,        -4713-11-24T00:00:00Z,      -4713-11-23T00:00:00Z",
+            "date,            5874897-12-31,              5874898-01-01",
+            "date,            -4713-11-24,                -4713-11-23",
+            "dayTimeDuration, PT0.123456S,                PT0.1234567S",
+            "dayTimeDuration, P106751991D,                P106751992D"
+    })
+    void literalOutsideItsPostgresTypeRaisesADataError(String datatype, String last, String beyond) throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:sqlQuery "SELECT '%s'::varchar AS v" ]; rr:subject ex:s;
+                      rr:predicateObjectMap [ rr:predicate ex:v;
+                                              rr:objectMap [ rr:column "v"; rr:datatype xsd:%s ] ].
+                """;
+        String query = EX + "SELECT ?o WHERE { ex:s ex:v ?o }";
+
+        assertRows(loadAndQuery(ttl.formatted(last, datatype), query),
+                row("\"" + last + "\"^^<" + XSD + datatype + ">"));
+
+        SparqlDatabaseConfiguration config = load(ttl.formatted(beyond, datatype));
+        Exception ex = assertThrows(Exception.class, () -> terms(config, query));
+        assertTrue(causeMessages(ex).contains("R2RML data error: ill-typed literal of datatype <" + XSD + datatype + ">"),
+                () -> "message: " + causeMessages(ex));
     }
 
 

@@ -99,6 +99,8 @@ Wrap each fixed IRI in `TermSource.ConstantIri`. For an explicit default graph, 
 `http://www.w3.org/ns/r2rml#defaultGraph` in place of a null entry. An empty list means no graph map was given.
 The parser checks mapping constraints during loading. Direct record construction bypasses that validation.
 
+The overloads that take an `InputStream` also declare `IOException`, which a failure to read the document raises.
+
 ### Base IRIs
 
 Two base IRIs take part in a load. The document base resolves the relative IRIs written in the mapping document; the
@@ -112,14 +114,29 @@ new R2RMLLoader().load(service, ds, ttl, docBase, procBase);    // separately
 new R2RMLLoader().load(service, ds, jenaModel, procBase);       // a parsed mapping graph
 ```
 
+### Several mapping documents
+
+The names that a load gives to IRI classes and virtual tables are unique within that load only. The engine therefore
+refuses to combine most pairs of loaded configurations by `SparqlDatabaseConfiguration.addService`. To serve several
+documents together, merge their graphs and load the merged one. Give each document its own base, so that a
+`<#TriplesMap1>` in two of them stays two triples maps:
+
+```java
+Model mapping = ModelFactory.createDefaultModel();
+RDFParser.source(Path.of("employees.ttl")).base("http://example.com/employees").parse(mapping);
+RDFParser.source(Path.of("projects.ttl")).base("http://example.com/projects").parse(mapping);
+config = new R2RMLLoader().load(service, ds, mapping, procBase);
+```
+
 ### Errors
 
 The loader reports mapping errors through subclasses of `R2RMLParseException`.
-The loader also propagates `SQLException` when the engine reads the schema or checks an IRI class in PostgreSQL.
+The loader also propagates `SQLException` when the engine reads the schema or checks an IRI class in PostgreSQL, and
+`IOException` when the mapping document cannot be read.
 
 | Exception | Cause |
 |---|---|
-| `R2RMLSyntaxException` | the document is not valid R2RML (or not Turtle) |
+| `R2RMLSyntaxException` | the document is not valid R2RML (or not UTF-8 Turtle) |
 | `R2RMLSchemaException` | the mapping does not fit the database: a missing table or column, or a view the database rejects |
 | `R2RMLUnsupportedException` | a feature the loader cannot execute, such as a table in a different database |
 
