@@ -87,14 +87,14 @@ and the loader casts a column where no value is lost
 ([Q30](decisions/q30-column-types.md)).
 
 Keywords are tokens of their own, so `columnName` lists them: a column may be
-called `source`, `class` or `a`. Only `true`, `false` and `distinct` have to be
+called `source`, `class` or `a`. Only `true`, `false`, `null` and `distinct` have to be
 quoted, as in SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
 `JOIN` or the keyword of the next statement.
 
 ## Keywords
 
 Case-insensitive, as TriG's `PREFIX` and `GRAPH`. v0.2 adds the keywords of the
-extensions and sources; all of them but `DISTINCT` may still name columns.
+extensions and sources; all of them but `DISTINCT` and `NULL` may still name columns.
 
 ## Tokens
 
@@ -105,6 +105,10 @@ stays two strings; where both have the token, TriG's wins and the loader reads
 it by SQL's rules in an SQL position ([Q16](decisions/q16-column-names.md),
 [Q19](decisions/q19-sql-quoting.md)). Dollar quoting takes
 only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicate.
+
+A placeholder holds no space, `<` or `:`. The first term of a graph always has one of the last
+two, so `ex:g{<a><b><c>}` stays a graph and is not read as a template
+([Q4](decisions/q04-placeholder-syntax.md)).
 
 ## Engine mapping
 

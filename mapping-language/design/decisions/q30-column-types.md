@@ -38,6 +38,9 @@ ex:dept(dept) ex:size  xsd:long(size) ;                 # count(*) is int8
 ```
 
 - Types are compared by the catalog's names: `integer` is `int4`, `int4[]` is `_int4`.
+- A cast or collated column stays NOT NULL when the column is: the loader tells the engine
+  (`ExpressionColumn`), which otherwise takes every expression for nullable and adds needless
+  `IS NOT NULL` tests.
 - The parameters of an `IRI CLASS` are declared with the types of the columns, so no cast
   is needed there; a string parameter is `varchar`, as the engine's classes take no `text`.
 - The columns of a join pair are not cast: they have the same type, or it is a load error
@@ -85,3 +88,4 @@ where they order by code points already.
 
 - 2026-12-26 · Proposed after the review of the PR: the design did not say it, and its own example mapped `count(*)` as `xsd:int`.
 - 2026-12-26 · Proposed after the third review of the PR: the loader sets `COLLATE "C"`. This was an open point that wrongly said the engine checks tables; it does not check a cast column.
+- 2026-12-26 · Proposed after the fourth review of the PR: a cast keeps NOT NULL.

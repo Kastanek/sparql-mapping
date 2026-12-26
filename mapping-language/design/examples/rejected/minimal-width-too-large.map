@@ -1,6 +1,6 @@
 # Rejected by the loader: a minimal width as long as the type's largest value (Q4)
 # Expected: {id%10+}: a minimal width over int4 must be below 10, the digits of its largest value
-# The engine refuses such a class; an exact width {id%10} would do.
+# No int4 has more than 10 digits, so this is the exact width {id%10}.
 
 PREFIX ex: <http://example.org/>
 

@@ -37,7 +37,7 @@ Rules for the width, from what the engine does with it:
 | Rule | Because |
 | --- | --- |
 | A value that does not fit the width is written without padding: negative, or 10ⁿ and more for `{c%n}` | the engine pads with `lpad`, which cuts a longer text to *n* characters: with `%3`, 123 and 1234 both give `…/123`; with `%4+`, -12345 and -12399 both give `…/-123` |
-| `{c%n+}` needs *n* below the digits of the type's largest value (`int2` ≤ 4, `int4` ≤ 9, `int8` ≤ 18) | the engine refuses a larger minimal width |
+| `{c%n+}` needs *n* below the digits of the type's largest value (`int2` ≤ 4, `int4` ≤ 9, `int8` ≤ 18) | with *n* digits or fewer in every value it would be an exact width, `{c%n}`. The loader checks it: the engine does so only when it makes the pattern itself ([rejected](../examples/rejected/minimal-width-too-large.map)) |
 | *n* is 1 or more, written without a sign | the sign of the engine's length encodes exact/minimal; `%-5` or `%0` would only confuse it ([invalid](../examples/invalid/signed-width.map)) |
 | A width only on an integer placeholder | for a string the engine's length is a fixed length without padding, and a minimal one is ignored; a string's shape is its `PATTERN` ([rejected](../examples/rejected/width-on-string.map)) |
 
@@ -54,7 +54,9 @@ for `%n` and `%n+`. The two differ in what they parse back:
 
 For `{c}` and `{c%n+}` every value of the column is a member. The engine's own
 pattern knows no negative numbers, so the loader passes one that adds the canonical
-negatives of the SQL type (the `pattern` argument of the constructor). `{c%n}` is
+negatives of the SQL type (the `pattern` argument of the constructor). The engine then takes
+membership from this pattern alone, so it admits only numbers of the SQL type, padded as the
+class writes them. `{c%n}` is
 the author's promise that all values fit: the engine then cuts exactly *n*
 characters out of the IRI, which is why it is cheaper
 ([Q3](q03-template-iri-class.md) on broken promises).
@@ -65,6 +67,7 @@ Rules for a lookup `{c->t(from,to)}`:
 | --- | --- |
 | `from` and `to` are each a key of `t` and NOT NULL in the catalog | with two rows for one id the engine's subquery fails; with two ids for one text, one IRI means two values |
 | `t` is a table, not a `VIEW` | the engine's class takes a `DatabaseTable` |
+| A name that is not in lower case is quoted, `{id->geo."Countries"("Id",qid)}` ([Q16](q16-column-names.md)); no space, `:`, `<`, `{` or `}` in it | a placeholder is one token, and without these characters it cannot take in a graph of the target, `ex:g{<a><b><c>}` |
 | A mapped value with no row in `t` gives no triple: unless a foreign key to `t(from)` ensures the row, the loader adds `c IN (SELECT from FROM t)` as an expression to the quad mapping's conditions | the engine tests the stored column only, so the term would be bound to a NULL IRI |
 | `PATTERN` at the parameter describes the looked-up text, not the stored value | that is what the engine's pattern matches; production uses it (`[A-Z]{14}` over an `int4` column) |
 | No width together with a lookup ([rejected](../examples/rejected/lookup-with-width.map)) | the looked-up text is not padded; its length belongs in `PATTERN` |
@@ -95,3 +98,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-26 · Proposed after checking `IntegerUserIriClass`: the range condition for `%n`, the bound for `%n+`, an unsigned width, width on integers only.
 - 2026-12-26 · Proposed after the review of the PR: values that do not fit are written unpadded instead of being filtered (a condition misses procedure results, and `%n+` had none); the rules for lookups.
 - 2026-12-26 · Proposed after the second review of the PR: the upper bound for `%n+` too (without it `lpad` cut 1234 to 123 again), negative numbers as members of `{c}` and `{c%n+}`.
+- 2026-12-26 · Proposed after the fourth review of the PR: quoted names in a lookup, no `<` or `:` in a placeholder (a graph written without spaces was read as a template); the loader, not the engine, checks the minimal width.

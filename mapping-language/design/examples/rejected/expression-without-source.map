@@ -1,0 +1,10 @@
+# Rejected by the loader: an expression without a SOURCE (Q26)
+# Expected: xsd:dateTime@Z($$ now() $$): the mapping has no SOURCE; write SOURCE $$ SELECT now() AS t $$ and use t
+# The engine evaluates an expression while it reads a table, and there is none.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+MAPPING
+TARGET
+    ex:dataset ex:served xsd:dateTime@Z($$ now() $$) .

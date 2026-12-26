@@ -29,8 +29,10 @@ Inside the quotes SQL's rules hold: `""` is a quote and a backslash is itself, s
 `"a\"`) cannot be written, as TriG's strings read it as an escape, and neither can a name
 that starts or ends with a quote character (`"""x"""`): such a column is renamed in a
 `$$ SELECT … $$`.
-`true` and `false` in any case are constants and `distinct` belongs to `SOURCE`, so
-columns of these names are quoted, as in SQL.
+`true` and `false` in any case are constants, `distinct` belongs to `SOURCE` and `null` to
+`IS NULL`, so columns of these names are quoted, as in SQL. `WHERE a = NULL` is therefore an
+error, not a comparison with a column `null` ([invalid](../examples/invalid/equals-null.map)).
+Other words SQL reserves (`where`, `and`) may stay unquoted here, though not inside `$$`.
 `a` is an ordinary name wherever a column, a parameter or an alias stands; it means
 `rdf:type` only as a verb.
 
@@ -46,3 +48,4 @@ schemas (`source`, `class`) writable.
 - 2026-12-26 · Proposed after the review of the PR: `a` may name columns, parameters and aliases (`FROM t a` is common SQL).
 - 2026-12-26 · Proposed after the second review of the PR: SQL's rules inside quoted names (`"a""b"` was read as a name and an alias), `TRUE` and `FALSE` in any case, `distinct` quoted.
 - 2026-12-26 · Proposed after the third review of the PR: no backslash right before a quote. The SQL token used to swallow valid TriG strings (`"5\"" , "6"`).
+- 2026-12-26 · Proposed after the fourth review of the PR: `null` quoted; `a = NULL` was read as a column.

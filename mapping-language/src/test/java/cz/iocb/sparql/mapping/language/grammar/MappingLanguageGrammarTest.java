@@ -133,14 +133,43 @@ class MappingLanguageGrammarTest
     void sqlConstantsAndQuotedNamesFollowSql()
     {
         MappingLanguageParser.SourceContext source = source("""
-                "First""Name" WHERE active = TRUE AND done = False AND name = 'O''Brien' AND kind = 'App\\Models'
+                "First""Name" WHERE active = TRUE AND done = False AND name = 'O''Brien' AND kind = 'App\\Models' \
+                AND ratio = 1.5e0
                 """);
 
         assertEquals("\"First\"\"Name\"", source.tableRef().sqlName().getText());
         assertNull(source.tableRef().alias());
         List<String> constants = source.condition().conjunction(0).predicate().stream()
                 .map(p -> p.operand(1).sqlConstant().getText()).toList();
-        assertEquals(List.of("TRUE", "False", "'O''Brien'", "'App\\Models'"), constants);
+        assertEquals(List.of("TRUE", "False", "'O''Brien'", "'App\\Models'", "1.5e0"), constants);
+    }
+
+
+    @Test
+    void graphWithoutSpacesIsNoTemplate()
+    {
+        for(String graph : List.of("ex:g{<a><b><c>}", "ex:g{ex:p(id)ex:q(id)ex:r(id)}", "ex:g{_:b<p>1}"))
+        {
+            MappingLanguageParser.BlockContext block = parse("GRAPH " + graph, MappingLanguageParser::block);
+
+            assertEquals("ex:g", block.node().getText());
+            assertEquals(1, block.wrappedGraph().triplesBlock().triples().size());
+        }
+    }
+
+
+    @Test
+    void lookupTakesQuotedNamesAndAParameterDoesNot()
+    {
+        String text = """
+                PREFIX ex: <http://example.org/>
+                IRI CLASS ex:c(id int4) ex:c/%s
+                IRI CLASS ex:d(id int4) <http://example.org/d/%s>
+                """;
+
+        String lookup = "{id->geo.\"Countries\"(\"Id\",qid)}";
+        assertEquals(List.of(), syntaxErrors(text.formatted(lookup, lookup)));
+        assertEquals(2, syntaxErrors(text.formatted("{\"Id\"}", "{\"Id\"}")).size());
     }
 
 
