@@ -16,10 +16,10 @@ the loader then has to check is listed under *Still open*.
 | Mapped terms `name(columns)`, no braces | D3 | decided |
 | `ex:` in a class name: a prefix or not? | [Q14](decisions/q14-class-names.md) | proposal: an IRI; functions and procedures (Q20, Q21) are IRIs anyway, which supports it |
 | Template ≡ simple class definition, with SQL types | [Q3](decisions/q03-template-iri-class.md), [Q4](decisions/q04-placeholder-syntax.md) | proposal; several placeholders need a new `TemplateUserIriClass` |
-| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit an exact width are filtered out |
+| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit are written unpadded |
 | Other definitions refer to a Java class | [Q5](decisions/q05-other-iri-classes.md), [Q25](decisions/q25-java-references.md) | proposal; declarative forms for enum, list, generic; Java with string arguments |
 | Literal classes built in | D4 | decided |
-| Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: forbidden |
+| Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: allowed, against the note's leaning; procedure results and about 80 production mappings need them |
 | `xsd:date<ZONE>` vs `@selector` for zones and language tags | [Q6](decisions/q06-parametrised-literals.md), [Q15](decisions/q15-selector-lexing.md) | proposal: `@selector`, only for language tags, dates, date-times |
 | Names of classes with no datatype of their own | [Q27](decisions/q27-special-class-names.md) | proposal: `xsd:date(d)` no zone, `@zoned`, `@lexical`, `rdf:PlainLiteral`, `rdfs:Resource` |
 | Sections or directives | [Q1](decisions/q01-document-structure.md) | proposal: statements |
@@ -29,7 +29,10 @@ the loader then has to check is listed under *Still open*.
 Not in the note but needed: sources ([Q2](decisions/q02-sources.md)), extensions
 ([Q9](decisions/q09-engine-extensions.md), Q20–Q25), constant quads
 ([Q26](decisions/q26-constant-mappings.md)), endpoint prefixes
-([Q11](decisions/q11-endpoint-prefixes.md)).
+([Q11](decisions/q11-endpoint-prefixes.md)), the default graph
+([Q28](decisions/q28-default-graph.md)), duplicate triples
+([Q29](decisions/q29-duplicate-triples.md)), column types
+([Q30](decisions/q30-column-types.md)).
 
 ## `r2r-mapping-example`
 
@@ -79,12 +82,22 @@ What they use beyond the example, in
 | Hidden fixed arguments (`#index` first, `#sort` near the end) | SACHEM | `FIXED xsd:string = "pubchem"`, `FIXED xsd:boolean = false` | Q21 |
 | Result of a multi-column IRI class | SACHEM | `pubchem:compound(compound)` | Q21 |
 | One result of several classes | integrated SACHEM | `pubchem:compound(a) \| chembl:compound(b)` | Q21 |
+| A constant in a procedure result | integrated and ChEBI SACHEM | `ontology:resource(7, chebi)` | Q21, Q7 |
+| A procedure returning a value, not a row | `fulltext:bioassaySearch` | `RETURNS pubchem:bioassay` | Q21 |
+| A constant column of a term (about 80) | ChEBI and other ontology terms | `ontology:resource(7, chebi)` | Q7 |
+| An expression column of a term (about 70) | ChEMBL, PubChem, MoNA | `xsd:string($$ coalesce(pref_name, chembl_id) $$)` | Q7 |
+| Pattern of a looked-up id | ISDB, molmedb | `PATTERN` at the parameter | Q4 |
+| Custom IRI classes (6) | ISDB, PubChem substances, VoID, ontology, molmedb | `JAVA "…"`; the constructors have to be adapted, `OntologyResource` takes the configuration | Q25 |
 | Subset literal classes (11) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
 | Function with optional arguments | matchms | `OPTIONAL xsd:float, …` | Q20 |
 | String-literal argument class | `fulltext:match` | `rdf:PlainLiteral` | Q27 |
 | User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"` | Q22 |
 | `MapUserIriClass` (18 files), `GeneralUserIriClass` (4) | many | as above | Q4, Q5 |
 | Predeclared query prefixes | all | root document's `PREFIX` | Q11 |
+| One expression in a condition | `pubchem/Concept.java` (`iri like 'ATC%'`) | not covered: the table becomes `$$ SQL $$` | Q2 |
+| A key the catalog does not have (`molfile`, 4 tables) | `IdsmConfiguration` | not covered: no statement adds facts to a real table; see *Still open* | — |
+| `xsd:string` turned into `string-others` everywhere | `SparqlDatabaseOptimisedConfiguration` | a subset named at each use, constants not covered | Q23 |
+| Service description | `IdsmConfiguration` | not covered; see *Still open* | — |
 | Several services merged (`addService`) | 2 files | not covered: one document is one configuration | Q10 |
 
 ## Still open
@@ -105,6 +118,17 @@ class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
 - [ ] Review [fixed procedure arguments and result types](decisions/q21-procedures.md),
   [SQL quoting](decisions/q19-sql-quoting.md), [function keywords](decisions/q20-functions.md)
   and [Java requirements for datatypes](decisions/q22-user-datatypes.md).
+
+Also for the supervisor, from the review of the PR: constants and expressions as
+arguments (Q7), the union default graph (Q28), distinct by default or by the author
+(Q29), a default literal class (Q23), and the two production gaps without a proposal:
+
+- **Keys of real tables.** `IdsmConfiguration` tells the optimiser that `molfile` is
+  unique. Either a statement (`TABLE molecules.pubchem KEY (molfile)`) or a unique index
+  in the database.
+- **Service description.** `IdsmConfiguration` sets the description graph, calls
+  `addBasicServiceDescription()` and adds two quads per prefix. Either the loader does it,
+  or the deployment.
 
 ### Semantic checks and examples
 

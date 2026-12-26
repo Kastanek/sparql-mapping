@@ -52,6 +52,6 @@ SOURCE active_people
 
 MAPPING
 TARGET
-    ex:dept(dept) ex:size xsd:int(size) ;
+    ex:dept(dept) ex:size xsd:long(size) ;                  # count(*) is int8 (Q30)
                   ex:averageSalary xsd:decimal(salary) .
 SOURCE dept_stats

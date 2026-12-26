@@ -26,7 +26,7 @@ origin: email, me, proposal
 | `SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code` | `JoinTableQuadMapping` |
 | `SOURCE $$ any SQL $$` | `VirtualTable` |
 | `VIEW v AS $$ … $$ KEY (…) …`, then `SOURCE v` | `VirtualTable` with declared facts |
-| `SOURCE DISTINCT hr.people` | distinct quad mapping |
+| `SOURCE DISTINCT hr.people` | distinct quad mapping ([Q29](q29-duplicate-triples.md)) |
 
 ```map
 VIEW active_people AS $$ SELECT … FROM hr.people p JOIN hr.logins l … $$
@@ -62,6 +62,14 @@ at several places.
 
 Rules for joins, from what the engine can do:
 
+- The joins form a tree: the pairs of one `ON` join the new table to one earlier
+  table ([rejected](../examples/rejected/join-cycle.map)). A condition closing a
+  cycle needs SQL.
+- Both columns of a pair have the same SQL type; otherwise a load error, since the
+  engine compares them as they are.
+- A triple term takes all its columns from one table, as a mapped term does: it is
+  one position of the quad
+  ([rejected](../examples/rejected/triple-term-across-join.map)).
 - Each conjunct of `WHERE` names the columns of one table: the conditions of a
   join are given per table. `p.a = 1 OR d.b = 1` could be written as two quad
   mappings with disjoint conditions (`p.a = 1`, and `d.b = 1` with
@@ -97,3 +105,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-12 · I asked: how does `WHERE p.active = 1 OR d.public = 1` split over the tables of a join?
 - 2026-12-12 · I decided, after comparing the options: restricted table/join syntax, SQL as the fallback, explicit virtual-table metadata, no SQL parser. Proposed from it: `VIEW … KEY / NOT NULL / FOREIGN KEY / MATERIALIZED`, one table per conjunct, no `DISTINCT` with `JOIN`.
 - 2026-12-26 · Proposed after checking `VirtualTableDefinition`: columns nullable unless listed in `NOT NULL`, what `MATERIALIZED` does, `USES` to `addDependency`; an OR across tables is not supported in v1, though the engine could take it as two mappings.
+- 2026-12-26 · Proposed after the review of the PR: joins form a tree, equal types of join columns, a triple term from one table.

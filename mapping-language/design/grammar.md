@@ -30,7 +30,8 @@ Statements for what the engine offers beyond classes and quads ([Q9](decisions/q
 subset literal classes, user datatypes, extension functions and procedures. They
 name classes in signatures with `classRef`, an IRI with an optional selector, as
 mapped terms do (Q14, Q27). A procedure result reuses the mapped-term form
-`class(fields)`, the fields being those of the SQL function's result row. Java
+`class(fields)`, the fields being those of the SQL function's result row or
+constants; a bare class says that the function returns the value itself. Java
 classes are referred to by `javaRef`, whose string arguments are appended to a
 fixed constructor ([Q25](decisions/q25-java-references.md)).
 
@@ -55,8 +56,8 @@ catalog (keys, non-null columns, foreign keys) and whether it is inlined;
 `SOURCE` then names the view like a table. A column of SQL is nullable unless
 `NOT NULL` lists it.
 
-Rules the grammar does not check (each conjunct of a join's `WHERE` names one
-table, a term's columns come from one table) are the loader's; their examples
+Rules the grammar does not check (joins form a tree, each conjunct of a join's
+`WHERE` names one table, a term's columns come from one table) are the loader's; their examples
 are in `examples/rejected/`, each with the expected diagnostic.
 
 ## Target
@@ -79,9 +80,14 @@ loader:
 `node` and `mappedTerm` both start with `iri`; the token after it (`@…` or `(`)
 decides. Since collections are gone, `(` after a name can only start arguments.
 
+An argument is a column, a constant or an SQL expression in `$$ … $$`
+([Q7](decisions/q07-constant-arguments.md)); the class gives the type of the last two,
+and the loader casts a column where no value is lost
+([Q30](decisions/q30-column-types.md)).
+
 Keywords are tokens of their own, so `columnName` lists them: a column may be
-called `source` or `class`. Only `a`, `true` and `false` can never be column
-names. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
+called `source`, `class` or `a`. Only `true` and `false` have to be quoted, as in
+SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
 `JOIN` or the keyword of the next statement.
 
 ## Keywords
@@ -98,21 +104,23 @@ only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicat
 
 | Written | Engine |
 | --- | --- |
-| `ex:person/{id%6}` over `int4` | `IntegerUserIriClass`, length 6 |
+| `ex:person/{id%6}` over `int4` | subclass of `IntegerUserIriClass`, length 6, that does not cut values ([Q4](decisions/q04-placeholder-syntax.md)) |
 | `ex:dept/{code}` over `varchar` | `StringUserIriClass` (+ `PATTERN`) |
 | two or more placeholders | `TemplateUserIriClass`, new ([Q3](decisions/q03-template-iri-class.md)) |
-| `{id->t(a, b)}` | `MapUserIriClass` |
+| `{id->t(a,b)}` | `MapUserIriClass` |
 | `ENUM`, `IN`, `FUNCTION` | `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` |
 | `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
 | `{x} … CHECK IF MATCH` | `GenericUserIriClass.SqlCheck` |
-| `JAVA "C"("arg")` | `C(name, types, "arg")` ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |
+| `JAVA "C"("arg")` | `C(name, types, "arg")`, or with the configuration in front ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |
 | `OVERLAP a, b` | `addIriClassOverlap` |
 | `LITERAL CLASS c SUBSET OF xsd:string` | `SubsetLiteralClass` |
 | `DATATYPE d t JAVA "C"` | `UserDatatype` subclass + `addDatatype` |
 | `FUNCTION f(…) RETURNS c AS s.fn` | `FunctionDefinition` + `addFunction` |
 | `PROCEDURE p(…) RETURNS … AS s.fn` | `ProcedureDefinition` + `addProcedure` |
+| `c(7)`, `c($$ expr $$)` | `ValueColumn`, `ExpressionColumn` ([Q7](decisions/q07-constant-arguments.md)) |
+| `RETURNS c` | `ResultDefinition(c)`, the function's value itself |
 | `SOURCE schema.table` | `DatabaseTable` |
 | `SOURCE t WHERE …` | `DatabaseTable` + `Conditions` |
 | `SOURCE t a JOIN u b ON a.x = b.y` | `JoinTableQuadMapping` |

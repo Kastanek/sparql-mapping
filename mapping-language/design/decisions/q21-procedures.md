@@ -42,7 +42,18 @@ RETURNS (
 )
 VOLATILE
 AS sachem.substructure_search_stub
+
+PROCEDURE fulltext:bioassaySearch(fulltext:query xsd:string)
+RETURNS pubchem:bioassay                           # the function returns the value itself
+AS pubchem.bioassay
 ```
+
+| Result | Meaning |
+| --- | --- |
+| `class` | the SQL function returns the value (`setof integer`), not a row; one unnamed result of a one-column class |
+| `class(field, …)` | fields of the result row |
+| `ontology:resource(7, chebi)` | a constant among the fields ([Q7](q07-constant-arguments.md)) |
+| `a(x) \| b(y)` | one of several classes, each class once |
 
 Parameters keep the SQL function's argument order, all of them listed: the
 loader calls the SQL function with one argument per parameter. `FIXED` may
@@ -70,3 +81,4 @@ term", here over the result row; the same reading for mappings and results.
 
 - 2026-12-12 · I set the goal to cover the procedures of `r2r-mapping-example` (Q9). Proposed: `PROCEDURE … RETURNS`; `FIXED` from production's SACHEM `#index`.
 - 2026-12-26 · Proposed after comparing with production's SACHEM: every parameter listed, `FIXED` at any place (`#sort`), defaults written exactly in the parameter's class.
+- 2026-12-26 · Proposed after the review of the PR: a bare class for a function that returns a value, constants among the fields; production uses both.

@@ -7,7 +7,7 @@ Engine baseline: `repos/sparql` `next` at `4e6e749f`. Paths below are relative t
 
 | Language construct | Engine primitive | Notes |
 | --- | --- | --- |
-| `{c%5}` / `{c%5+}` / `{c}` over an integer column | `IntegerUserIriClass(name, sqlType, prefix, length, pattern, suffix)` with `length` 5 / −5 / 0 | Positive length = exact zero-padded width, negative = minimal width. The exact width pads with `lpad`, which also cuts a longer value, so the loader filters values that do not fit; a minimal width must stay below the digits of the type's largest value ([Q4](decisions/q04-placeholder-syntax.md)). |
+| `{c%5}` / `{c%5+}` / `{c}` over an integer column | `IntegerUserIriClass(name, sqlType, prefix, length, pattern, suffix)` with `length` 5 / −5 / 0 | Positive length = exact zero-padded width, negative = minimal width. The exact width pads with `lpad`, which also cuts a longer value, and `lpad` cuts long negative values of a minimal width too, so a subclass writes values that do not fit unpadded; a minimal width must stay below the digits of the type's largest value ([Q4](decisions/q04-placeholder-syntax.md)). |
 | `{c}` over a varchar column | `StringUserIriClass(name, prefix, length, pattern, suffix)` | `length` is a fixed length without padding (a negative one is ignored), so the language gives strings a `PATTERN`, not a width. The class inserts the value as is, whereas R2RML percent-encodes ([Q4](decisions/q04-placeholder-syntax.md)). |
 | Multi-column template `…/{x}/{y}` | **No built-in class.** Single-column classes extend `SimpleUserIriClass`; the only multi-column one is `GenericUserIriClass`, which needs SQL functions in the database. | Phase 1 maps such templates to `BuiltinClasses.iri` over an expression column, losing the inverse parse. `UserIriClass` is `non-sealed` with public abstract methods, so a `TemplateUserIriClass` can live in this module without touching the engine. |
 | Map / enum / list / generic IRI classes | `MapUserIriClass`, `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` | All have declarative parameters (mapping table + columns, value list, SQL function + regex) — no Java class needed. A Java class reference remains for truly custom classes. |
@@ -21,7 +21,7 @@ Engine baseline: `repos/sparql` `next` at `4e6e749f`. Paths below are relative t
 | Mapped predicate | predicate `TermMapping` (must be able to hold an IRI, `checkIriMapping`) | TriG's `verb` admits only `iri` / `a`; needs extending. |
 | `source SELECT …` | `DatabaseTable` (facts from the catalog) or `VirtualTable` + `VirtualTableDefinition` (facts declared: columns, nullability, keys, FKs, unjoinable pairs, dependencies) | See *Sources* below. A column of a virtual table is NOT NULL unless declared nullable. |
 | Simple filters in a source | `Conditions` (`createAreEqualCondition` joins its values by OR, `createAreNotEqualCondition` by AND; `createIsNullCondition`, `createIsNotNullCondition`; `Conditions.and` / `or` return new objects) | |
-| Computed columns in a source | `ExpressionColumn` written as `(expr)::type` | |
+| Computed columns, constants | `ExpressionColumn` written as `(expr)::type`, `ValueColumn` as `'7'::int2` | As arguments: `c($$ expr $$)`, `c(7)` ([Q7](decisions/q07-constant-arguments.md)). An expression cannot be qualified by a table, so not in a join. |
 | Joins in a source | `JoinTableQuadMapping` | `distinct` applies per table only (supervisor's e-mail). |
 | Overlapping IRI classes | `addIriClassOverlap(a, b)` | Classes are disjoint unless declared: `OVERLAP a, b` ([Q24](decisions/q24-class-overlaps.md)); both classes must be registered first. |
 | Functions / procedures | `FunctionDefinition`, `ProcedureDefinition` (+ `ParameterDefinition`, `ResultDefinition`, optional Java `ProcedureSpecializer`) | Not in the supervisor's note; `FUNCTION` / `PROCEDURE` statements ([Q20](decisions/q20-functions.md), [Q21](decisions/q21-procedures.md)). |
@@ -67,8 +67,10 @@ Kept: `tripleTerm` (`<<( s p o )>>`) and reification with an explicit reifier
 
 All-NULL columns of a term encode unbound; the engine tolerates some NULL columns
 of an IRI (supervisor's e-mail). It tells whether a term is there from one
-column (`VariableBinding.getNullWitness`), so a partially NULL multi-column term
-needs `IS NOT NULL` on each of its columns: no triple, as in R2RML
+column (`VariableBinding.getNullWitness`), but first requires every nullable column
+of a matched term to be NOT NULL (`PathTranslateVisitor.addPresenceConditions`), so a
+partially NULL term gives no triple, as in R2RML. The loader adds the condition only
+for graphs and predicates, which the engine does not always match
 ([Q13](decisions/q13-partial-null.md)).
 
 ## Engine changes `ce4ebe02..4e6e749f` relevant to the design

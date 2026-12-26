@@ -24,7 +24,9 @@ ex:person(id) foaf:name xsd:string("First Name") ;   # a quoted identifier, exac
 ```
 
 Bare names fold to lower case, as in PostgreSQL; `"Quoted"` names are exact.
-Only `a`, `true` and `false` can never name a column.
+`true` and `false` are constants, so a column of that name is quoted, as in SQL.
+`a` is an ordinary name wherever a column, a parameter or an alias stands; it means
+`rdf:type` only as a verb.
 
 ## Why
 
@@ -35,3 +37,4 @@ schemas (`source`, `class`) writable.
 
 - 2026-12-05 · Supervisor's note, p. 2: parameters “stick to SQL syntax”.
 - 2026-12-06 · Proposed in grammar v0.1: column names fold as in SQL.
+- 2026-12-26 · Proposed after the review of the PR: `a` may name columns, parameters and aliases (`FROM t a` is common SQL).

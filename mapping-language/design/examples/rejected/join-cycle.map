@@ -1,0 +1,13 @@
+# Rejected by the loader: joins that do not form a tree (Q2)
+# Expected: JOIN hr.sites s: ON joins it to both p and d; join it to one table and write the rest as $$ SQL $$
+# The engine takes one join fewer than tables, each between two of them.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)    ex:person/{id}
+IRI CLASS ex:site(code varchar) ex:site/{code}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:worksAt ex:site(s.code) .
+SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code JOIN hr.sites s ON p.site = s.code AND d.site = s.code
