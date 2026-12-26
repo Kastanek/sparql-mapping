@@ -102,6 +102,10 @@ Rules for joins, from what the engine can do:
   there, in `$$ … $$`.
 - Exactly what the engine can use with full facts gets a syntax; everything else
   is SQL, and the reader sees which is which.
+- The rules for joins are limits of the engine, not of this syntax: a parser of SQL would run
+  into the same ones. A `SELECT` outside them would then silently become a virtual table and its
+  queries slow. Here it is an error, and the author who still wants it writes `$$ SQL $$` or a
+  `VIEW` with its keys, knowing the price.
 - `VIEW` gives SQL the facts a table would have, once, so other views can refer
   to it; a column's type comes from the query's metadata, as in Phase 1.
 - Spelling: `<>` lexes as TriG's empty IRI and `'2'::int4` as a prefixed name,
@@ -129,3 +133,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Proposed after the second review of the PR: `DISTINCT` names no table or column unless quoted (`SOURCE DISTINCT t JOIN u` parsed as a table `distinct` with the alias `t`).
 - 2026-12-26 · Third review of the PR: the departure from the note was not marked as one.
 - 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine; a name without a schema is a view.
+- 2026-12-26 · I asked whether parsed SQL would have the same limits. Added to *Why*: it would, only hidden.
