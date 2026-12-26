@@ -60,6 +60,14 @@ gives a wrong result instead of none.
 then still inlines a CTE that a query reads once, and materialises one it reads
 at several places.
 
+A constant in `WHERE` has the type of the column it is compared with. For `int2`, `int4`,
+`int8`, `bool` and `varchar` the loader writes it in the engine's form
+([Q7](q07-constant-arguments.md)); of any other type it gives the engine an expression,
+`price = ('1')::numeric`. The engine compares constants by their text, and one `numeric` column may
+be an `xsd:decimal` (`1.0`) as well as an `xsd:integer` (`1`), so no form is right for both:
+with `WHERE price = 1` a query for `1.0` would give `price = '1' AND price = '1.0'`, which the
+engine takes for a contradiction, and the row would silently disappear.
+
 Rules for joins, from what the engine can do:
 
 - No `DISTINCT` with a join ([Q29](q29-duplicate-triples.md)); so that it is not
@@ -116,3 +124,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Proposed after the review of the PR: joins form a tree, equal types of join columns, a triple term from one table.
 - 2026-12-26 · Proposed after the second review of the PR: `DISTINCT` names no table or column unless quoted (`SOURCE DISTINCT t JOIN u` parsed as a table `distinct` with the alias `t`).
 - 2026-12-26 · Third review of the PR: the departure from the note was not marked as one.
+- 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine.

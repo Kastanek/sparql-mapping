@@ -127,7 +127,7 @@ only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicat
 | `DATATYPE d t JAVA "C"` | `UserDatatype` subclass + `addDatatype` |
 | `FUNCTION f(…) RETURNS c AS s.fn` | `FunctionDefinition` + `addFunction` |
 | `PROCEDURE p(…) RETURNS … AS s.fn` | `ProcedureDefinition` + `addProcedure` |
-| `c(7)`, `c($$ expr $$)` | `ValueColumn`, `ExpressionColumn` ([Q7](decisions/q07-constant-arguments.md)) |
+| `c(7)`, `c($$ expr $$)` | `ValueColumn` with the constant in the engine's form, `ExpressionColumn` ([Q7](decisions/q07-constant-arguments.md)) |
 | `RETURNS c` | `ResultDefinition(c)`, the function's value itself |
 | `SOURCE schema.table` | `DatabaseTable` |
 | `SOURCE t WHERE …` | `DatabaseTable` + `Conditions` |

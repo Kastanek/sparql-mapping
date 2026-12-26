@@ -124,7 +124,8 @@ class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
 Also for the supervisor, from the review of the PR: the source syntax instead of the note's
 `SELECT` (Q2), constants and expressions as
 arguments (Q7), the union default graph (Q28), distinct by default or by the author
-(Q29), a default literal class (Q23), and three gaps without a proposal:
+(Q29), a default literal class (Q23), engine and service settings left to the deployment
+([Q31](decisions/q31-settings-in-deployment.md)), and three gaps without a proposal:
 
 - **Keys of real tables.** `IdsmConfiguration` tells the optimiser that `molfile` is
   unique. Either a statement (`TABLE molecules.pubchem KEY (molfile)`) or a unique index

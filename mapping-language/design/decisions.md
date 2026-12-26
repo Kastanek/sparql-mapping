@@ -6,7 +6,7 @@ One file per decision (D*n*) and open question (Q*n*) in [`decisions/`](decision
 After editing them run `python3 mapping-language/design/tools/build_view.py`:
 it regenerates this index and the local view (`target/design-view/index.html`).
 
-## Decided (8)
+## Decided (7)
 
 | # | Decision | Topic | Origin |
 | --- | --- | --- | --- |
@@ -15,11 +15,10 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [D3](decisions/d03-mapped-terms.md) | **Mapped terms class(columns)** — A term built from columns is written `class(columns)`, e.g. `ex:person(ssn)`. | Mapped terms | Supervisor's note |
 | [D4](decisions/d04-builtin-literals.md) | **Built-in literal classes** — Literal classes are built in, `xsd:string(fname)` needs no definition. | Literals | Supervisor's note |
 | [D5](decisions/d05-iri-classes-aside.md) | **IRI classes declared separately** — IRI classes are declared on their own, not inline in mappings. | Document | Meeting, Supervisor's note |
-| [D6](decisions/d06-settings-in-deployment.md) | **Settings stay in the deployment** — Engine and service settings live in `context.xml`, not in the language. | Scope | Proposal |
 | [D7](decisions/d07-independent-of-r2rml.md) | **Independent of the R2RML loader** — A configuration comes from R2RML or from the language, never both. | Scope | Me |
 | [D8](decisions/d08-separate-code.md) | **No code shared with r2rml** — The module does not depend on `r2rml`; helpers are written anew. | Scope | Me |
 
-## Proposal ready (29)
+## Proposal ready (30)
 
 | # | Question | Topic | Proposal | Origin |
 | --- | --- | --- | --- | --- |
@@ -52,6 +51,7 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [Q28](decisions/q28-default-graph.md) | **The default graph** — Is a triple mapped in `GRAPH g { … }` also in the default graph? | Sources | Yes, the default graph is the union of all graphs, as the engine has it by default; the deployment may switch it off. | Proposal |
 | [Q29](decisions/q29-duplicate-triples.md) | **Duplicate triples** — What if several rows give the same triple? | Sources | The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects a triple with a constant subject and object under a `SOURCE`. | Supervisor's e-mail, Proposal |
 | [Q30](decisions/q30-column-types.md) | **SQL types of columns** — What if a column has another SQL type than its class expects? | Mapped terms | The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. Strings are read in a collation that orders by code points. | Proposal |
+| [Q31](decisions/q31-settings-in-deployment.md) | **Settings stay in the deployment** — Does a mapping document hold settings of the engine and the service? | Scope | No, they stay in the deployment (`context.xml`). | Proposal |
 
 ## Open (0)
 

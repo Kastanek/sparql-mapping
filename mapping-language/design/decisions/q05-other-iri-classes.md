@@ -38,12 +38,15 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
   entries by IRI, so one of the two would be lost.
   A value may stand in it only once too
   ([rejected](../examples/rejected/enum-repeated-value.map)): a query for the
-  second IRI would find rows that print as the first.
+  second IRI would find rows that print as the first. Values are compared after the
+  conversion to the SQL type: over `int4`, `'1'` and `'01'` are one value
+  ([rejected](../examples/rejected/enum-same-number.map)).
 - A mapped value outside the class gives no triple. The engine would bind the term
   to a NULL IRI (`ENUM`) or to an IRI no query can ask for (`IN`), so the loader
   adds a condition to the quad mapping: `c = v1 OR c = v2 …` for `ENUM`,
   `c IN (SELECT col FROM t)` as an expression for `IN`, unless a foreign key to
-  `t(col)` ensures it.
+  `t(col)` ensures it. The class and the condition of an `ENUM` get each value in one form,
+  as the engine compares constants by their text ([Q7](q07-constant-arguments.md)).
 - `IN` takes a table, not a `VIEW`, and a `varchar` parameter, as the engine's
   class does.
 - `FUNCTION s.f` also needs the inverse functions in the database, which the
@@ -63,3 +66,4 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 - 2026-12-06 · Proposed: `ENUM`, `IN`, `FUNCTION … MATCHING` in grammar v0.1.
 - 2026-12-26 · Proposed after checking the engine's classes: `ENUM` order and unique IRIs, the names of the inverse functions.
 - 2026-12-26 · Proposed after the review of the PR: unique `ENUM` values, no triple for a value outside `ENUM` or `IN`.
+- 2026-12-26 · Proposed after the fourth review of the PR: `ENUM` values compared after conversion, and written in one form.

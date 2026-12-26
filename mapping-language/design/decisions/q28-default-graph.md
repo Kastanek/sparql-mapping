@@ -3,7 +3,7 @@ id: Q28
 title: The default graph
 status: leaning
 topic: sources
-depends: D2, D6
+depends: D2, Q31
 question: Is a triple mapped in `GRAPH g { … }` also in the default graph?
 summary: Yes, the default graph is the union of all graphs, as the engine has it by default; the deployment may switch it off.
 origin: proposal
@@ -25,7 +25,7 @@ MAPPING TARGET GRAPH ex:hr { ex:person(id) a ex:Person . } SOURCE hr.people
 ```
 
 - The loader passes `autoAddToDefaultGraph = true` to the configuration. Whether the
-  union is served is a deployment setting ([D6](d06-settings-in-deployment.md)), not
+  union is served is a deployment setting ([Q31](q31-settings-in-deployment.md)), not
   part of the document.
 - A triple whose graph is NULL is in no graph, so not in the default one either; the
   loader adds the condition ([Q13](q13-partial-null.md)).

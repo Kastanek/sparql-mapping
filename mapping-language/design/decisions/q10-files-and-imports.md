@@ -31,7 +31,7 @@ MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people
 - A file is read once, so cycles are harmless.
 - One class IRI, one declaration, compared after prefix expansion
   ([rejected](../examples/rejected/duplicate-class.map)).
-- Merging configurations stays in the deployment (D6).
+- Merging configurations stays in the deployment ([Q31](q31-settings-in-deployment.md)).
 
 ## Why
 
@@ -43,4 +43,4 @@ production mapping is far too large for one file.
 - 2026-12-05 · Supervisor's note, p. 4: splitting into files “will be a necessity” and class definitions must be shared; an import section, an import directive or concatenation.
 - 2026-12-05 · Proposed: one logical document with an import directive.
 - 2026-12-12 · I asked about import cycles, one class declared under two prefixes, and `addService` of two configurations.
-- 2026-12-12 · Proposed: a cycle is harmless (each file is read once), a duplicate class is an error, `addService` stays in the deployment (D6).
+- 2026-12-12 · Proposed: a cycle is harmless (each file is read once), a duplicate class is an error, `addService` stays in the deployment (D6, now Q31).
