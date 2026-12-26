@@ -1,0 +1,11 @@
+# Rejected by the loader: a column without a SOURCE (Q26)
+# Expected: ex:person(id): the mapping has no SOURCE to take id from
+# SOURCE may be left out only when the target maps no column.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) a ex:Person .

@@ -25,8 +25,10 @@ ex:person(id) foaf:name xsd:string("First Name") ;   # a quoted identifier, exac
 
 Bare names fold to lower case, as in PostgreSQL; `"Quoted"` names are exact.
 Inside the quotes SQL's rules hold: `""` is a quote and a backslash is itself, so
-`"5"" disk"` is the column `5" disk`. A TriG escape of a quote (`"a\"b"`) in a name
-is a load error.
+`"5"" disk"` is the column `5" disk`. A backslash right before a quote (`"a\"b"`,
+`"a\"`) cannot be written, as TriG's strings read it as an escape, and neither can a name
+that starts or ends with a quote character (`"""x"""`): such a column is renamed in a
+`$$ SELECT … $$`.
 `true` and `false` in any case are constants and `distinct` belongs to `SOURCE`, so
 columns of these names are quoted, as in SQL.
 `a` is an ordinary name wherever a column, a parameter or an alias stands; it means
@@ -43,3 +45,4 @@ schemas (`source`, `class`) writable.
 - 2026-12-06 · Proposed in grammar v0.1: column names fold as in SQL.
 - 2026-12-26 · Proposed after the review of the PR: `a` may name columns, parameters and aliases (`FROM t a` is common SQL).
 - 2026-12-26 · Proposed after the second review of the PR: SQL's rules inside quoted names (`"a""b"` was read as a name and an alias), `TRUE` and `FALSE` in any case, `distinct` quoted.
+- 2026-12-26 · Proposed after the third review of the PR: no backslash right before a quote. The SQL token used to swallow valid TriG strings (`"5\"" , "6"`).

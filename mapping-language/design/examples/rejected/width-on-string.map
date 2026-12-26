@@ -1,0 +1,7 @@
+# Rejected by the loader: a width on a string (Q4)
+# Expected: {code%4}: code is varchar, and only an integer is padded; give the shape by PATTERN
+# The engine's length of a string class is a fixed length without padding.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:dept(code varchar)  ex:dept/{code%4}

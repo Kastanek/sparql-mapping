@@ -11,6 +11,7 @@ the loader then has to check is listed under *Still open*.
 | Point of the note | Where | State |
 | --- | --- | --- |
 | Ontop-like target + source, optional id | D1 | decided |
+| The source is an SQL `SELECT` | [Q2](decisions/q02-sources.md) | proposal, departs from the note: tables and joins in a small syntax of our own, any SQL in `$$ … $$`; for the supervisor to approve |
 | Target from TriG 1.2 `block`, no implicit terms | D2, [Q17](decisions/q17-explicit-reifiers.md) | decided; explicit reifiers proposed |
 | `_:id` needs a blank-node class | [Q8](decisions/q08-blank-nodes.md) | proposal; segment numbering and multi-column labels open |
 | Mapped terms `name(columns)`, no braces | D3 | decided |
@@ -21,12 +22,12 @@ the loader then has to check is listed under *Still open*.
 | Literal classes built in | D4 | decided |
 | Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: allowed, against the note's leaning; procedure results and about 80 production mappings need them |
 | `xsd:date<ZONE>` vs `@selector` for zones and language tags | [Q6](decisions/q06-parametrised-literals.md), [Q15](decisions/q15-selector-lexing.md) | proposal: `@selector`, only for language tags, dates, date-times |
-| Names of classes with no datatype of their own | [Q27](decisions/q27-special-class-names.md) | proposal: `xsd:date(d)` no zone, `@zoned`, `@lexical`, `rdf:PlainLiteral`, `rdfs:Resource` |
+| Names of classes with no datatype of their own | [Q27](decisions/q27-special-class-names.md) | proposal: `xsd:date(d)` no zone, `@zoned`, `@lexical`, `rdf:PlainLiteral`, `rdfs:Resource`, `rdfs:Resource@iri` |
 | Sections or directives | [Q1](decisions/q01-document-structure.md) | proposal: statements |
 | Several files, shared definitions | [Q10](decisions/q10-files-and-imports.md) | proposal: `IMPORT`, one class namespace |
 | IRI classes disjoint, so kept together | D5, [Q24](decisions/q24-class-overlaps.md) | decided; `OVERLAP` proposed |
 
-Not in the note but needed: sources ([Q2](decisions/q02-sources.md)), extensions
+Not in the note but needed: extensions
 ([Q9](decisions/q09-engine-extensions.md), Q20–Q25), constant quads
 ([Q26](decisions/q26-constant-mappings.md)), endpoint prefixes
 ([Q11](decisions/q11-endpoint-prefixes.md)), the default graph
@@ -98,6 +99,7 @@ What they use beyond the example, in
 | A key the catalog does not have (`molfile`, 4 tables) | `IdsmConfiguration` | not covered: no statement adds facts to a real table; see *Still open* | — |
 | `xsd:string` turned into `string-others` everywhere | `SparqlDatabaseOptimisedConfiguration` | a subset named at each use, constants not covered | Q23 |
 | Service description | `IdsmConfiguration` | not covered; see *Still open* | — |
+| Hints about tables: `addDictionaryTable`, `addProbedTable`, `addTableStatistics` | no use found in production; part of the engine's API | not covered; see *Still open* | — |
 | Several services merged (`addService`) | 2 files | not covered: one document is one configuration | Q10 |
 
 ## Still open
@@ -119,13 +121,19 @@ class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
   [SQL quoting](decisions/q19-sql-quoting.md), [function keywords](decisions/q20-functions.md)
   and [Java requirements for datatypes](decisions/q22-user-datatypes.md).
 
-Also for the supervisor, from the review of the PR: constants and expressions as
+Also for the supervisor, from the review of the PR: the source syntax instead of the note's
+`SELECT` (Q2), constants and expressions as
 arguments (Q7), the union default graph (Q28), distinct by default or by the author
-(Q29), a default literal class (Q23), and the two production gaps without a proposal:
+(Q29), a default literal class (Q23), and three gaps without a proposal:
 
 - **Keys of real tables.** `IdsmConfiguration` tells the optimiser that `molfile` is
   unique. Either a statement (`TABLE molecules.pubchem KEY (molfile)`) or a unique index
   in the database.
+- **Hints about tables.** The engine can be told that a table is a dictionary
+  (`addDictionaryTable`) or worth probing during translation (`addProbedTable`), and be
+  given statistics in place of the catalog's (`addTableStatistics`). The first two could
+  be clauses of the same statement (`TABLE t KEY (…) DICTIONARY PROBED`); statistics
+  change with the data and rather belong to the deployment.
 - **Service description.** `IdsmConfiguration` sets the description graph, calls
   `addBasicServiceDescription()` and adds two quads per prefix. Either the loader does it,
   or the deployment.
@@ -138,9 +146,11 @@ arguments (Q7), the union default graph (Q28), distinct by default or by the aut
   its columns from one table of a join. Check RDF positions, including the
   restriction to IRIs for graphs and predicates.
 - [ ] Pair each validation rule with a valid example and an expected diagnostic.
+  Still without one: a lookup in a `VIEW` (Q4), a repeated IRI in `ENUM` and `IN` over a
+  `VIEW` (Q5), one label over two SQL types (Q8), `\"` in a name and `\'` in a constant
+  (Q16, Q19), a class repeated among alternatives (Q21), `@zoned` over another type (Q27),
+  a literal as a subject, predicate or graph.
   Reserve [invalid syntax examples](examples/invalid/) for parser failures.
-  A mapped column without a `SOURCE` parses in v0.2 and would fail during
-  [loader validation](decisions/q26-constant-mappings.md).
 - [ ] Record conclusions in the [decision files](decisions/), update examples
   and coverage, regenerate the index and run the grammar tests before v1.0.
 

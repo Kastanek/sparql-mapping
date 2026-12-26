@@ -6,7 +6,7 @@ topic: sources
 depends: D1
 question: What does `SOURCE` become in the engine, and how is it written?
 summary: "Tables, joins and conditions in a small syntax of our own; SQL is a virtual table, with facts when declared by `VIEW`. No SQL parser."
-origin: email, me, proposal
+origin: note, email, me, proposal
 ---
 
 ## Options
@@ -68,7 +68,8 @@ Rules for joins, from what the engine can do:
   table ([rejected](../examples/rejected/join-cycle.map)). A condition closing a
   cycle needs SQL.
 - Both columns of a pair have the same SQL type; otherwise a load error, since the
-  engine compares them as they are.
+  engine compares them as they are
+  ([rejected](../examples/rejected/join-of-different-types.map)).
 - A triple term takes all its columns from one table, as a mapped term does: it is
   one position of the quad
   ([rejected](../examples/rejected/triple-term-across-join.map)).
@@ -84,6 +85,9 @@ Rules for joins, from what the engine can do:
 
 ## Why
 
+- The supervisor's note writes the source as an SQL `SELECT`. This departs from it: every
+  source would be a virtual table, or the loader would need an SQL parser. SQL is still
+  there, in `$$ … $$`.
 - Exactly what the engine can use with full facts gets a syntax; everything else
   is SQL, and the reader sees which is which.
 - `VIEW` gives SQL the facts a table would have, once, so other views can refer
@@ -93,6 +97,7 @@ Rules for joins, from what the engine can do:
 
 ## Still open
 
+- The departure from the note's `source SELECT …` is the supervisor's to approve.
 - A view reading another view needs the dependency declared (`USES (v)`, to
   `VirtualTableDefinition.addDependency`), since nothing parses the SQL.
 - Whether `MATERIALIZED` should rather be called `NOT INLINED`, since it is a
@@ -101,6 +106,7 @@ Rules for joins, from what the engine can do:
 
 ## History
 
+- 2026-12-05 · Supervisor's note, p. 1: the source is an SQL `SELECT`.
 - 2026-10-13 · Supervisor's e-mail: `rr:sqlQuery` can become a virtual table; `distinct` is complete for one table, per table for a join.
 - 2026-12-05 · Proposed: recognise simple SQL shapes as tables, the rest a virtual table.
 - 2026-12-12 · Proposed: no SQL parser; a small source syntax, `$$ SQL $$` as the fallback.
@@ -109,3 +115,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Proposed after checking `VirtualTableDefinition`: columns nullable unless listed in `NOT NULL`, what `MATERIALIZED` does, `USES` to `addDependency`; an OR across tables is not supported in v1, though the engine could take it as two mappings.
 - 2026-12-26 · Proposed after the review of the PR: joins form a tree, equal types of join columns, a triple term from one table.
 - 2026-12-26 · Proposed after the second review of the PR: `DISTINCT` names no table or column unless quoted (`SOURCE DISTINCT t JOIN u` parsed as a table `distinct` with the alias `t`).
+- 2026-12-26 · Third review of the PR: the departure from the note was not marked as one.

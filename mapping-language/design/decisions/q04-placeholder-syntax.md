@@ -39,7 +39,7 @@ Rules for the width, from what the engine does with it:
 | A value that does not fit the width is written without padding: negative, or 10ⁿ and more for `{c%n}` | the engine pads with `lpad`, which cuts a longer text to *n* characters: with `%3`, 123 and 1234 both give `…/123`; with `%4+`, -12345 and -12399 both give `…/-123` |
 | `{c%n+}` needs *n* below the digits of the type's largest value (`int2` ≤ 4, `int4` ≤ 9, `int8` ≤ 18) | the engine refuses a larger minimal width |
 | *n* is 1 or more, written without a sign | the sign of the engine's length encodes exact/minimal; `%-5` or `%0` would only confuse it ([invalid](../examples/invalid/signed-width.map)) |
-| A width only on an integer placeholder | for a string the engine's length is a fixed length without padding, and a minimal one is ignored; a string's shape is its `PATTERN` |
+| A width only on an integer placeholder | for a string the engine's length is a fixed length without padding, and a minimal one is ignored; a string's shape is its `PATTERN` ([rejected](../examples/rejected/width-on-string.map)) |
 
 The rendering is a small subclass of `IntegerUserIriClass` in this module that
 overrides `generateFunction` (and the order columns, which rely on the fixed

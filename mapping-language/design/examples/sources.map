@@ -4,6 +4,7 @@
 PREFIX ex:  <http://example.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
 IRI CLASS ex:person(id int4)            ex:person/{id%6}
 IRI CLASS ex:dept(code varchar)         ex:dept/{code}
@@ -33,7 +34,8 @@ TARGET
     ex:person(id) ex:name     xsd:string(name) ;
                   ex:born     xsd:date(born) ;           # plain date column, no zone (Q27)
                   ex:bornText xsd:date@lexical(born_text) ;  # lexical form kept (Q27)
-                  ex:joined   xsd:dateTime@Z(joined) .   # timestamptz: a fixed zone must be named
+                  ex:joined   xsd:dateTime@Z(joined) ;   # timestamptz: a fixed zone must be named
+                  ex:homepage rdfs:Resource@iri(homepage) .  # a column of full IRIs (Q27)
 SOURCE DISTINCT hr.people WHERE name IS NOT NULL AND (kind = 'E' OR kind = 'C')
 
 # a join: every conjunct of WHERE stays within one table

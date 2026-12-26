@@ -1,6 +1,6 @@
 # Rejected by the loader: an SQL expression over a join (Q7)
 # Expected: xsd:string($$ upper(name) $$): an expression needs a source of one table; write the join as $$ SQL $$
-# The engine cannot qualify the columns of an expression by a table.
+# The engine evaluates an expression within one table, and the text does not say which.
 
 PREFIX ex:  <http://example.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>

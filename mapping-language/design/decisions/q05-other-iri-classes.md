@@ -34,7 +34,8 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
 | `JAVA "C"("arg", …)` | any `UserIriClass` ([Q25](q25-java-references.md)) |
 
 - `ENUM` keeps its entries in the order written, and an IRI may stand in it
-  only once: the engine keys the entries by IRI, so a second one would be lost.
+  only once ([rejected](../examples/rejected/enum-repeated-iri.map)): the engine keys the
+  entries by IRI, so one of the two would be lost.
   A value may stand in it only once too
   ([rejected](../examples/rejected/enum-repeated-value.map)): a query for the
   second IRI would find rows that print as the first.

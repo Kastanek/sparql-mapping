@@ -23,8 +23,9 @@ origin: note, proposal
     ex:since xsd:date(start, zone) .
 ```
 
-A bare `~` and `{| … |}` without a reifier are rejected
-([invalid](../examples/invalid/implicit-reifier.map)).
+`<< s p o >>`, a bare `~` and `{| … |}` without a reifier are rejected
+([invalid](../examples/invalid/implicit-reifier.map), [bare `~`](../examples/invalid/bare-reifier.map),
+[annotation](../examples/invalid/annotation-without-reifier.map)).
 
 ## Why
 
