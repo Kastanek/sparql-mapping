@@ -52,7 +52,8 @@ table only.
 
 A `VIEW` statement names SQL and declares the facts a table would get from the
 catalog (keys, non-null columns, foreign keys) and whether it is inlined;
-`SOURCE` then names the view like a table.
+`SOURCE` then names the view like a table. A column of SQL is nullable unless
+`NOT NULL` lists it.
 
 Rules the grammar does not check (each conjunct of a join's `WHERE` names one
 table, a term's columns come from one table) are the loader's; their examples
@@ -102,11 +103,11 @@ only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicat
 | two or more placeholders | `TemplateUserIriClass`, new ([Q3](decisions/q03-template-iri-class.md)) |
 | `{id->t(a, b)}` | `MapUserIriClass` |
 | `ENUM`, `IN`, `FUNCTION` | `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` |
-| `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, base class ([Q27](decisions/q27-special-class-names.md)) |
+| `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
 | `{x} … CHECK IF MATCH` | `GenericUserIriClass.SqlCheck` |
-| `JAVA "C"("arg")` | `C(name, types, "arg")` ([Q25](decisions/q25-java-references.md)) |
+| `JAVA "C"("arg")` | `C(name, types, "arg")` ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |
 | `OVERLAP a, b` | `addIriClassOverlap` |
 | `LITERAL CLASS c SUBSET OF xsd:string` | `SubsetLiteralClass` |
 | `DATATYPE d t JAVA "C"` | `UserDatatype` subclass + `addDatatype` |

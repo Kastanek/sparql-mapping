@@ -39,7 +39,8 @@ IRI CLASS cls:list(iri varchar)   IN example.iri_list(iri)
 IRI CLASS cls:general(x int4, y int4)
     FUNCTION example.twointiri MATCHING "http://example\\.com/iri/general/[1-9][0-9]*_[1-9][0-9]*"
 
-# a user Java class with an argument of its own
+# a user Java class with an argument of its own (the Java file creates it but maps
+# nothing with it; its first column is a smallint, see the last mapping)
 IRI CLASS cls:userclass(x int2, y int4)
     JAVA "cz.iocb.sparql.example.MyUserIriClass"("http://example.com/my/ID")
 
@@ -64,7 +65,7 @@ FUNCTION sql:repeat(xsd:string, xsd:int) RETURNS xsd:string AS pg_catalog.repeat
 PROCEDURE range:generate(
     range:from xsd:decimal,
     range:to   xsd:decimal,
-    range:step xsd:decimal = 1
+    range:step xsd:decimal = "1"^^xsd:decimal
 )
 RETURNS xsd:decimal(value)
 AS example.range_table
@@ -73,7 +74,7 @@ AS example.range_table
 PROCEDURE range:generateWithIndexes(
     range:from xsd:decimal,
     range:to   xsd:decimal,
-    range:step xsd:decimal = 1
+    range:step xsd:decimal = "1"^^xsd:decimal
 )
 RETURNS (
     range:index xsd:long(row_no),
@@ -87,7 +88,7 @@ AS example.range_table
 # constants only, no table
 MAPPING
 TARGET
-    GRAPH iri:const { iri:const iri:const 1.0e0 . }
+    GRAPH iri:const { iri:const iri:const "1.0"^^xsd:double . }
 
 # one table
 MAPPING
@@ -101,11 +102,13 @@ TARGET
     GRAPH iri:const { cls:map(m.id) iri:const xsd:int(d.id) . }
 SOURCE example.iri_map m JOIN example.data d ON m.id = d.id
 
-# conditions: the Condition of the Java file (col1, col2 are not real columns there either)
+# conditions: the Java file builds a Condition (IS NULL, IS NOT NULL, =, != on columns
+# col1, col2 that no table has) and combines it with and/or, but passes none of it to
+# a mapping. The same constructs over the real columns of example.data:
 MAPPING
 TARGET
     cls:map(id) ex:label xsd:string(label) .
-SOURCE example.data WHERE col1 IS NULL AND col2 IS NOT NULL AND col1 = 1 AND col2 != int4 '2'
+SOURCE example.data WHERE (label IS NOT NULL AND id = 1) OR (label IS NULL AND id != int4 '2')
 
 # the classes the Java file creates but does not map, each in use
 MAPPING
@@ -114,11 +117,12 @@ TARGET
                     ex:format  cls:enum(label) ;
                     ex:list    cls:list(label) ;
                     ex:general cls:general(id, id) ;
-                    ex:user    cls:userclass(id, id) ;
+                    ex:user    cls:userclass(small_id, id) ;
                     ex:label   rdf:langString@en(label) ;
                     ex:time    xsd:dateTime@+01:00(updated) ;
                     ex:day     xsd:date(day) ;
                     ex:values  ex:intarray(numbers) ;
                     ex:node    _:int(id) , _:str(label) .
-SOURCE $$ SELECT id, label, now()::timestamp AS updated, current_date AS day, ARRAY[id] AS numbers
+SOURCE $$ SELECT id, label, now() AS updated, current_date AS day, ARRAY[id] AS numbers,
+                 CASE WHEN id BETWEEN 0 AND 32767 THEN id::int2 END AS small_id
           FROM example.data $$

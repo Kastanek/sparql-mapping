@@ -7,23 +7,23 @@ Engine baseline: `repos/sparql` `next` at `4e6e749f`. Paths below are relative t
 
 | Language construct | Engine primitive | Notes |
 | --- | --- | --- |
-| `{c%5}` / `{c%5+}` / `{c}` over an integer column | `IntegerUserIriClass(name, sqlType, prefix, length, pattern, suffix)` with `length` 5 / −5 / 0 | Direct fit: positive length = exact zero-padded width, negative = minimal width. |
-| `{c}` over a varchar column | `StringUserIriClass(name, prefix, length, pattern, suffix)` | The template syntax also needs a way to state `length` and `pattern` (regex) of string ids. Encoding: the class inserts the value as is, whereas R2RML percent-encodes — to be decided. |
+| `{c%5}` / `{c%5+}` / `{c}` over an integer column | `IntegerUserIriClass(name, sqlType, prefix, length, pattern, suffix)` with `length` 5 / −5 / 0 | Positive length = exact zero-padded width, negative = minimal width. The exact width pads with `lpad`, which also cuts a longer value, so the loader filters values that do not fit; a minimal width must stay below the digits of the type's largest value ([Q4](decisions/q04-placeholder-syntax.md)). |
+| `{c}` over a varchar column | `StringUserIriClass(name, prefix, length, pattern, suffix)` | `length` is a fixed length without padding (a negative one is ignored), so the language gives strings a `PATTERN`, not a width. The class inserts the value as is, whereas R2RML percent-encodes ([Q4](decisions/q04-placeholder-syntax.md)). |
 | Multi-column template `…/{x}/{y}` | **No built-in class.** Single-column classes extend `SimpleUserIriClass`; the only multi-column one is `GenericUserIriClass`, which needs SQL functions in the database. | Phase 1 maps such templates to `BuiltinClasses.iri` over an expression column, losing the inverse parse. `UserIriClass` is `non-sealed` with public abstract methods, so a `TemplateUserIriClass` can live in this module without touching the engine. |
 | Map / enum / list / generic IRI classes | `MapUserIriClass`, `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` | All have declarative parameters (mapping table + columns, value list, SQL function + regex) — no Java class needed. A Java class reference remains for truly custom classes. |
-| `xsd:date(...)` | Canonical: `date@2c` (`DateCompositeClass`, date + int4), `date@1c` (`DateScalarClass`, `sparql.zoneddate`), `date$<zone>` (`DateInZoneClass.get(zone)`, date only); plus the base class `genDate` keeping non-canonical lexical forms | Arity + `@` disambiguate: `xsd:date(d)` no zone, `xsd:date(d, z)` composite, `xsd:date@Z(d)` fixed zone, `xsd:date@zoned(d)` scalar, `xsd:date@lexical(s)` base ([Q27](decisions/q27-special-class-names.md)). Same for `xsd:dateTime`. |
+| `xsd:date(...)` | Canonical: `date@2c` (`DateCompositeClass`, date + int4), `date@1c` (`DateScalarClass`, `sparql.zoneddate`), `date$<zone>` (`DateInZoneClass.get(zone)`, date only); plus the base class `genDate` (date, zone, lexical form) keeping non-canonical lexical forms | Arity + `@` disambiguate: `xsd:date(d)` no zone, `xsd:date(d, z)` composite, `xsd:date@Z(d)` fixed zone, `xsd:date@zoned(d)` scalar, `xsd:date@lexical(s)` built in the universal box from a string ([Q27](decisions/q27-special-class-names.md)). Same for `xsd:dateTime`, except that `DateTimeInZoneClass` takes `timestamptz` only and there is no `timestamp` type, so `xsd:dateTime(t)` without a zone has no column. |
 | `rdf:lang@en(v)` / `rdf:lang(v, t)` | `LangStringWithTagClass.get("en")` / `LangStringClass` | RDF 1.2 adds `DirLangStringWithTagClass.get(direction, tag)`; `…@en--ltr(v)` would reuse TriG 1.2's `LANG_DIR` token. |
 | Other literals | `BuiltinClasses.xsd*` (canonical) and `gen*` (base, any lexical form) | The proposal has no name for the base (non-canonical) classes, which Phase 1 needs for R2RML lexical datatype overrides. |
 | Names of classes | `ResourceClass.getResourceName()`: `int`, `string`, `lang-en`, `date$3600`, `iblanknode-…` | The engine does **not** name built-ins `xsd:date` etc., so the language keeps its own name → class / selector table. |
-| `_:b` in a target | `ConstantBlankNodeMapping` | Row-dependent blank nodes: `IntBlankNodeInSegmentClass(segment)` / `StrBlankNodeInSegmentClass(segment)`, segment allocated by the loader. |
+| `_:b` in a target | `ConstantBlankNodeMapping` | Row-dependent blank nodes: `IntBlankNodeInSegmentClass(segment)` over `int4` / `StrBlankNodeInSegmentClass(segment)` over `varchar`, segment allocated by the loader, non-negative (the engine's own blank nodes use negative segments) ([Q8](decisions/q08-blank-nodes.md)). |
 | `<<( s p o )>>` | `TripleTermClass(subject, predicate, object)`; columns = concatenation of the components' | Works with mapped components; not mentioned by the proposal. |
 | `GRAPH g { … }` | graph `TermMapping` of `addQuadMapping` | Row-dependent graphs are supported on `next`. |
 | Mapped predicate | predicate `TermMapping` (must be able to hold an IRI, `checkIriMapping`) | TriG's `verb` admits only `iri` / `a`; needs extending. |
-| `source SELECT …` | `DatabaseTable` (facts from the catalog) or `VirtualTable` + `VirtualTableDefinition` (facts declared: columns, nullability, keys, FKs, unjoinable pairs) | See *Sources* below. |
-| Simple filters in a source | `Conditions` (`createAreEqualCondition`, `createIsNotNullCondition`, …) | |
+| `source SELECT …` | `DatabaseTable` (facts from the catalog) or `VirtualTable` + `VirtualTableDefinition` (facts declared: columns, nullability, keys, FKs, unjoinable pairs, dependencies) | See *Sources* below. A column of a virtual table is NOT NULL unless declared nullable. |
+| Simple filters in a source | `Conditions` (`createAreEqualCondition` joins its values by OR, `createAreNotEqualCondition` by AND; `createIsNullCondition`, `createIsNotNullCondition`; `Conditions.and` / `or` return new objects) | |
 | Computed columns in a source | `ExpressionColumn` written as `(expr)::type` | |
 | Joins in a source | `JoinTableQuadMapping` | `distinct` applies per table only (supervisor's e-mail). |
-| Overlapping IRI classes | `addIriClassOverlap(a, b)` | Classes are disjoint unless declared: `OVERLAP a, b` ([Q24](decisions/q24-class-overlaps.md)). |
+| Overlapping IRI classes | `addIriClassOverlap(a, b)` | Classes are disjoint unless declared: `OVERLAP a, b` ([Q24](decisions/q24-class-overlaps.md)); both classes must be registered first. |
 | Functions / procedures | `FunctionDefinition`, `ProcedureDefinition` (+ `ParameterDefinition`, `ResultDefinition`, optional Java `ProcedureSpecializer`) | Not in the supervisor's note; `FUNCTION` / `PROCEDURE` statements ([Q20](decisions/q20-functions.md), [Q21](decisions/q21-procedures.md)). |
 | User datatypes / literal classes | `UserDatatype`, `UserLiteralClass`, `SubsetLiteralClass` | `DATATYPE … JAVA` ([Q22](decisions/q22-user-datatypes.md)); subsets declarative, `LITERAL CLASS … SUBSET OF` ([Q23](decisions/q23-subset-literal-classes.md)). |
 | Prefixes | `addPrefix` | Should mapping-document prefixes also become the endpoint's predeclared query prefixes? |
@@ -47,7 +47,8 @@ Since `f4c94783` virtual tables are declared `NOT MATERIALIZED` by default
 place, with the conditions of the place and the indexes of the underlying
 tables. This lowers the cost of the fallback, but the engine's own optimiser
 still needs the declared facts, and the language should be able to opt a source
-out of inlining (expensive query read at several places).
+out of inlining (expensive query read at several places). `setInlined(false)`
+only drops `NOT MATERIALIZED`: PostgreSQL still inlines a CTE read once.
 
 ## Grammar: what to drop from TriG 1.2
 
@@ -65,8 +66,10 @@ Kept: `tripleTerm` (`<<( s p o )>>`) and reification with an explicit reifier
 ## NULL semantics
 
 All-NULL columns of a term encode unbound; the engine tolerates some NULL columns
-of an IRI (supervisor's e-mail). The language has to define what a partially NULL
-multi-column term means — most likely "no triple", as in R2RML.
+of an IRI (supervisor's e-mail). It tells whether a term is there from one
+column (`VariableBinding.getNullWitness`), so a partially NULL multi-column term
+needs `IS NOT NULL` on each of its columns: no triple, as in R2RML
+([Q13](decisions/q13-partial-null.md)).
 
 ## Engine changes `ce4ebe02..4e6e749f` relevant to the design
 

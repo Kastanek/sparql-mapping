@@ -47,7 +47,7 @@ WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
 MAPPING
 TARGET
     ex:person(id) ex:memberOf ex:dept(dept) ;
-                  ex:lastLogin xsd:dateTime(last_login) .
+                  ex:lastLogin xsd:dateTime@Z(last_login) .    # timestamptz (Q27)
 SOURCE active_people
 
 MAPPING

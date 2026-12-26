@@ -1,7 +1,7 @@
 # Rejected by the loader: OR across the tables of a join (Q2)
 # Expected: WHERE of a join: a condition names columns of p and d; each condition may name the columns of one table only (write the source as $$ SQL $$)
-# The engine filters each table on its own, so p.active = 1 OR d.public = 1
-# would turn into both conditions holding.
+# The conditions of a join are given per table. p.active = 1 OR d.public = 1 could
+# be split into two quad mappings with disjoint conditions; v1 does not do that.
 
 PREFIX ex:  <http://example.org/>
 
