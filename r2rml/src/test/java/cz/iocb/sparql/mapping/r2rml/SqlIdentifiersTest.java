@@ -6,7 +6,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import cz.iocb.sparql.engine.database.Table;
 
 
 class SqlIdentifiersTest
@@ -20,20 +19,19 @@ class SqlIdentifiersTest
 
 
     @Test
-    void parsesSchemaQualifiedTable() throws Exception
-    {
-        assertEquals(new Table("schema.with.dot", "Table \"A\""),
-                R2RMLTranslator.parseTableRef("\"schema.with.dot\".\"Table \"\"A\"\"\""));
-    }
-
-
-    @Test
     void foldsRegularIdentifiersButPreservesDelimitedIdentifiers() throws Exception
     {
         assertEquals(List.of("book"), SqlIdentifiers.parseQualifiedName("BOOK"));
         assertEquals(List.of("BOOK"), SqlIdentifiers.parseQualifiedName("\"BOOK\""));
-        assertEquals(new Table("t", "book"), R2RMLTranslator.parseTableRef("T.BOOK"));
-        assertEquals(new Table("T", "BOOK"), R2RMLTranslator.parseTableRef("\"T\".\"BOOK\""));
+        assertEquals(List.of("t", "book"), SqlIdentifiers.parseQualifiedName("T.BOOK"));
+        assertEquals(List.of("T", "BOOK"), SqlIdentifiers.parseQualifiedName("\"T\".\"BOOK\""));
+    }
+
+
+    @Test
+    void foldsOnlyAsciiLettersAsPostgreSQLDoes() throws Exception
+    {
+        assertEquals(List.of("École"), SqlIdentifiers.parseQualifiedName("ÉCOLE"));
     }
 
 
@@ -41,13 +39,6 @@ class SqlIdentifiersTest
     void acceptsCoreSqlUnicodeIdentifierParts() throws Exception
     {
         assertEquals(List.of("a\u0301\u203Fb"), SqlIdentifiers.parseQualifiedName("A\u0301\u203FB"));
-    }
-
-
-    @Test
-    void rejectsCatalogBecauseEngineCannotRepresentIt()
-    {
-        assertThrows(R2RMLUnsupportedException.class, () -> R2RMLTranslator.parseTableRef("cat.schema.table"));
     }
 
 

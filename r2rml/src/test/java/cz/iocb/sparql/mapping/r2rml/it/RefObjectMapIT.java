@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import cz.iocb.sparql.engine.request.RdfNode;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSyntaxException;
 
 
@@ -31,9 +30,9 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                         rr:subjectMap [ rr:template "http://ex/dept/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:department ?o }");
 
-        // Carol (id=3) has a NULL dept_id, so the join produces no triple for her.
+        // Carol's dept_id is NULL, so no triple for her
         assertRows(r,
                 row("<http://ex/emp/1>", "<http://ex/dept/10>"),
                 row("<http://ex/emp/2>", "<http://ex/dept/20>"));
@@ -60,9 +59,9 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                          rr:subjectMap [ rr:template "http://ex/coord/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:coord ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:coord ?o }");
 
-        // Cell 102 references (9,9), absent from coord, so it yields no triple.
+        // cell 102 references (9,9), which is not in coord
         assertRows(r,
                 row("<http://ex/cell/100>", "<http://ex/coord/1>"),
                 row("<http://ex/cell/101>", "<http://ex/coord/2>"));
@@ -139,7 +138,7 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
                      rr:subjectMap [ rr:template "http://ex/emp2/{id}" ].
                 """;
 
-        List<List<RdfNode>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }");
+        List<List<String>> r = loadAndQuery(ttl, EX + "SELECT ?s ?o WHERE { ?s ex:sameAs ?o }");
 
         assertRows(r,
                 row("<http://ex/emp/1>", "<http://ex/emp2/1>"),
@@ -166,5 +165,23 @@ class RefObjectMapIT extends AbstractR2RMLIntegrationTest
 
         R2RMLSyntaxException ex = assertThrows(R2RMLSyntaxException.class, () -> load(ttl));
         assertTrue(ex.getMessage().contains("same logical table"), () -> "message: " + ex.getMessage());
+    }
+
+
+    @Test
+    @DisplayName("an unmapped child column in a locale collation does not reject a parent column of the same name")
+    void joinIgnoresTheCollationOfAnUnmappedNamesake() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#Parent> rr:logicalTable [ rr:tableName "t.name_parent" ];
+                          rr:subjectMap [ rr:column "name"; rr:termType rr:BlankNode ].
+                <#Child> rr:logicalTable [ rr:tableName "t.name_child" ];
+                         rr:subjectMap [ rr:template "http://ex/child/{id}" ];
+                         rr:predicateObjectMap [ rr:predicate ex:parent;
+                             rr:objectMap [ rr:parentTriplesMap <#Parent>;
+                                            rr:joinCondition [ rr:child "pid"; rr:parent "id" ] ] ].
+                """;
+
+        assertRows(loadAndQuery(ttl, EX + "SELECT ?s WHERE { ?s ex:parent ?o }"), row("<http://ex/child/1>"));
     }
 }

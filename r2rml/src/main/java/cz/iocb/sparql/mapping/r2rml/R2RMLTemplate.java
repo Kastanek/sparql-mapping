@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import cz.iocb.sparql.engine.database.ExpressionColumn;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.SourceTable;
 
 
 /** Parsed rr:template with SQL generation for literal and IRI term maps. */
@@ -51,13 +51,7 @@ final class R2RMLTemplate
 
             if(c == '\\')
             {
-                if(index == template.length())
-                    throw new R2RMLSyntaxException("rr:template ends with an incomplete escape: '" + template + "'");
-
-                char escaped = template.charAt(index++);
-                if(escaped != '\\' && escaped != '{' && escaped != '}')
-                    throw new R2RMLSyntaxException("invalid rr:template escape \\" + escaped + " in '" + template + "'");
-                text.append(escaped);
+                text.append(escaped(template, index++));
                 continue;
             }
 
@@ -83,15 +77,16 @@ final class R2RMLTemplate
                 c = template.charAt(index++);
                 if(c == '\\')
                 {
-                    if(index == template.length())
-                        throw new R2RMLSyntaxException(
-                                "rr:template ends with an incomplete escape: '" + template + "'");
-                    column.append(template.charAt(index++));
+                    column.append(escaped(template, index++));
                 }
                 else if(c == '}')
                 {
                     closed = true;
                     break;
+                }
+                else if(c == '{')
+                {
+                    throw new R2RMLSyntaxException("unescaped '{' in a column name of rr:template '" + template + "'");
                 }
                 else
                 {
@@ -112,11 +107,36 @@ final class R2RMLTemplate
     }
 
 
-    /** Returns the distinct column names referenced by the template's placeholders. */
-    List<String> columns()
+    /**
+     * The character escaped at {@code index}. R2RML escapes a backslash and the curly braces, in the text and in
+     * column names alike (section 7.3).
+     */
+    private static char escaped(String template, int index) throws R2RMLSyntaxException
     {
-        return parts.stream().filter(ColumnPart.class::isInstance).map(ColumnPart.class::cast).map(ColumnPart::name)
-                .distinct().toList();
+        if(index == template.length())
+            throw new R2RMLSyntaxException("rr:template ends with an incomplete escape: '" + template + "'");
+
+        char c = template.charAt(index);
+        if(c != '\\' && c != '{' && c != '}')
+            throw new R2RMLSyntaxException("invalid rr:template escape \\" + c + " in '" + template + "'");
+
+        return c;
+    }
+
+
+    /** Returns the text of a template without column references, which generates the same value for every row. */
+    Optional<String> constantText()
+    {
+        StringBuilder text = new StringBuilder();
+
+        for(Part part : parts)
+        {
+            if(!(part instanceof TextPart textPart))
+                return Optional.empty();
+            text.append(textPart.value());
+        }
+
+        return Optional.of(text.toString());
     }
 
 
@@ -150,7 +170,7 @@ final class R2RMLTemplate
 
 
     /** Renders a template whose placeholder values keep their natural lexical form. */
-    ExpressionColumn toLiteralSql(Table table, ColumnTypeResolver columnTypes)
+    ExpressionColumn toLiteralSql(SourceTable table, ColumnTypeResolver columnTypes)
             throws R2RMLParseException
     {
         return renderSql(table, columnTypes, UnaryOperator.identity());
@@ -158,13 +178,13 @@ final class R2RMLTemplate
 
 
     /** Renders an IRI template, percent-encoding each placeholder value. */
-    ExpressionColumn toIriSql(Table table, ColumnTypeResolver columnTypes) throws R2RMLParseException
+    ExpressionColumn toIriSql(SourceTable table, ColumnTypeResolver columnTypes) throws R2RMLParseException
     {
         return renderSql(table, columnTypes, R2RMLSql::encodeIriPlaceholder);
     }
 
 
-    private ExpressionColumn renderSql(Table table, ColumnTypeResolver columnTypes,
+    private ExpressionColumn renderSql(SourceTable table, ColumnTypeResolver columnTypes,
             UnaryOperator<String> placeholderTransform) throws R2RMLParseException
     {
         List<String> expressions = new ArrayList<>(parts.size());
@@ -178,11 +198,11 @@ final class R2RMLTemplate
             else if(part instanceof ColumnPart column)
             {
                 String type = columnTypes.typeOf(table, column.name());
-                String value = R2RMLSql.naturalLexical(SqlIdentifiers.column(column.name()).toString(), type);
+                String value = R2RMLSql.naturalLexical(R2RMLSql.sql(columnTypes.column(table, column.name())), type);
                 expressions.add(placeholderTransform.apply(value));
             }
         }
 
-        return new ExpressionColumn("(" + String.join(" || ", expressions) + ")::varchar");
+        return R2RMLSql.varchar(R2RMLSql.concat(expressions));
     }
 }

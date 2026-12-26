@@ -1,13 +1,15 @@
 package cz.iocb.sparql.mapping.r2rml.it;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import cz.iocb.sparql.mapping.r2rml.R2RMLSchemaException;
 
 
-@DisplayName("R2RML logical tables — name resolution")
+@DisplayName("Resolution of table names")
 class LogicalTableIT extends AbstractR2RMLIntegrationTest
 {
     @Test
@@ -27,8 +29,8 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("an unqualified name resolves through the connection's default schema")
-    void unqualifiedTableNameResolvesThroughTheDefaultSchema() throws Exception
+    @DisplayName("an unqualified name resolves to the first schema of the search path that has it")
+    void unqualifiedTableNameResolvesThroughTheSearchPath() throws Exception
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "unqualified" ];
@@ -42,8 +44,8 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
 
     @Test
-    @DisplayName("an unqualified name present only outside the default schema is absent")
-    void unqualifiedTableNamePresentOnlyOutsideDefaultSchemaIsAbsent()
+    @DisplayName("an unqualified name of a table outside the search path is absent")
+    void unqualifiedTableNameOutsideTheSearchPathIsAbsent()
     {
         String ttl = PREFIXES + """
                 <#TM> rr:logicalTable [ rr:tableName "book" ];
@@ -97,5 +99,21 @@ class LogicalTableIT extends AbstractR2RMLIntegrationTest
 
         assertRows(loadAndQuery(ttl, EX + "SELECT ?s ?p WHERE { ?s ex:pages ?p }"),
                 row("<http://ex/book/isbn-1>", "\"464\"^^<http://www.w3.org/2001/XMLSchema#integer>"));
+    }
+
+
+    @Test
+    @DisplayName("a table name longer than PostgreSQL keeps resolves to the table, whose collation is then known")
+    void tableNameLongerThanPostgreSQLKeepsIsResolved() throws Exception
+    {
+        String ttl = PREFIXES + """
+                <#TM> rr:logicalTable [ rr:tableName
+                          "t.a_table_whose_name_is_longer_than_the_sixty_three_bytes_that_postgresql_keeps" ];
+                      rr:subjectMap [ rr:template "http://ex/c/{id}" ];
+                      rr:predicateObjectMap [ rr:predicate ex:name; rr:objectMap [ rr:column "name" ] ].
+                """;
+
+        assertEquals(List.of(literal("B"), literal("a"), literal("c")),
+                column(loadAndQuery(ttl, EX + "SELECT ?n WHERE { ?s ex:name ?n } ORDER BY ?n")));
     }
 }

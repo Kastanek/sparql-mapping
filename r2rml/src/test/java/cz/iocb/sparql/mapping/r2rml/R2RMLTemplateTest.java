@@ -2,19 +2,22 @@ package cz.iocb.sparql.mapping.r2rml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import cz.iocb.sparql.engine.database.Table;
+import cz.iocb.sparql.engine.database.Column;
+import cz.iocb.sparql.engine.database.DatabaseTable;
+import cz.iocb.sparql.engine.database.SourceTable;
+import cz.iocb.sparql.engine.database.SqlType;
+import cz.iocb.sparql.engine.database.TableColumn;
 
 
 class R2RMLTemplateTest
 {
-    private static final Table TABLE = new Table("s", "t");
+    private static final SourceTable TABLE = new DatabaseTable("s", "t");
 
 
     @Test
@@ -22,8 +25,8 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("literal\\{brace\\}\\\\tail");
 
-        assertEquals(0, template.columns().size());
-        assertEquals("('literal{brace}\\tail'::varchar)::varchar",
+        assertEquals(Optional.empty(), template.singleColumn());
+        assertEquals("((E'literal{brace}\\\\tail'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
@@ -33,20 +36,27 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("constant");
 
-        assertEquals(0, template.columns().size());
-        assertEquals("('constant'::varchar)::varchar",
+        assertEquals(Optional.empty(), template.singleColumn());
+        assertEquals("(('constant'::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of())).toString());
     }
 
 
     @Test
-    void repeatedColumnIsResolvedOnceButUsedTwice() throws Exception
+    void onlyAColumnFreeTemplateHasAConstantText() throws Exception
+    {
+        assertEquals(Optional.of("a{b}"), R2RMLTemplate.parse("a\\{b\\}").constantText());
+        assertEquals(Optional.empty(), R2RMLTemplate.parse("a{b}").constantText());
+    }
+
+
+    @Test
+    void repeatedColumnIsUsedTwice() throws Exception
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{id}-{id}");
 
-        assertEquals(List.of("id"), template.columns());
         assertEquals(Optional.empty(), template.singleColumn());
-        assertEquals("((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar",
+        assertEquals("(((\"id\")::varchar || '-'::varchar || (\"id\")::varchar)::varchar COLLATE \"C\")",
                 template.toLiteralSql(TABLE, resolver(Map.of("id", "int4"))).toString());
     }
 
@@ -66,13 +76,24 @@ class R2RMLTemplateTest
     {
         R2RMLTemplate template = R2RMLTemplate.parse("{created}");
 
-        assertEquals("(replace((\"created\")::varchar, ' ', 'T'))::varchar",
-                template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString());
+        String sql = template.toLiteralSql(TABLE, resolver(Map.of("created", "timestamp"))).toString();
+
+        assertTrue(sql.contains("FROM (SELECT to_json(\"created\") #>> '{}' AS r2rml_iso)"), sql);
+        assertTrue(sql.endsWith("::varchar COLLATE \"C\")"), sql);
+    }
+
+
+    @Test
+    void escapedBraceInAColumnNameIsPartOfTheName() throws Exception
+    {
+        R2RMLTemplate template = R2RMLTemplate.parse("http://ex/{\"a\\{b\"}");
+
+        assertEquals("a{b", template.singleColumn().orElseThrow().column());
     }
 
 
     @ParameterizedTest
-    @ValueSource(strings = { "}", "trailing\\", "{}", "{unclosed" })
+    @ValueSource(strings = { "}", "trailing\\", "{}", "{unclosed", "{a\\b}", "{a{b}", "{\"a{b\"}", "{a\\" })
     void malformedTemplatesAreRejected(String template)
     {
         assertThrows(R2RMLSyntaxException.class, () -> R2RMLTemplate.parse(template));
@@ -81,15 +102,22 @@ class R2RMLTemplateTest
 
     private static ColumnTypeResolver resolver(Map<String, String> columns)
     {
-        return new ColumnTypeResolver((DataSource) null)
+        return new ColumnTypeResolver(null, null)
         {
             @Override
-            String typeOf(Table table, String column) throws R2RMLSchemaException
+            String typeOf(SourceTable table, String column) throws R2RMLSchemaException
             {
                 String type = columns.get(column);
                 if(type == null)
                     throw new R2RMLSchemaException("unknown column " + column);
                 return type;
+            }
+
+
+            @Override
+            Column column(SourceTable table, String name) throws R2RMLSchemaException
+            {
+                return new TableColumn(name, SqlType.of(typeOf(table, name)));
             }
         };
     }
