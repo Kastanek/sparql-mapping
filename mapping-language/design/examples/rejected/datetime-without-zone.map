@@ -1,0 +1,13 @@
+# Rejected by the loader: xsd:dateTime of one column without a zone (Q27)
+# Expected: xsd:dateTime(joined): name the zone, xsd:dateTime@Z(joined), or give its column, xsd:dateTime(joined, zone)
+# timestamptz stores an instant and no zone.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:joined xsd:dateTime(joined) .
+SOURCE hr.people

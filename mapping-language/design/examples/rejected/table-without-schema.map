@@ -1,0 +1,12 @@
+# Rejected by the loader: a table without its schema (Q2)
+# Expected: SOURCE people: no VIEW of this name; a table is written with its schema, e.g. hr.people
+# The engine takes no table without a schema, and the search_path is not searched.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) a ex:Person .
+SOURCE people

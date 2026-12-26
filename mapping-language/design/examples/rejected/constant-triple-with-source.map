@@ -1,0 +1,13 @@
+# Rejected by the loader: a triple of constants under a SOURCE (Q29)
+# Expected: ex:staff a ex:Dataset: the triple uses no column of hr.people and would be repeated for every row; write it in a MAPPING without SOURCE
+# DISTINCT does not help: the engine has no columns to remove duplicates over.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) a ex:Person .
+    ex:staff a ex:Dataset .
+SOURCE hr.people

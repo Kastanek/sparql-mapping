@@ -1,0 +1,12 @@
+# Rejected by the loader: a constant subject and object in a mapped graph (Q29)
+# Expected: ex:registry ex:covers ex:everyone: the subject and the object use no column of hr.people, so the default graph would repeat the triple for every row
+# DISTINCT does not help: the default graph is the union, and reading it leaves out the graph's column.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:dept(code varchar)  ex:dept/{code}
+
+MAPPING
+TARGET
+    GRAPH ex:dept(dept) { ex:registry ex:covers ex:everyone . }
+SOURCE DISTINCT hr.people

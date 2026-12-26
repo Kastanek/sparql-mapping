@@ -1,0 +1,7 @@
+# Rejected by the loader: a digit right after a number (Q3)
+# Expected: template of ex:code: the text after {p} starts with a digit, which could belong to the number; start it with another character
+# Both (1, 101) and (101, 1) would give …/10101.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:code(p int4, q int4)  ex:code/{p}0{q}

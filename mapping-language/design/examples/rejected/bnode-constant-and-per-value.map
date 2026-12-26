@@ -1,0 +1,13 @@
+# Rejected by the loader: a label both constant and per value (Q8)
+# Expected: _:addr: used as one node (_:addr) and per value (_:addr(id)); use two labels
+# Both would share a segment, and _:addr is the node of the value 0.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:address _:addr(id) ;
+                  ex:contact _:addr .
+SOURCE hr.people

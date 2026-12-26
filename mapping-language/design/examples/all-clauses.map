@@ -1,0 +1,47 @@
+# Every optional clause of the grammar at least once, so that a rule cannot lose one
+# unnoticed. The names mean nothing; see the other examples for realistic use.
+
+BASE   <http://example.org/>
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+IRI CLASS ex:item(id int4)          ex:item/{id}
+IRI CLASS ex:pair(x int4, y int4)   FUNCTION app.pair MATCHING "http://example\\.org/pair/.*" CHECK IF MATCH
+IRI CLASS ex:pair2(x int4, y int4)  FUNCTION app.pair2 MATCHING "http://example\\.org/pair2/.*" CHECK IF NOT MATCH
+IRI CLASS ex:mine(x int4)           JAVA "com.example.Mine"
+OVERLAP ex:pair, ex:mine
+
+LITERAL CLASS ex:short SUBSET OF xsd:string
+LITERAL CLASS ex:long  SUBSET OF xsd:string JAVA "com.example.Long"("a", "b")
+DATATYPE ex:vector float4[] JAVA "com.example.Vector"
+
+FUNCTION ex:now() RETURNS xsd:dateTime VOLATILE AS app.now
+FUNCTION ex:find(xsd:string, OPTIONAL xsd:int, xsd:int) RETURNS xsd:int NULLABLE VOLATILE AS app.find
+FUNCTION ex:pick(OPTIONAL xsd:int) RETURNS xsd:int NULLABLE AS app.pick
+
+PROCEDURE ex:search(ex:query xsd:string, FIXED xsd:int = 1, ex:top xsd:int = 10)
+RETURNS ( ex:hit ex:item(a) | ex:mine(b), ex:score xsd:double(score) )
+VOLATILE
+SPECIALIZED BY JAVA "com.example.Specializer"("x")
+AS app.search
+
+VIEW v AS $$ SELECT 1 AS id, 2 AS other $$
+    KEY (id)
+    NOT NULL (id, other)
+    FOREIGN KEY (other) REFERENCES app.other (id)
+    MATERIALIZED
+
+# annotations with reifiers, a triple term, direction, zones
+MAPPING ex:all
+TARGET
+    ex:item(id) ex:p ex:item(other) ~ _:r(id) {| ex:q xsd:int(id) |} ;
+                ex:label "x"@ar--rtl , rdf:dirLangString@ltr(label, tag) , rdf:dirLangString@ar--rtl(label) ;
+                ex:at    xsd:dateTime@-05:30(t) , xsd:dateTime@+01:00(t) , xsd:dateTime(t, zone) ;
+                ex:says  <<( ex:item(id) ex:p xsd:int(id) )>> .
+    << ex:item(id) ex:p ex:item(id) ~ ex:item(other) >> .
+    GRAPH ex:g { ex:item(id) a ex:Item }
+SOURCE app.items AS i WHERE (id = 1 OR id != int4 '2') AND label IS NOT NULL AND tag IS NULL
+
+MAPPING TARGET ex:item(a.id) ex:p ex:item(c.id) .
+SOURCE app.a a JOIN app.b b ON a.x = b.x AND a.y = b.y JOIN app.c AS c ON b.z = c.z

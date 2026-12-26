@@ -1,0 +1,7 @@
+# Rejected by the loader: one number written in two ways in an ENUM (Q5)
+# Expected: ENUM of ex:level: '1' and '01' are the same int4, for both ex:Low and ex:High
+# Values are compared after the conversion to the SQL type, not as text.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:level(code int4)  ENUM { '1' -> ex:Low, '01' -> ex:High }

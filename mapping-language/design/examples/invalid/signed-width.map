@@ -1,0 +1,7 @@
+# Rejected: a width with a sign (Q4)
+# Error at: 7:30
+# A width is % and a number from 1: {id%6} or {id%6+}; the sign is not the way to say "minimal".
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id%-6}

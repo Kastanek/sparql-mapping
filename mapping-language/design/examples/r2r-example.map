@@ -1,0 +1,128 @@
+# repos/r2r-mapping-example (ExampleDatabaseConfiguration) written in the language:
+# every construct of the programmatic configuration, in the order of the Java file.
+# The schema is src/main/resources/docker/dbinit.sql of that project. See design/coverage.md.
+
+PREFIX cls:   <http://example.com/class/>
+PREFIX ex:    <http://example.com/>
+PREFIX iri:   <http://example.com/iri/>
+PREFIX enum:  <http://example.com/iri/enum#>
+PREFIX sql:   <http://example.com/sql/>
+PREFIX range: <http://example.com/range/>
+PREFIX xsd:   <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+
+# ---- IRI classes ---------------------------------------------------------------
+
+# IntegerUserIriClass, minimal width 4, with a suffix
+IRI CLASS cls:integer(id int4)    <http://example.com/iri/integer/ID{id%4+}_SUFFIX>
+
+# StringUserIriClass with a pattern
+IRI CLASS cls:string(id varchar PATTERN "G[0-9]{5}[A-Z]{2}")
+                                  <http://example.com/iri/string/{id}_SUFFIX>
+
+# MapUserIriClass: the stored id is looked up in example.iri_map (from id, to iri)
+IRI CLASS cls:map(id int4)        <http://example.com/iri/map/ID{id->example.iri_map(id,iri)}_SUFFIX>
+
+# EnumUserIriClass
+IRI CLASS cls:enum(format varchar) ENUM {
+    'UNSPECIFIED' -> enum:UnspecifiedFormat,
+    'SMILES'      -> enum:SMILES,
+    'MOLFILE'     -> enum:MolFile,
+    'RGROUP'      -> enum:RGroup
+}
+
+# ListUserIriClass
+IRI CLASS cls:list(iri varchar)   IN example.iri_list(iri)
+
+# GenericUserIriClass over example.twointiri and its inverses
+IRI CLASS cls:general(x int4, y int4)
+    FUNCTION example.twointiri MATCHING "http://example\\.com/iri/general/[1-9][0-9]*_[1-9][0-9]*"
+
+# a user Java class with an argument of its own (the Java file creates it but maps
+# nothing with it; its first column is a smallint, see the last mapping)
+IRI CLASS cls:userclass(x int2, y int4)
+    JAVA "cz.iocb.sparql.example.MyUserIriClass"("http://example.com/my/ID")
+
+
+# ---- Literal classes -------------------------------------------------------------
+# rdf:langString@en, xsd:dateTime@+01:00 and xsd:date (no zone) are built in and
+# need no declaration; they are used in the mappings below.
+
+# user datatype over int[]
+DATATYPE ex:intarray int4[] JAVA "cz.iocb.sparql.example.IntArrayDatatype"
+
+
+# ---- Functions -------------------------------------------------------------------
+
+# SELECT * WHERE { BIND(sql:repeat("str_", "4"^^xsd:int) AS ?V) }
+FUNCTION sql:repeat(xsd:string, xsd:int) RETURNS xsd:string AS pg_catalog.repeat
+
+
+# ---- Procedures ------------------------------------------------------------------
+
+# SELECT * WHERE { ?S range:generate [ range:from 1.0; range:to 5.0 ] }
+PROCEDURE range:generate(
+    range:from xsd:decimal,
+    range:to   xsd:decimal,
+    range:step xsd:decimal = "1.0"^^xsd:decimal
+)
+RETURNS xsd:decimal(value)
+AS example.range_table
+
+# SELECT * WHERE { [ range:value ?S; range:index ?I ] range:generateWithIndexes [ range:from 1.0; range:to 5.0; range:step 2.0 ] }
+PROCEDURE range:generateWithIndexes(
+    range:from xsd:decimal,
+    range:to   xsd:decimal,
+    range:step xsd:decimal = "1.0"^^xsd:decimal
+)
+RETURNS (
+    range:index xsd:long(row_no),
+    range:value xsd:decimal(value)
+)
+AS example.range_table
+
+
+# ---- Quad mappings ---------------------------------------------------------------
+
+# constants only, no table
+MAPPING
+TARGET
+    GRAPH iri:const { iri:const iri:const "1.0"^^xsd:double . }
+
+# one table
+MAPPING
+TARGET
+    GRAPH iri:const { cls:map(id) iri:const xsd:int(id) . }
+SOURCE example.iri_map
+
+# two tables joined on id; every term names the table of its columns
+MAPPING
+TARGET
+    GRAPH iri:const { cls:map(m.id) iri:const xsd:int(d.id) . }
+SOURCE example.iri_map m JOIN example.data d ON m.id = d.id
+
+# conditions: the Java file builds a Condition (IS NULL, IS NOT NULL, =, != on columns
+# col1, col2 that no table has) and combines it with and/or, but passes none of it to
+# a mapping. The same constructs over the real columns of example.data:
+MAPPING
+TARGET
+    cls:map(id) ex:label xsd:string(label) .
+SOURCE example.data WHERE (label IS NOT NULL AND id = 1) OR (label IS NULL AND id != int4 '2')
+
+# the classes the Java file creates but does not map, each in use
+MAPPING
+TARGET
+    cls:integer(id) ex:string  cls:string(label) ;
+                    ex:format  cls:enum(label) ;
+                    ex:list    cls:list(label) ;
+                    ex:general cls:general(id, id) ;
+                    ex:user    cls:userclass(small_id, id) ;
+                    ex:label   rdf:langString@en(label) ;
+                    ex:time    xsd:dateTime@+01:00(updated) ;
+                    ex:day     xsd:date(day) ;
+                    ex:values  ex:intarray(numbers) ;
+                    ex:node    _:int(id) , _:str(label) .
+SOURCE $$ SELECT id, label, now() AS updated, current_date AS day, ARRAY[id] AS numbers,
+                 CASE WHEN id BETWEEN 0 AND 32767 THEN id::int2 END AS small_id
+          FROM example.data $$

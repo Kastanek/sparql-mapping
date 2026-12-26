@@ -1,0 +1,14 @@
+# Rejected by the loader: a procedure default that gives no value of its parameter's class (Q21)
+# Expected: default of range:step: "x" is an xsd:string, the parameter takes numbers (xsd:decimal)
+# 1 and "1"^^xsd:decimal are fine: the engine converts a default as it converts an argument of a query.
+
+PREFIX range: <http://example.com/range/>
+PREFIX xsd:   <http://www.w3.org/2001/XMLSchema#>
+
+PROCEDURE range:generate(
+    range:from xsd:decimal,
+    range:to   xsd:decimal,
+    range:step xsd:decimal = "x"
+)
+RETURNS xsd:decimal(value)
+AS example.range_table
