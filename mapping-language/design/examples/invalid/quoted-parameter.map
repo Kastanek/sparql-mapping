@@ -1,0 +1,8 @@
+# Rejected: a quoted parameter name (Q16)
+# Error at: 8:20
+# A parameter is named in the template, where a quoted name cannot stand; the column
+# itself may be quoted where the class is used: ex:person("Id").
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person("Id" int4)  ex:person/{Id}

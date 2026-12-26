@@ -1,0 +1,7 @@
+# Rejected: a width of zero (Q4)
+# Error at: 7:30
+# A width is % and a number from 1; without a width, write {id}.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id%0}

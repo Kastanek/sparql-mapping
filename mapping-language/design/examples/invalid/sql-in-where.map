@@ -1,4 +1,5 @@
 # Rejected: an SQL expression in WHERE (Q2)
+# Error at: 14:28
 # WHERE takes only the conditions the engine understands; anything else is
 # written as SQL in $$ … $$ and becomes a virtual table.
 

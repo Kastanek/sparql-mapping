@@ -1,4 +1,5 @@
 # Rejected: reified triple without a reifier (Q17)
+# Error at: 13:56
 # Without ~ r the reifier would be a fresh blank node.
 
 PREFIX ex:  <http://example.org/>
