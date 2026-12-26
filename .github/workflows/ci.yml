@@ -51,8 +51,9 @@ jobs:
 
       # the integration tests build the pgsparql image, which takes most of the time
       # javadoc too, so that an error in it shows before the release job builds the Javadoc JAR
+      # mapping-language: the grammar test, which parses the design's examples
       - name: Unit and integration tests, with compiler warnings as errors, and the Javadoc
-        run: mvn -B -ntp -pl r2rml verify javadoc:javadoc
+        run: mvn -B -ntp -pl r2rml,mapping-language verify javadoc:javadoc
 
       - name: Upload test reports
         if: failure()
@@ -62,6 +63,7 @@ jobs:
           path: |
             r2rml/target/surefire-reports/
             r2rml/target/failsafe-reports/
+            mapping-language/target/surefire-reports/
           retention-days: 14
 
   # A v* tag publishes a GitHub release with the JARs, after the tests pass.
