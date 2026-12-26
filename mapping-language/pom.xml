@@ -12,6 +12,8 @@
   <properties>
     <!-- the engine's ANTLR version -->
     <antlr.version>4.13.2</antlr.version>
+    <!-- not released, and its public classes are the generated parser: CI runs javadoc:javadoc on every module -->
+    <maven.javadoc.skip>true</maven.javadoc.skip>
   </properties>
 
   <dependencies>
