@@ -1,0 +1,13 @@
+# Rejected by the loader: a directional string without its direction (Q6)
+# Expected: rdf:dirLangString(bio, lang): name the direction, rdf:dirLangString@ltr or rdf:dirLangString@rtl
+# The engine has a class per direction and none that reads it from a column.
+
+PREFIX ex:  <http://example.org/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:bio rdf:dirLangString(bio, lang) .
+SOURCE hr.people

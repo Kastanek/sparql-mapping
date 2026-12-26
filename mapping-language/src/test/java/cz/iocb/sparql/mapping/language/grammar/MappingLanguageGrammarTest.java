@@ -3,6 +3,7 @@ package cz.iocb.sparql.mapping.language.grammar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -123,6 +124,54 @@ class MappingLanguageGrammarTest
                 """;
 
         assertEquals(List.of(), syntaxErrors(text));
+    }
+
+
+    @Test
+    void sqlConstantsAndQuotedNamesFollowSql()
+    {
+        MappingLanguageParser.SourceContext source = source("""
+                "First""Name" WHERE active = TRUE AND done = False AND name = 'O''Brien' AND kind = 'App\\Models'
+                """);
+
+        assertEquals("\"First\"\"Name\"", source.tableRef().sqlName().getText());
+        assertNull(source.tableRef().alias());
+        List<String> constants = source.condition().conjunction(0).predicate().stream()
+                .map(p -> p.operand(1).sqlConstant().getText()).toList();
+        assertEquals(List.of("TRUE", "False", "'O''Brien'", "'App\\Models'"), constants);
+    }
+
+
+    @Test
+    void sqlTokensLeaveTrigStringsAlone()
+    {
+        String text = "PREFIX ex: <http://example.org/>\n"
+                + "MAPPING TARGET ex:a ex:p \"\", '', \"a\\\"b\", \"\"\"x \"y\" z\"\"\", '''it''s''' .";
+
+        assertEquals(List.of(), syntaxErrors(text));
+    }
+
+
+    @Test
+    void largeGraphDoesNotOverflowTheStack()
+    {
+        StringBuilder text = new StringBuilder("PREFIX ex: <http://example.org/>\nMAPPING TARGET GRAPH ex:g {\n");
+
+        for(int i = 0; i < 50_000; i++)
+            text.append("ex:s ex:p ex:o .\n");
+
+        assertEquals(List.of(), syntaxErrors(text.append("}").toString()));
+    }
+
+
+    private static MappingLanguageParser.SourceContext source(String text)
+    {
+        List<String> errors = new ArrayList<>();
+        MappingLanguageParser parser = parser(tokens(text, errors), errors);
+        MappingLanguageParser.SourceContext source = parser.source();
+        assertEquals(List.of(), errors);
+        assertEquals(Token.EOF, parser.getCurrentToken().getType());
+        return source;
     }
 
 

@@ -86,18 +86,22 @@ and the loader casts a column where no value is lost
 ([Q30](decisions/q30-column-types.md)).
 
 Keywords are tokens of their own, so `columnName` lists them: a column may be
-called `source`, `class` or `a`. Only `true` and `false` have to be quoted, as in
-SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
+called `source`, `class` or `a`. Only `true`, `false` and `distinct` have to be
+quoted, as in SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
 `JOIN` or the keyword of the next statement.
 
 ## Keywords
 
 Case-insensitive, as TriG's `PREFIX` and `GRAPH`. v0.2 adds the keywords of the
-extensions and sources; all of them may still name columns.
+extensions and sources; all of them but `DISTINCT` may still name columns.
 
 ## Tokens
 
-The new tokens, then TriG 1.2's. `ANON` (`[]`) is dropped. Dollar quoting takes
+The new tokens, then TriG 1.2's. `ANON` (`[]`) is dropped. `SQL_QUOTED_NAME`,
+`SQL_STRING` and `SQL_BOOLEAN` are what SQL writes and TriG does not (`"a""b"`,
+`'O''Brien'`, `TRUE`); where both have the token, TriG's wins and the loader reads
+it by SQL's rules in an SQL position ([Q16](decisions/q16-column-names.md),
+[Q19](decisions/q19-sql-quoting.md)). Dollar quoting takes
 only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicate.
 
 ## Engine mapping
@@ -111,6 +115,7 @@ only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicat
 | `ENUM`, `IN`, `FUNCTION` | `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` |
 | `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
+| `rdf:dirLangString@ltr(v, tag)` | `DirLangStringClass` ([Q6](decisions/q06-parametrised-literals.md)) |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
 | `{x} … CHECK IF MATCH` | `GenericUserIriClass.SqlCheck` |
 | `JAVA "C"("arg")` | `C(name, types, "arg")`, or with the configuration in front ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |

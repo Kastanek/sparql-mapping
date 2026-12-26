@@ -1,5 +1,5 @@
 # Rejected by the loader: a procedure default of another class than its parameter (Q21)
-# Expected: default of range:step: 1 is an xsd:integer, the parameter is xsd:decimal (write "1"^^xsd:decimal)
+# Expected: default of range:step: 1 is an xsd:integer, the parameter is xsd:decimal (write "1.0"^^xsd:decimal)
 # A default is written exactly; the loader does not convert it.
 
 PREFIX range: <http://example.com/range/>

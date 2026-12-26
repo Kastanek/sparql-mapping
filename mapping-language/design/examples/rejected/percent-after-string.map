@@ -1,0 +1,7 @@
+# Rejected by the loader: a % right after a string (Q3)
+# Expected: template of ex:c: the text after {p} starts with %, which could belong to an escaped value; start it with another character
+# Both (a%, b) and (a, %25b) would give …/a%25%25b.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:c(p varchar, q varchar)  ex:c/{p}%25{q}

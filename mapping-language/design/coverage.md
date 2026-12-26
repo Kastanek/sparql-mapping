@@ -16,7 +16,7 @@ the loader then has to check is listed under *Still open*.
 | Mapped terms `name(columns)`, no braces | D3 | decided |
 | `ex:` in a class name: a prefix or not? | [Q14](decisions/q14-class-names.md) | proposal: an IRI; functions and procedures (Q20, Q21) are IRIs anyway, which supports it |
 | Template ≡ simple class definition, with SQL types | [Q3](decisions/q03-template-iri-class.md), [Q4](decisions/q04-placeholder-syntax.md) | proposal; several placeholders need a new `TemplateUserIriClass` |
-| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit are written unpadded |
+| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit are written unpadded; with `%5` they are then not found by their IRI |
 | Other definitions refer to a Java class | [Q5](decisions/q05-other-iri-classes.md), [Q25](decisions/q25-java-references.md) | proposal; declarative forms for enum, list, generic; Java with string arguments |
 | Literal classes built in | D4 | decided |
 | Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: allowed, against the note's leaning; procedure results and about 80 production mappings need them |
@@ -64,7 +64,7 @@ will call.
 | `addQuadMapping(null, const…)` | `addQuadMapping(graph, s, p, o)` | mapping without `SOURCE` | Q26 | yes |
 | `addQuadMapping(table, …)` | same | `SOURCE example.iri_map` | Q2 | yes |
 | `addQuadMapping(tables, joinColumns, …)` | `JoinTableQuadMapping` | `SOURCE example.iri_map m JOIN example.data d ON m.id = d.id` | Q2 | yes |
-| `ProcedureDefinition` + defaults + unnamed result | same | `PROCEDURE range:generate(…, range:step xsd:decimal = "1"^^xsd:decimal) RETURNS xsd:decimal(value) AS …` | Q21 | yes |
+| `ProcedureDefinition` + defaults + unnamed result | same | `PROCEDURE range:generate(…, range:step xsd:decimal = "1.0"^^xsd:decimal) RETURNS xsd:decimal(value) AS …` | Q21 | yes |
 | … with two named results | same | `RETURNS ( range:index xsd:long(row_no), range:value xsd:decimal(value) )` | Q21 | yes |
 
 Result: every construct of the example has syntax except `Conditions(false)`,

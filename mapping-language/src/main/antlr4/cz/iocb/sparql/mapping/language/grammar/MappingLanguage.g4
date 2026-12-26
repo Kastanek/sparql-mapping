@@ -250,7 +250,7 @@ tableRef
 alias
     : NAME
     | 'a'
-    | STRING_LITERAL_QUOTE
+    | quotedName
     ;
 
 // new · Q2
@@ -281,13 +281,14 @@ operand
     | sqlConstant
     ;
 
-// new · Q2 Q7 · SQL literals; a typed one in SQL's own form, int4 '2'
+// new · Q2 Q7 Q19 · SQL literals; a typed one in SQL's own form, int4 '2'; a string is read by SQL's rules
 sqlConstant
     : INTEGER
     | DECIMAL
     | 'true'
     | 'false'
-    | sqlType? STRING_LITERAL_SINGLE_QUOTE
+    | SQL_BOOLEAN
+    | sqlType? (STRING_LITERAL_SINGLE_QUOTE | SQL_STRING)
     ;
 
 
@@ -311,9 +312,9 @@ wrappedGraph
     : '{' triplesBlock? '}'
     ;
 
-// trig
+// trig · a loop where TriG recurses: a graph of many triples would overflow the parser's stack
 triplesBlock
-    : triples ('.' triplesBlock?)?
+    : triples ('.' triples)* '.'?
     ;
 
 // changed · D2
@@ -422,12 +423,18 @@ blankNode
     : BLANK_NODE_LABEL arguments?
     ;
 
-// new · Q16 · keywords may name columns too; true and false have to be quoted, as in SQL
+// new · Q16 · keywords may name columns too; true, false and distinct have to be quoted, as in SQL
 columnName
     : NAME
     | 'a'
-    | STRING_LITERAL_QUOTE
+    | quotedName
     | keyword
+    ;
+
+// new · Q16 · read by SQL's rules: "" is a quote and a backslash is itself
+quotedName
+    : STRING_LITERAL_QUOTE
+    | SQL_QUOTED_NAME
     ;
 
 // new · Q16
@@ -440,10 +447,10 @@ sqlType
     : sqlName ('[' ']')*
     ;
 
-// new · Q18 · contextual: reserved only where a statement starts
+// new · Q18 Q2 · contextual: reserved only where a statement starts; no DISTINCT, SOURCE DISTINCT t JOIN u would take it for a table
 keyword
     : PREFIX | BASE | IMPORT | IRI | CLASS | PATTERN | ENUM | IN | FUNCTION | MATCHING | JAVA
-    | MAPPING | TARGET | SOURCE | DISTINCT | GRAPH
+    | MAPPING | TARGET | SOURCE | GRAPH
     | CHECK | IF | NOT | MATCH | OVERLAP | LITERAL | SUBSET | OF | DATATYPE | RETURNS | OPTIONAL
     | NULLABLE | VOLATILE | AS | PROCEDURE | FIXED | SPECIALIZED | BY
     | JOIN | ON | WHERE | AND | OR | IS | NULL
@@ -612,6 +619,22 @@ STRING_LITERAL_LONG_SINGLE_QUOTE
 // trig
 STRING_LITERAL_LONG_QUOTE
     : '"""' (('"' | '""')? (~["\\] | ECHAR | UCHAR))* '"""'
+    ;
+
+// new · Q16 · a quoted name that is no TriG string: with "" or a lone backslash; TriG's token wins on equal length
+SQL_QUOTED_NAME
+    : '"' (~["\r\n] | '""')+ '"'
+    ;
+
+// new · Q19 · the same for an SQL string: 'O''Brien', 'App\Models'
+SQL_STRING
+    : '\'' (~['\r\n] | '\'\'')+ '\''
+    ;
+
+// new · Q16 · TRUE, False: a constant in SQL, no RDF literal; 'true' and 'false' are TriG's
+SQL_BOOLEAN
+    : [Tt] [Rr] [Uu] [Ee]
+    | [Ff] [Aa] [Ll] [Ss] [Ee]
     ;
 
 // new · Q16 · after the keywords, which win on equal length

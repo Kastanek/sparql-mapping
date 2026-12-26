@@ -1,0 +1,11 @@
+# Rejected: DISTINCT with a join of unqualified tables (Q2)
+# Error at: 11:18
+# DISTINCT must not be taken for a table with the alias t.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET ex:person(t.id) a ex:Person .
+SOURCE DISTINCT t JOIN u ON t.id = u.id

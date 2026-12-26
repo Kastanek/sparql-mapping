@@ -21,9 +21,9 @@ origin: note, proposal
 
 | Written | Meaning | Engine |
 | --- | --- | --- |
-| `{id}` | the value as is | length 0 |
+| `{id}` | the value as is, negative too | length 0, own pattern (below) |
 | `{id%6}` | exactly 6 digits, zero-padded | length 6, own rendering (below) |
-| `{id%6+}` | at least 6 digits, zero-padded | length −6, own rendering (below) |
+| `{id%6+}` | at least 6 digits, zero-padded | length −6, own rendering and pattern (below) |
 | `(code varchar PATTERN "[A-Z]+")` | allowed values | pattern |
 | `{id->geo.countries(id,qid)}` | value looked up in a table; no spaces inside | `MapUserIriClass` |
 
@@ -43,8 +43,21 @@ Rules for the width, from what the engine does with it:
 
 The rendering is a small subclass of `IntegerUserIriClass` in this module that
 overrides `generateFunction` (and the order columns, which rely on the fixed
-length): `CASE WHEN c >= 0 AND c < 10ⁿ THEN lpad(…) ELSE c::varchar END`, without
-the upper bound for `%n+`.
+length): `CASE WHEN c >= 0 AND c < 10ⁿ THEN lpad(…) ELSE c::varchar END`, the same
+for `%n` and `%n+`. The two differ in what they parse back:
+
+| Value | `{c}` | `{c%3}` | `{c%3+}` |
+| --- | --- | --- | --- |
+| 12 | `12`, member | `012`, member | `012`, member |
+| 1234 | `1234`, member | `1234`, **no member** | `1234`, member |
+| -5 | `-5`, member | `-5`, **no member** | `-5`, member |
+
+For `{c}` and `{c%n+}` every value of the column is a member. The engine's own
+pattern knows no negative numbers, so the loader passes one that adds the canonical
+negatives of the SQL type (the `pattern` argument of the constructor). `{c%n}` is
+the author's promise that all values fit: the engine then cuts exactly *n*
+characters out of the IRI, which is why it is cheaper
+([Q3](q03-template-iri-class.md) on broken promises).
 
 Rules for a lookup `{c->t(from,to)}`:
 
@@ -62,10 +75,10 @@ Rules for a lookup `{c->t(from,to)}`:
   the exact one is cheaper to parse back (supervisor's note).
 - "One IRI is one value" is kept by the class itself, so it holds for the results
   of procedures and functions too, which have no quad mapping to put a condition
-  on. A value that does not fit gives an IRI that is not a member of the class.
-- No encoding: the engine's classes insert values as is, and a decoding inverse
-  could not use an index (Phase 1's lesson with R2RML templates). `PATTERN`
-  keeps values IRI-safe.
+  on.
+- No encoding: the engine's classes insert values as is, and `PATTERN` keeps them
+  IRI-safe. The one exception is a separator inside a string of a template with
+  several placeholders ([Q3](q03-template-iri-class.md)).
 
 ## Still open
 
@@ -81,3 +94,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-06 · Proposed: `PATTERN` for string parts, no percent-encoding (Phase 1: a decoding inverse cannot use an index).
 - 2026-12-26 · Proposed after checking `IntegerUserIriClass`: the range condition for `%n`, the bound for `%n+`, an unsigned width, width on integers only.
 - 2026-12-26 · Proposed after the review of the PR: values that do not fit are written unpadded instead of being filtered (a condition misses procedure results, and `%n+` had none); the rules for lookups.
+- 2026-12-26 · Proposed after the second review of the PR: the upper bound for `%n+` too (without it `lpad` cut 1234 to 123 again), negative numbers as members of `{c}` and `{c%n+}`.
