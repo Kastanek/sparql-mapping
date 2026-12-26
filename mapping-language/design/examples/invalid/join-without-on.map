@@ -1,0 +1,12 @@
+# Rejected: JOIN without ON (Q2)
+# Error at: 12:35
+# A cross product needs SQL.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(p.id) a ex:Person .
+SOURCE hr.people p JOIN hr.depts d WHERE p.active = 1

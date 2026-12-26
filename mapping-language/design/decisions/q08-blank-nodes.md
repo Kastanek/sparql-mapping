@@ -36,7 +36,8 @@ _:addr(ssn) ex:city xsd:string(city) .      # in addresses.map: the same nodes
 ```
 
 A label means the same nodes in all files; one label keeps one SQL type, and
-is either constant (`_:x`) or per value (`_:x(col)`), not both. The segment is
+is either constant (`_:x`) or per value (`_:x(col)`), not both
+([rejected](../examples/rejected/bnode-constant-and-per-value.map)). The segment is
 the hash of the root document's IRI and the label, with the sign bit cleared: the
 engine's own blank nodes (`BNODE()`, `CONSTRUCT`, `SERVICE`) use negative
 segments. The root document is the one the deployment names, so all files it

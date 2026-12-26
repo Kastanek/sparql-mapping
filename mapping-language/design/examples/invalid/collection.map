@@ -1,0 +1,12 @@
+# Rejected: ( … ) collection (D2)
+# Error at: 11:29
+# Its list nodes would be blank nodes no row produces. ( after a name starts arguments (D3).
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:langs ( ex:cs ex:en ) .
+SOURCE hr.people

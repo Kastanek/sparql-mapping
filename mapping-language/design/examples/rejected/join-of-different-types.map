@@ -1,0 +1,13 @@
+# Rejected by the loader: a join of columns of different types (Q2)
+# Expected: ON p.dept_no = d.code: hr.people.dept_no is int4, hr.depts.code is varchar; join them in $$ SQL $$ with a cast
+# The engine compares the columns as they are.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+IRI CLASS ex:dept(code varchar)  ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:memberOf ex:dept(d.code) .
+SOURCE hr.people p JOIN hr.depts d ON p.dept_no = d.code

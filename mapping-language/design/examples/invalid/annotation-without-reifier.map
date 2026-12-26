@@ -1,0 +1,12 @@
+# Rejected: annotation without a reifier (Q17)
+# Error at: 11:40
+# The reifier would be a fresh blank node; write ~ _:r(id) before it.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:worksOn ex:project {| ex:since ex:y2020 |} .
+SOURCE hr.people

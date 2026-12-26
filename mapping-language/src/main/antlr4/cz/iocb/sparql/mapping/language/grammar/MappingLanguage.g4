@@ -621,14 +621,14 @@ STRING_LITERAL_LONG_QUOTE
     : '"""' (('"' | '""')? (~["\\] | ECHAR | UCHAR))* '"""'
     ;
 
-// new · Q16 · a quoted name that is no TriG string: with "" or a lone backslash; TriG's token wins on equal length
+// new · Q16 · a quoted name that is no TriG string: "" or a backslash not before a quote; TriG's token wins on equal length
 SQL_QUOTED_NAME
-    : '"' (~["\r\n] | '""')+ '"'
+    : '"' (~["\\\r\n] | '\\' ~["\r\n] | '""')+ '"'
     ;
 
 // new · Q19 · the same for an SQL string: 'O''Brien', 'App\Models'
 SQL_STRING
-    : '\'' (~['\r\n] | '\'\'')+ '\''
+    : '\'' (~['\\\r\n] | '\\' ~['\r\n] | '\'\'')+ '\''
     ;
 
 // new · Q16 · TRUE, False: a constant in SQL, no RDF literal; 'true' and 'false' are TriG's

@@ -11,12 +11,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
@@ -153,6 +155,55 @@ class MappingLanguageGrammarTest
 
 
     @Test
+    void escapedQuoteAtTheEndOfATrigStringEndsNoSqlToken()
+    {
+        MappingLanguageParser.ObjectListContext objects = parse("""
+                "5\\"" , "6\\"" , 'it\\'' , 'b' , "x\\""@en , "y"
+                """, MappingLanguageParser::objectList);
+
+        assertEquals(List.of("\"5\\\"\"", "\"6\\\"\"", "'it\\''", "'b'", "\"x\\\"\"@en", "\"y\""),
+                objects.object().stream().map(ParserRuleContext::getText).toList());
+    }
+
+
+    @Test
+    void annotationBelongsToItsReifier()
+    {
+        MappingLanguageParser.ObjectListContext objects = parse("ex:o ~ _:r(id) {| ex:q 1 |} , ex:o2",
+                MappingLanguageParser::objectList);
+
+        assertEquals(2, objects.object().size());
+        assertEquals("_:r(id)", objects.annotation(0).reifier(0).node().getText());
+        assertEquals("ex:q1", objects.annotation(0).annotationBlock(0).predicateObjectList().getText());
+        assertEquals(0, objects.annotation(1).reifier().size());
+    }
+
+
+    @Test
+    void selectorsBelongToTheClass()
+    {
+        MappingLanguageParser.ObjectListContext objects = parse(
+                "xsd:date@-05:30(d) , rdf:dirLangString@ar--rtl(v) , rdfs:Resource@iri(u)",
+                MappingLanguageParser::objectList);
+
+        assertEquals(List.of("@-05:30", "@ar--rtl", "@iri"), objects.object().stream()
+                .map(o -> o.node().mappedTerm().selector().getText()).toList());
+    }
+
+
+    @Test
+    void joinKeepsItsPairsAndAliases()
+    {
+        MappingLanguageParser.JoinSourceContext join = source("a x JOIN b AS y ON x.i = y.i AND x.j = y.j JOIN c ON y.k = c.k")
+                .joinSource();
+
+        assertEquals(List.of("ax", "bASy", "c"), join.tableRef().stream().map(ParserRuleContext::getText).toList());
+        assertEquals(List.of("x.i=y.i", "x.j=y.j", "y.k=c.k"),
+                join.joinPair().stream().map(ParserRuleContext::getText).toList());
+    }
+
+
+    @Test
     void largeGraphDoesNotOverflowTheStack()
     {
         StringBuilder text = new StringBuilder("PREFIX ex: <http://example.org/>\nMAPPING TARGET GRAPH ex:g {\n");
@@ -166,12 +217,21 @@ class MappingLanguageGrammarTest
 
     private static MappingLanguageParser.SourceContext source(String text)
     {
+        return parse(text, MappingLanguageParser::source);
+    }
+
+
+    /**
+     * Parses the whole text with one rule, without a syntax error.
+     */
+    private static <T> T parse(String text, Function<MappingLanguageParser, T> rule)
+    {
         List<String> errors = new ArrayList<>();
         MappingLanguageParser parser = parser(tokens(text, errors), errors);
-        MappingLanguageParser.SourceContext source = parser.source();
+        T tree = rule.apply(parser);
         assertEquals(List.of(), errors);
         assertEquals(Token.EOF, parser.getCurrentToken().getType());
-        return source;
+        return tree;
     }
 
 

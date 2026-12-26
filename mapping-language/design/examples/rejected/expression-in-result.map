@@ -1,0 +1,10 @@
+# Rejected by the loader: an SQL expression in the result of a procedure (Q7)
+# Expected: xsd:double($$ score * 100 $$): a result takes fields and constants only; compute the value in the SQL function
+# The engine's result definition takes nothing else.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+PROCEDURE ex:search(ex:query xsd:string)
+RETURNS xsd:double($$ score * 100 $$)
+AS app.search

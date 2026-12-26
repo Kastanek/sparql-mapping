@@ -1,0 +1,12 @@
+# Rejected: [] blank node (D2)
+# Error at: 11:29
+# No row could produce such a node; a labelled one, _:addr(id), can.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:address [] .
+SOURCE hr.people

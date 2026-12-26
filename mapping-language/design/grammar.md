@@ -57,8 +57,9 @@ catalog (keys, non-null columns, foreign keys) and whether it is inlined;
 `NOT NULL` lists it.
 
 Rules the grammar does not check (joins form a tree, each conjunct of a join's
-`WHERE` names one table, a term's columns come from one table) are the loader's; their examples
-are in `examples/rejected/`, each with the expected diagnostic.
+`WHERE` names one table, a term's columns come from one table) are the loader's. The examples
+in `examples/rejected/` show the most important ones, each with the expected diagnostic;
+what is missing is listed in [coverage](coverage.md#still-open).
 
 ## Target
 
@@ -99,7 +100,8 @@ extensions and sources; all of them but `DISTINCT` may still name columns.
 
 The new tokens, then TriG 1.2's. `ANON` (`[]`) is dropped. `SQL_QUOTED_NAME`,
 `SQL_STRING` and `SQL_BOOLEAN` are what SQL writes and TriG does not (`"a""b"`,
-`'O''Brien'`, `TRUE`); where both have the token, TriG's wins and the loader reads
+`'O''Brien'`, `TRUE`). They leave a backslash before a quote to TriG, so that `"5\"" , "6"`
+stays two strings; where both have the token, TriG's wins and the loader reads
 it by SQL's rules in an SQL position ([Q16](decisions/q16-column-names.md),
 [Q19](decisions/q19-sql-quoting.md)). Dollar quoting takes
 only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicate.
@@ -114,6 +116,7 @@ only `$$`: a tag (`$tag$ … $tag$`) would need a target-specific lexer predicat
 | `{id->t(a,b)}` | `MapUserIriClass` |
 | `ENUM`, `IN`, `FUNCTION` | `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` |
 | `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
+| `rdfs:Resource@iri(c)` | `BuiltinClasses.iri` (Q27) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
 | `rdf:dirLangString@ltr(v, tag)` | `DirLangStringClass` ([Q6](decisions/q06-parametrised-literals.md)) |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
