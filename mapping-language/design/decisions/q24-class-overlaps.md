@@ -26,23 +26,25 @@ OVERLAP cls:anyCompound, pubchem:compound
 The loader applies the `OVERLAP` statements after all classes are declared,
 since the engine refuses an overlap of a class it does not know yet.
 
-Without a declaration the engine takes two classes for disjoint. The loader checks it
-and warns, naming both classes and an IRI they share:
+Without a declaration the engine takes two classes for disjoint. The loader compares every two
+classes that are not declared and warns when they may share an IRI, naming both:
 
-| Class | IRIs compared |
+| Class | What is compared |
 | --- | --- |
-| template, `FUNCTION … MATCHING` | its regular expression; two of them share an IRI if the intersection of their automata is not empty |
-| template with a lookup | the same, with the `PATTERN` of the looked-up text, or `.*` |
-| `ENUM` | its IRIs, one by one |
-| `IN`, `JAVA`, a `PATTERN` with a construct no automaton has (`\b`, a lookahead) | not checked; the documentation of the loader says so |
+| template | its text, where a placeholder stands for a run of characters: digits and `-` for an integer, any for a string or a looked-up text |
+| string with a `PATTERN` of one character class (`[^/]*`, `[A-Z]{2,4}`), in a lookup too | a run of the characters of that class; any other `PATTERN` counts as any text |
+| `ENUM` | its IRIs, one by one, by the pattern of the other class |
+| `IN`, `FUNCTION … MATCHING`, `JAVA` | not checked, except with an `ENUM` where the class has a pattern; the documentation of the loader says so |
 
 ```map
 IRI CLASS ex:dept(code varchar)                ex:dept/{code}
-IRI CLASS ex:unit(site varchar, code varchar)  ex:dept/{site}/{code}   # warning: both hold ex:dept/a/b
+IRI CLASS ex:unit(site varchar, code varchar)  ex:dept/{site}/{code}   # warning: both may hold ex:dept/a/b
 ```
 
-It is a warning, not an error: the patterns may allow an IRI that no row has. The author
-then narrows a `PATTERN` (`code varchar PATTERN "[^/]*"`) or declares the `OVERLAP`.
+It is a warning, not an error: the classes may allow an IRI that no row has, and widths and
+longer patterns are not looked at. Between two templates no overlap is missed, unless the data break a `PATTERN`. The author
+narrows a `PATTERN` (`code varchar PATTERN "[^/]*"`), declares the `OVERLAP`, or leaves the
+warning be.
 
 ## Why
 
@@ -50,14 +52,21 @@ A wrong disjointness silently drops results, so the declaration should be a
 visible statement, not a side clause. The author does not see a missing one, though:
 a last string without `PATTERN` matches anything, so an overlap is easy to write.
 
-## Still open
+How much to compare was tried on the 207 templates of production whose beginning is written in
+the code (`repos/server/config`, counted by a script):
 
-The automata need a library or code of our own. A cheaper check compares only the text
-before the first placeholder, but it also warns for classes that differ later
-(`ex:person/{id}` and `ex:person/{id}/photo`).
+| Compared | Warnings |
+| --- | --- |
+| the text before the first placeholder | 164: ChEMBL alone has a class for every `CHEMBL{id}#alogp`, `CHEMBL{id}#hba`, … |
+| the text before the first and after the last placeholder | 25, most of them `CHEMBL{id}` with each of those |
+| **as above, with the characters a placeholder may hold** | 2: `molmedb:substance` and `molmedb:obsoleted_substance`, `pubchem:gene` and `pubchem:gene_symbol` |
+
+The last one is a short loop over the two templates. An exact answer, the intersection of the
+automata of the regular expressions, would need a library, which a warning is not worth.
 
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed: a statement of its own.
 - 2026-12-26 · Proposed after checking the engine: overlaps applied once all classes are declared.
-- 2026-12-26 · Proposed after the third review of the PR: a warning for undeclared overlaps.
+- 2026-12-26 · Proposed after the third review of the PR: a warning for undeclared overlaps, by automata.
+- 2026-12-26 · Proposed after the fourth review of the PR: no automata. Comparing only the beginnings was the first idea; tried on production's templates it gave 164 warnings, so the characters of the placeholders are compared too.
