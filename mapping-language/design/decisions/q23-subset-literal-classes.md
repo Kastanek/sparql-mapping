@@ -35,7 +35,7 @@ MAPPING TARGET pubchem:compound(id) rdfs:label cls:otherString(title) . SOURCE p
 
 ## Why
 
-Production declares 11 such classes (`*-molfile`, `string-others`), none with
+Production has 6 such classes, created at 11 places (`*-molfile`, `string-others`), none with
 its own `match`, so the declarative form covers them; `JAVA` remains for one
 that needs it.
 
@@ -50,3 +50,4 @@ constant strings stay plain and their joins are not pruned.
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed from production's 11 subset classes.
 - 2026-12-26 · Proposed after the review of the PR, correcting the reason: only sibling subsets are pruned, so the example shows two; a default class left open.
+- 2026-12-26 · Fourth review of the PR: production's count corrected, 6 classes at 11 places.

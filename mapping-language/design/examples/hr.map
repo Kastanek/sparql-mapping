@@ -1,4 +1,4 @@
-# A small HR database mapped to RDF: grammar draft v0.1 in use.
+# A small HR database mapped to RDF: grammar draft v0.2 in use.
 
 PREFIX ex:     <http://example.org/>
 PREFIX foaf:   <http://xmlns.com/foaf/0.1/>

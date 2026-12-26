@@ -88,8 +88,8 @@ What they use beyond the example, in
 | A constant column of a term (about 80) | ChEBI and other ontology terms | `ontology:resource(7, chebi)` | Q7 |
 | An expression column of a term (about 70) | ChEMBL, PubChem, MoNA | `xsd:string($$ coalesce(pref_name, chembl_id) $$)` | Q7 |
 | Pattern of a looked-up id | ISDB, molmedb | `PATTERN` at the parameter | Q4 |
-| Custom IRI classes (6) | ISDB, PubChem substances, VoID, ontology, molmedb | `JAVA "…"`; the constructors have to be adapted, `OntologyResource` takes the configuration | Q25 |
-| Subset literal classes (11) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
+| Custom IRI classes (5) | ISDB, VoID, ontology, molmedb (2) | `JAVA "…"`; the constructors have to be adapted, `OntologyResource` takes the configuration | Q25 |
+| Subset literal classes (6, created at 11 places) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
 | Function with optional arguments | matchms | `OPTIONAL xsd:float, …` | Q20 |
 | String-literal argument class | `fulltext:match` | `rdf:PlainLiteral` | Q27 |
 | User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"` | Q22 |

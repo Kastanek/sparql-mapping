@@ -27,7 +27,7 @@ chembl:compound(id) rdfs:label xsd:string($$ coalesce(pref_name, chembl_id) $$) 
 | Argument | Engine |
 | --- | --- |
 | a column | `TableColumn`, cast when needed ([Q30](q30-column-types.md)) |
-| a constant (`7`, `'x'`, `true`, `int2 '7'`) | `ValueColumn` of the type the class has at that position, in the engine's form (below) |
+| a constant (`7`, `1.5e0`, `'x'`, `true`, `int2 '7'`) | `ValueColumn` of the type the class has at that position, in the engine's form (below) |
 | `$$ expression $$` | `ExpressionColumn`, written `(expression)::type` with that type |
 
 - The type comes from the class. A constant that is no value of it, or is typed
@@ -85,4 +85,4 @@ needs it.
 - 2026-12-05 · Supervisor's note, p. 3: `xsd:date(d, '0'::int4)` can be forbidden, “such a constant can always be part of the source select”. The proposal followed it.
 - 2026-12-26 · Proposed after the review of the PR, against the note's leaning: constants and expressions allowed, since procedure results and many production tables need them.
 - 2026-12-26 · Proposed after the third review of the PR: the reason for no expression in a join corrected. The engine can take one; the syntax does not name its table.
-- 2026-12-26 · Proposed after the fourth review of the PR: the form of a constant. The engine takes `'1'` and `'1.0'` for two values, so a query lost rows.
+- 2026-12-26 · Proposed after the fourth review of the PR: the form of a constant. The engine takes `'1'` and `'1.0'` for two values, so a query lost rows. A number with an exponent is a constant too, as in SQL.

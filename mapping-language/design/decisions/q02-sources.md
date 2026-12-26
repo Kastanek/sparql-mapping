@@ -41,6 +41,11 @@ SOURCE hr.projects p JOIN hr.people m ON p.lead = m.id
 WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
 ```
 
+A name with a schema is a table of the database, a name without one is a `VIEW`: the
+engine takes no table without its schema, and the loader does not search the `search_path`
+([rejected](../examples/rejected/table-without-schema.map)). A view is declared once
+and known in all files ([Q10](q10-files-and-imports.md)).
+
 What the loader declares for SQL (`VirtualTableDefinition`):
 
 | Written | Declared |
@@ -70,8 +75,9 @@ engine takes for a contradiction, and the row would silently disappear.
 
 Rules for joins, from what the engine can do:
 
-- No `DISTINCT` with a join ([Q29](q29-duplicate-triples.md)); so that it is not
-  read as the name of a table, a table called `distinct` is quoted, as in SQL.
+- No `DISTINCT` with a join: the engine removes duplicates per table only
+  ([Q29](q29-duplicate-triples.md), [invalid](../examples/invalid/distinct-join.map)). So
+  that it is not read as the name of a table, a table called `distinct` is quoted, as in SQL.
 - The joins form a tree: the pairs of one `ON` join the new table to one earlier
   table ([rejected](../examples/rejected/join-cycle.map)). A condition closing a
   cycle needs SQL.
@@ -86,8 +92,6 @@ Rules for joins, from what the engine can do:
   mappings with disjoint conditions (`p.a = 1`, and `d.b = 1` with
   `p.a != 1 OR p.a IS NULL`); v1 does not split it
   ([rejected](../examples/rejected/join-or-across-tables.map)).
-- No `DISTINCT` with `JOIN`: the engine removes duplicates per table only
-  ([invalid](../examples/invalid/distinct-join.map)).
 - A mapped term takes its columns from one table
   ([rejected](../examples/rejected/term-across-join.map)).
 
@@ -124,4 +128,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Proposed after the review of the PR: joins form a tree, equal types of join columns, a triple term from one table.
 - 2026-12-26 · Proposed after the second review of the PR: `DISTINCT` names no table or column unless quoted (`SOURCE DISTINCT t JOIN u` parsed as a table `distinct` with the alias `t`).
 - 2026-12-26 · Third review of the PR: the departure from the note was not marked as one.
-- 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine.
+- 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine; a name without a schema is a view.

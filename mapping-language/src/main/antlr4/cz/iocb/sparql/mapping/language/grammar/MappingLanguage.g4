@@ -65,7 +65,7 @@ parameter
     : parameterName sqlType (PATTERN string)?
     ;
 
-// new · Q16 · a placeholder names it, and a placeholder cannot hold a quoted name
+// new · Q16 · a placeholder names it, always unquoted
 parameterName
     : NAME
     | 'a'
@@ -129,7 +129,7 @@ overlapDecl
 
 // new · Q4 · parsed on its own, from each {…} of a template token
 placeholder
-    : '{' columnName width? lookup? '}'
+    : '{' parameterName width? lookup? '}'
     ;
 
 // new · Q4
@@ -285,6 +285,7 @@ operand
 sqlConstant
     : INTEGER
     | DECIMAL
+    | DOUBLE
     | 'true'
     | 'false'
     | SQL_BOOLEAN
@@ -447,13 +448,13 @@ sqlType
     : sqlName ('[' ']')*
     ;
 
-// new · Q18 Q2 · contextual: reserved only where a statement starts; no DISTINCT, SOURCE DISTINCT t JOIN u would take it for a table
+// new · Q18 Q2 Q16 · contextual: reserved only where a statement starts; no DISTINCT, SOURCE DISTINCT t JOIN u would take it for a table, and no NULL, a = NULL would compare with a column
 keyword
     : PREFIX | BASE | IMPORT | IRI | CLASS | PATTERN | ENUM | IN | FUNCTION | MATCHING | JAVA
     | MAPPING | TARGET | SOURCE | GRAPH
     | CHECK | IF | NOT | MATCH | OVERLAP | LITERAL | SUBSET | OF | DATATYPE | RETURNS | OPTIONAL
     | NULLABLE | VOLATILE | AS | PROCEDURE | FIXED | SPECIALIZED | BY
-    | JOIN | ON | WHERE | AND | OR | IS | NULL
+    | JOIN | ON | WHERE | AND | OR | IS
     | VIEW | KEY | FOREIGN | REFERENCES | MATERIALIZED
     ;
 
@@ -650,7 +651,8 @@ COMMENT
     : '#' ~[\r\n]* -> skip
     ;
 
-fragment PLACEHOLDER : '{' ~[{}"\u0000- ]+ '}';
+// new · Q4 · no < and no : so that a graph written without spaces, ex:g{<a><b><c>}, is no template
+fragment PLACEHOLDER : '{' ~[{}<:\u0000- ]+ '}';
 fragment TPL_CHAR    : PN_CHARS | ':' | '/' | '#' | '%';
 fragment IRI_CHAR    : ~[\u0000- <>"{}|^`\\] | UCHAR;
 fragment EXPONENT    : [eE] [+-]? [0-9]+;
