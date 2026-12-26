@@ -35,10 +35,23 @@ FUNCTION ms:cosineGreedy(ms:spectrum, ms:spectrum, OPTIONAL xsd:float, xsd:float
 | `VOLATILE` | not deterministic (default deterministic) |
 | `AS schema.fn` | the SQL function |
 
+What the SQL function has to keep:
+
+- **No NULL without `NULLABLE`.** Leaving `NULLABLE` out promises that the function returns no NULL
+  for arguments that are not NULL. The engine relies on it and leaves out its tests for NULL, so
+  a broken promise gives a wrong result, not an error. The catalog does not say whether a
+  function keeps it, so the loader cannot check it.
+- **`STRICT`.** The engine passes an argument that has no value of its class as NULL and expects NULL
+  back, which SPARQL then takes for an error. A function that is not `STRICT` may return a value
+  for a wrong argument. The loader reads `proisstrict` from the catalog and warns.
+
 ## Why
 
 It reads like the SQL `CREATE FUNCTION` it wraps; `OPTIONAL` once matches the
 engine's model (a count of mandatory leading arguments).
+
+`NULLABLE` is written rather than `NOT NULL`, the opposite of a `VIEW` ([Q2](q02-sources.md)), as
+a function that returns NULL for given arguments is the exception.
 
 ## Still open
 
@@ -48,3 +61,4 @@ but `SQL FUNCTION` there would read better.
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed: modelled on SQL's `CREATE FUNCTION`.
+- 2026-12-26 · Proposed after the fourth review of the PR: what the SQL function has to keep, a warning when it is not `STRICT`.

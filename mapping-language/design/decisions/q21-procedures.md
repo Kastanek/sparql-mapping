@@ -61,11 +61,12 @@ stand at any place (production's SACHEM procedures have two, `#index` first
 and `#sort` near the end). `SPECIALIZED BY JAVA "…"` sets a
 `ProcedureSpecializer` ([Q25](q25-java-references.md)).
 
-A default is a term of the parameter's class, written exactly: the loader does
-not convert it. A bare `1` is an `xsd:integer`, so a decimal default is
-`"1.0"^^xsd:decimal`; a default of another class is a load error.
-The form is the canonical one, since the engine's classes hold no other: `"1"` is a
-valid `xsd:decimal`, but not of the class `xsd:decimal`.
+A default, a `FIXED` one too, is any term the engine takes a value of the parameter's class
+from: `1`, `"1"^^xsd:decimal` and `"1.0"^^xsd:decimal` all do for `xsd:decimal`, since the engine
+converts a default as it converts an argument written in a query. A default it takes no value
+from (`"x"` for `xsd:decimal`) would leave every call that omits the parameter without a
+solution, so it is a load error
+([rejected](../examples/rejected/default-of-another-class.map)).
 
 ## Why
 
@@ -76,8 +77,6 @@ term", here over the result row; the same reading for mappings and results.
 
 - `FIXED` gets a generated name no query can write; an unnamed parameter in the
   engine would be cleaner. The supervisor's call.
-- Whether the loader should convert a default to the parameter's class instead
-  (`1` to `"1.0"^^xsd:decimal`), as a convenience.
 
 ## History
 
@@ -85,3 +84,4 @@ term", here over the result row; the same reading for mappings and results.
 - 2026-12-26 · Proposed after comparing with production's SACHEM: every parameter listed, `FIXED` at any place (`#sort`), defaults written exactly in the parameter's class.
 - 2026-12-26 · Proposed after the review of the PR: a bare class for a function that returns a value, constants among the fields; production uses both.
 - 2026-12-26 · Proposed after the second review of the PR: `"1.0"` as the decimal default; the engine's class does not accept `"1"`.
+- 2026-12-26 · Proposed after the fourth review of the PR, correcting the previous step: the engine converts a default (its test `nonCanonicalDefault`), so any form it converts is allowed. The old rule refused `"1"^^xsd:decimal` of `r2r-mapping-example`.

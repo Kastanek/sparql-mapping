@@ -25,7 +25,9 @@ TARGET ex:person(id) ex:department ex:dept(site, code) ;
 ```
 
 If only `code` is NULL, the name triple stays and the department triple goes;
-if `id` is NULL, both lose their subject.
+if `id` is NULL, both lose their subject. The same holds for a zone or a language tag read
+from a column: a NULL one drops the triple and does not mean "no zone"
+([Q6](q06-parametrised-literals.md)).
 
 | Position | Who ensures it |
 | --- | --- |
