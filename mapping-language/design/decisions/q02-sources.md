@@ -62,6 +62,8 @@ at several places.
 
 Rules for joins, from what the engine can do:
 
+- No `DISTINCT` with a join ([Q29](q29-duplicate-triples.md)); so that it is not
+  read as the name of a table, a table called `distinct` is quoted, as in SQL.
 - The joins form a tree: the pairs of one `ON` join the new table to one earlier
   table ([rejected](../examples/rejected/join-cycle.map)). A condition closing a
   cycle needs SQL.
@@ -106,3 +108,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-12 · I decided, after comparing the options: restricted table/join syntax, SQL as the fallback, explicit virtual-table metadata, no SQL parser. Proposed from it: `VIEW … KEY / NOT NULL / FOREIGN KEY / MATERIALIZED`, one table per conjunct, no `DISTINCT` with `JOIN`.
 - 2026-12-26 · Proposed after checking `VirtualTableDefinition`: columns nullable unless listed in `NOT NULL`, what `MATERIALIZED` does, `USES` to `addDependency`; an OR across tables is not supported in v1, though the engine could take it as two mappings.
 - 2026-12-26 · Proposed after the review of the PR: joins form a tree, equal types of join columns, a triple term from one table.
+- 2026-12-26 · Proposed after the second review of the PR: `DISTINCT` names no table or column unless quoted (`SOURCE DISTINCT t JOIN u` parsed as a table `distinct` with the alias `t`).

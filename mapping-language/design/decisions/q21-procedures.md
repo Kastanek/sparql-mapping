@@ -23,7 +23,7 @@ origin: me, proposal
 PROCEDURE range:generate(
     range:from xsd:decimal,
     range:to   xsd:decimal,
-    range:step xsd:decimal = "1"^^xsd:decimal      # a default
+    range:step xsd:decimal = "1.0"^^xsd:decimal      # a default
 )
 RETURNS xsd:decimal(value)                         # the single unnamed result
 AS example.range_table
@@ -63,7 +63,9 @@ and `#sort` near the end). `SPECIALIZED BY JAVA "…"` sets a
 
 A default is a term of the parameter's class, written exactly: the loader does
 not convert it. A bare `1` is an `xsd:integer`, so a decimal default is
-`"1"^^xsd:decimal`; a default of another class is a load error.
+`"1.0"^^xsd:decimal`; a default of another class is a load error.
+The form is the canonical one, since the engine's classes hold no other: `"1"` is a
+valid `xsd:decimal`, but not of the class `xsd:decimal`.
 
 ## Why
 
@@ -75,10 +77,11 @@ term", here over the result row; the same reading for mappings and results.
 - `FIXED` gets a generated name no query can write; an unnamed parameter in the
   engine would be cleaner. The supervisor's call.
 - Whether the loader should convert a default to the parameter's class instead
-  (`1` to `"1"^^xsd:decimal`), as a convenience.
+  (`1` to `"1.0"^^xsd:decimal`), as a convenience.
 
 ## History
 
 - 2026-12-12 · I set the goal to cover the procedures of `r2r-mapping-example` (Q9). Proposed: `PROCEDURE … RETURNS`; `FIXED` from production's SACHEM `#index`.
 - 2026-12-26 · Proposed after comparing with production's SACHEM: every parameter listed, `FIXED` at any place (`#sort`), defaults written exactly in the parameter's class.
 - 2026-12-26 · Proposed after the review of the PR: a bare class for a function that returns a value, constants among the fields; production uses both.
+- 2026-12-26 · Proposed after the second review of the PR: `"1.0"` as the decimal default; the engine's class does not accept `"1"`.

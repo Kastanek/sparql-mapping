@@ -31,8 +31,10 @@ FUNCTION fulltext:match(rdf:PlainLiteral, xsd:string) RETURNS xsd:boolean AS com
 
 - A missing zone is a class of its own, distinct from `@Z`, a fixed offset and
   a zone per row.
-- `timestamptz` stores an instant, so an `xsd:dateTime` over it names its
-  zone: `@Z`, `@+01:00` or `@zoned`. `xsd:dateTime(t)` without a zone has no
+- `@zoned` takes the types of `pgsparql` that hold a zone, `sparql.zoneddate` and
+  `sparql.zoneddatetime`; over any other type it is a load error.
+- `timestamptz` stores an instant and no zone, so an `xsd:dateTime` over it names
+  one: `@Z`, `@+01:00`, or a column with the zone, `xsd:dateTime(t, zone)`. `xsd:dateTime(t)` without a zone has no
   column in v1: the engine's class for it takes `timestamptz` only, and it has
   no `timestamp` (without zone) type at all.
 - `@lexical` is built as Phase 1 builds a lexical datatype override: in the
@@ -66,3 +68,4 @@ FUNCTION fulltext:match(rdf:PlainLiteral, xsd:string) RETURNS xsd:boolean AS com
 - 2026-12-12 · I added: keep a missing zone distinct from `@Z`, a fixed offset and a per-row zone; the same for `xsd:dateTime`.
 - 2026-12-12 · I decided, after comparing the options: `xsd:date(d)` for plain dates, `@zoned`, `@lexical`. Proposed from it: bare datatypes in signatures, `rdf:PlainLiteral`, `rdfs:Resource`.
 - 2026-12-26 · Proposed after checking the engine's date classes: no `xsd:dateTime(t)` in v1, `@lexical` through the universal box; `timestamp` columns left to the supervisor.
+- 2026-12-26 · Proposed after the second review of the PR, correcting the previous entries: `@zoned` is not for `timestamptz`.
