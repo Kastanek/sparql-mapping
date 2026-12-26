@@ -833,13 +833,16 @@ const span = (cls, text, rule, what) =>
 const withPlaceholders = text => esc(text).replace(/\{[^{}]*\}/g,
   p => `<span class="col" data-rule="placeholder" data-tip="${tipFor("placeholder", "a column in the IRI")}">${p}</span>`);
 
+// the grammar's keywords, upper case only: lower case they are as likely column names
+const KW = new RegExp(`(?<kw>\\b(?:${Object.values(DATA.grammar.keywords).join("|")})\\b)`);
+
 function colorize(src) {
   const re = new RegExp([
     /(?<com>#[^\n]*)/, /(?<sql>\$(?<tag>[A-Za-z_]*)\$[\s\S]*?\$\k<tag>\$)/, /(?<rt><<\(|\)>>|<<|>>|\{\||\|\})/,
     /(?<iri><(?:[^<>\s"{}]|\{[^{}\s]*\})*>)/, /(?<str>"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')/,
     /(?<ptpl>[A-Za-z][\w-]*:(?:[\w.\/#-]|\{[^{}\s]+\})*\{[^{}\s]+\}(?:[\w.\/#-]|\{[^{}\s]+\})*)/,
     /(?<mt>(?:[A-Za-z][\w-]*:[\w-]*|_:[\w-]+)(?:@[A-Za-z0-9+:-]+)?\()/, /(?<bn>_:[\w-]+)/, /(?<pn>[A-Za-z][\w-]*:[\w-]*)/,
-    /(?<kw>\b(?:PREFIX|BASE|IMPORT|IRI|CLASS|MAPPING|TARGET|SOURCE|GRAPH|ENUM|IN|FUNCTION|MATCHING|JAVA|PATTERN|DISTINCT|CHECK|IF|NOT|MATCH|OVERLAP|LITERAL|SUBSET|OF|DATATYPE|RETURNS|OPTIONAL|NULLABLE|VOLATILE|AS|PROCEDURE|FIXED|SPECIALIZED|BY|JOIN|ON|WHERE|AND|OR|IS|NULL|VIEW|KEY|FOREIGN|REFERENCES|MATERIALIZED)\b)/,
+    KW,
     /(?<a>\ba\b)/, /(?<tilde>~)/, /(?<name>[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?)/,
   ].map(r => r.source).join("|"), "g");
   let out = "", last = 0, m, ctx = "";
