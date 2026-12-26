@@ -2,6 +2,7 @@ package cz.iocb.sparql.mapping.language.grammar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -26,14 +27,17 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Keeps the grammar and the design examples in step: every {@code design/examples/*.map} must parse, every
- * {@code design/examples/invalid/*.map} must not. Every {@code design/examples/rejected/*.map} must parse and state
- * the diagnostic the loader is to give in an {@code # Expected:} line: it breaks a rule the grammar cannot check. The design view's playground runs the same grammar, generated for
- * JavaScript.
+ * {@code design/examples/invalid/*.map} must fail first where its {@code # Error at: line:column} line says, so a
+ * typo elsewhere in it cannot hide a construct the grammar has come to accept. Every
+ * {@code design/examples/rejected/*.map} must parse and state the diagnostic the loader is to give in an
+ * {@code # Expected:} line: it breaks a rule the grammar cannot check. The design view's playground runs the same
+ * grammar, generated for JavaScript.
  */
 class MappingLanguageGrammarTest
 {
     private static final Path EXAMPLES = Path.of("design", "examples");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]*\\}");
+    private static final String ERROR_AT = "# Error at: ";
 
 
     static Stream<Path> validExamples() throws IOException
@@ -66,7 +70,15 @@ class MappingLanguageGrammarTest
     @MethodSource("invalidExamples")
     void rejectedExampleFails(Path file) throws IOException
     {
-        assertFalse(syntaxErrors(Files.readString(file)).isEmpty(), file + " must not match the grammar");
+        String text = Files.readString(file);
+        String position = text.lines().filter(l -> l.startsWith(ERROR_AT)).map(l -> l.substring(ERROR_AT.length()))
+                .findFirst().orElse(null);
+        assertNotNull(position, file + " must state where it fails in an '" + ERROR_AT + "line:column' line");
+
+        List<String> errors = syntaxErrors(text);
+        assertFalse(errors.isEmpty(), file + " must not match the grammar");
+        assertTrue(errors.get(0).startsWith(position.strip() + " "),
+                file + " must fail at " + position.strip() + ", not at " + errors.get(0));
     }
 
 

@@ -1,4 +1,5 @@
 # Rejected: DISTINCT with a join (Q2)
+# Error at: 14:28
 # The engine removes duplicates of each table only, not of the joined rows, so
 # the result would silently differ from what DISTINCT says. Write the join as SQL.
 

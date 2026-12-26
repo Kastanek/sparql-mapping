@@ -62,7 +62,13 @@ classDecl
 
 // new · Q4
 parameter
-    : columnName sqlType (PATTERN string)?
+    : parameterName sqlType (PATTERN string)?
+    ;
+
+// new · Q16 · a placeholder names it, and a placeholder cannot hold a quoted name
+parameterName
+    : NAME
+    | keyword
     ;
 
 // new · Q5
@@ -127,7 +133,7 @@ placeholder
 
 // new · Q4
 width
-    : '%' INTEGER '+'?
+    : WIDTH
     ;
 
 // new · Q5
@@ -509,6 +515,11 @@ MATERIALIZED options { caseInsensitive = true; } : 'materialized';
 
 
 // ===== Tokens =====
+
+// new · Q4 · %n or %n+, n from 1 and without a sign
+WIDTH
+    : '%' [1-9] [0-9]* '+'?
+    ;
 
 // new · Q4 · an IRI with at least one placeholder
 IRI_TEMPLATE
