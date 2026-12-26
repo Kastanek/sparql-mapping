@@ -1,0 +1,14 @@
+# Rejected by the loader: a procedure default of another class than its parameter (Q21)
+# Expected: default of range:step: 1 is an xsd:integer, the parameter is xsd:decimal (write "1"^^xsd:decimal)
+# A default is written exactly; the loader does not convert it.
+
+PREFIX range: <http://example.com/range/>
+PREFIX xsd:   <http://www.w3.org/2001/XMLSchema#>
+
+PROCEDURE range:generate(
+    range:from xsd:decimal,
+    range:to   xsd:decimal,
+    range:step xsd:decimal = 1
+)
+RETURNS xsd:decimal(value)
+AS example.range_table

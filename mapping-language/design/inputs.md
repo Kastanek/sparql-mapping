@@ -15,7 +15,7 @@ Coverage targets:
 - `repos/server/config` — the production IDSM configurations (~12k LoC), also on
   `develop`.
 
-## Supervisor's design note (`notes/Mapping Language.pdf` in the workspace)
+## Supervisor's design note (PDF)
 
 Summary of the proposal:
 
@@ -88,7 +88,7 @@ Summary of the proposal:
 - The engine tolerates NULL in some of the columns of an IRI, but not in all of
   them, since all-NULL encodes an unbound value.
 
-## Meeting notes (`notes.md`, workspace root)
+## Meeting notes (mine)
 
 - Look at how Ontop, Virtuoso and others conform to R2RML.
 - R2RML without optimisations is enough for now.

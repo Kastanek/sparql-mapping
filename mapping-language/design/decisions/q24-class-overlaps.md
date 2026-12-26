@@ -23,6 +23,9 @@ IRI CLASS cls:anyCompound(iri varchar) IN common.compounds(iri)
 OVERLAP cls:anyCompound, pubchem:compound
 ```
 
+The loader applies the `OVERLAP` statements after all classes are declared,
+since the engine refuses an overlap of a class it does not know yet.
+
 ## Why
 
 A wrong disjointness silently drops results, so the declaration should be a
@@ -31,3 +34,4 @@ visible statement, not a side clause.
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed: a statement of its own.
+- 2026-12-26 · Proposed after checking the engine: overlaps applied once all classes are declared.

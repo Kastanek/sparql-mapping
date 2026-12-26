@@ -23,15 +23,18 @@ origin: me, proposal
 PROCEDURE range:generate(
     range:from xsd:decimal,
     range:to   xsd:decimal,
-    range:step xsd:decimal = 1                     # a default
+    range:step xsd:decimal = "1"^^xsd:decimal      # a default
 )
 RETURNS xsd:decimal(value)                         # the single unnamed result
 AS example.range_table
 
-PROCEDURE sachem:scoredSubstructureSearch(
+PROCEDURE sachem:scoredSubstructureSearch(       # abridged: production has 13 parameters
     FIXED             xsd:string        = "pubchem",              # not settable by a query
     sachem:query      xsd:string,
-    sachem:searchMode sachem:searchMode = sachem:substructureSearch
+    sachem:searchMode sachem:searchMode = sachem:substructureSearch,
+    # … the other modes, sachem:topn …
+    FIXED             xsd:boolean       = false,                  # production's #sort
+    sachem:internalMatchingLimit xsd:integer = 0
 )
 RETURNS (
     sachem:compound pubchem:compound(compound) | chembl:compound(chembl_id),
@@ -41,8 +44,15 @@ VOLATILE
 AS sachem.substructure_search_stub
 ```
 
-Parameters keep the SQL function's argument order; `SPECIALIZED BY JAVA "…"`
-sets a `ProcedureSpecializer` ([Q25](q25-java-references.md)).
+Parameters keep the SQL function's argument order, all of them listed: the
+loader calls the SQL function with one argument per parameter. `FIXED` may
+stand at any place (production's SACHEM procedures have two, `#index` first
+and `#sort` near the end). `SPECIALIZED BY JAVA "…"` sets a
+`ProcedureSpecializer` ([Q25](q25-java-references.md)).
+
+A default is a term of the parameter's class, written exactly: the loader does
+not convert it. A bare `1` is an `xsd:integer`, so a decimal default is
+`"1"^^xsd:decimal`; a default of another class is a load error.
 
 ## Why
 
@@ -51,9 +61,12 @@ term", here over the result row; the same reading for mappings and results.
 
 ## Still open
 
-`FIXED` gets a generated name no query can write; an unnamed parameter in the
-engine would be cleaner. The supervisor's call.
+- `FIXED` gets a generated name no query can write; an unnamed parameter in the
+  engine would be cleaner. The supervisor's call.
+- Whether the loader should convert a default to the parameter's class instead
+  (`1` to `"1"^^xsd:decimal`), as a convenience.
 
 ## History
 
 - 2026-12-12 · I set the goal to cover the procedures of `r2r-mapping-example` (Q9). Proposed: `PROCEDURE … RETURNS`; `FIXED` from production's SACHEM `#index`.
+- 2026-12-26 · Proposed after comparing with production's SACHEM: every parameter listed, `FIXED` at any place (`#sort`), defaults written exactly in the parameter's class.

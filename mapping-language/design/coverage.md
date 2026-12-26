@@ -16,7 +16,7 @@ the loader then has to check is listed under *Still open*.
 | Mapped terms `name(columns)`, no braces | D3 | decided |
 | `ex:` in a class name: a prefix or not? | [Q14](decisions/q14-class-names.md) | proposal: an IRI; functions and procedures (Q20, Q21) are IRIs anyway, which supports it |
 | Template ≡ simple class definition, with SQL types | [Q3](decisions/q03-template-iri-class.md), [Q4](decisions/q04-placeholder-syntax.md) | proposal; several placeholders need a new `TemplateUserIriClass` |
-| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal |
+| `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit an exact width are filtered out |
 | Other definitions refer to a Java class | [Q5](decisions/q05-other-iri-classes.md), [Q25](decisions/q25-java-references.md) | proposal; declarative forms for enum, list, generic; Java with string arguments |
 | Literal classes built in | D4 | decided |
 | Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: forbidden |
@@ -46,24 +46,26 @@ will call.
 | `EnumUserIriClass(varchar, map)` | same | `ENUM { 'SMILES' -> enum:SMILES, … }` | Q5 | yes |
 | `ListUserIriClass(table, iri)` | same | `IN example.iri_list(iri)` | Q5 | yes |
 | `GeneralUserIriClass(schema, fn, types, regex, NEVER)` | `GenericUserIriClass` | `FUNCTION example.twointiri MATCHING "…"` | Q5 | yes |
-| `MyUserIriClass(name, prefix, types)` | a `UserIriClass` subclass | `JAVA "…MyUserIriClass"("http://example.com/my/ID")` | Q25 | yes |
+| `MyUserIriClass(name, prefix, types)` | a `UserIriClass` subclass | `JAVA "…MyUserIriClass"("http://example.com/my/ID")`; used with a `smallint` column | Q25 | yes; the port has to give it Q25's constructor `(name, types, args…)` |
 | `UserIntBlankNodeClass`, `UserStrBlankNodeClass` | `Int/StrBlankNodeInSegmentClass` | `_:int(id)`, `_:str(label)` | Q8 | yes |
 | `LangStringConstantTagClass.get("en")` | `LangStringWithTagClass` | `rdf:langString@en(c)` | Q6 | yes |
 | `DateTimeConstantZoneClass.get(3600)` | `DateTimeInZoneClass` | `xsd:dateTime@+01:00(c)` | Q6, Q15 | yes |
 | `DateConstantZoneClass.get(MIN_VALUE)` (no zone) | `DateInZoneClass.get(MIN_VALUE)` | `xsd:date(c)` | Q27 | yes |
-| `UserLiteralClass` + `DataType(…, IntArray::valueOf)` | `UserDatatype` subclass | `DATATYPE ex:intarray int4[] JAVA "…"` | Q22, Q25 | yes |
+| `UserLiteralClass` + `DataType(…, IntArray::valueOf)` | `UserDatatype` subclass | `DATATYPE ex:intarray int4[] JAVA "…"` | Q22, Q25 | yes; `IntArrayDatatype` is to be written in the port |
 | `FunctionDefinition(sql:repeat, …, 2, false, true)` | same | `FUNCTION sql:repeat(xsd:string, xsd:int) RETURNS xsd:string AS pg_catalog.repeat` | Q20 | yes |
-| `Condition` `isNull`, `isNotNull`, `areEqual`, `areNotEqual` | `Conditions` | `WHERE col1 IS NULL AND … AND col2 != int4 '2'` | Q2 | yes |
-| `Conditions(true/false)`, `and`, `or` | same | `AND`, `OR`, parentheses; true is no `WHERE` | Q2 | yes |
-| `ConstantIriMapping`, `ConstantLiteralMapping` | same | TriG IRIs and literals | D2 | yes |
+| `Condition` `isNull`, `isNotNull`, `areEqual`, `areNotEqual` | `Conditions` | `WHERE (label IS NOT NULL AND id = 1) OR (label IS NULL AND id != int4 '2')`; the Java file builds them but maps nothing with them | Q2 | yes |
+| `Conditions(true)`, `and`, `or` | same | `AND`, `OR`, parentheses; true is no `WHERE` | Q2 | yes |
+| `Conditions(false)` | same | no syntax: a mapping that never holds gives nothing | Q2 | — |
+| `ConstantIriMapping`, `ConstantLiteralMapping` | same | TriG IRIs and literals, `"1.0"^^xsd:double` | D2 | yes |
 | `ParametrisedIriMapping`, `ParametrisedLiteralMapping` | `createIriMapping`, `createLiteralMapping` | `cls:map(id)`, `xsd:int(id)` | D3 | yes |
 | `addQuadMapping(null, const…)` | `addQuadMapping(graph, s, p, o)` | mapping without `SOURCE` | Q26 | yes |
 | `addQuadMapping(table, …)` | same | `SOURCE example.iri_map` | Q2 | yes |
 | `addQuadMapping(tables, joinColumns, …)` | `JoinTableQuadMapping` | `SOURCE example.iri_map m JOIN example.data d ON m.id = d.id` | Q2 | yes |
-| `ProcedureDefinition` + defaults + unnamed result | same | `PROCEDURE range:generate(…, range:step xsd:decimal = 1) RETURNS xsd:decimal(value) AS …` | Q21 | yes |
+| `ProcedureDefinition` + defaults + unnamed result | same | `PROCEDURE range:generate(…, range:step xsd:decimal = "1"^^xsd:decimal) RETURNS xsd:decimal(value) AS …` | Q21 | yes |
 | … with two named results | same | `RETURNS ( range:index xsd:long(row_no), range:value xsd:decimal(value) )` | Q21 | yes |
 
-Result: every construct of the example has syntax, and the whole file parses.
+Result: every construct of the example has syntax except `Conditions(false)`,
+and the whole file parses.
 Sources with views and the special literal classes are in [`examples/sources.map`](examples/sources.map).
 
 ## Production configurations (`repos/server/config`)
@@ -74,7 +76,7 @@ What they use beyond the example, in
 | Construct | Where | Language | Rests on |
 | --- | --- | --- | --- |
 | Procedure parameter of an IRI class with an IRI default | SACHEM | `sachem:searchMode sachem:searchMode = sachem:substructureSearch` | Q21 |
-| Hidden fixed argument (`#index`) | SACHEM | `FIXED xsd:string = "pubchem"` | Q21 |
+| Hidden fixed arguments (`#index` first, `#sort` near the end) | SACHEM | `FIXED xsd:string = "pubchem"`, `FIXED xsd:boolean = false` | Q21 |
 | Result of a multi-column IRI class | SACHEM | `pubchem:compound(compound)` | Q21 |
 | One result of several classes | integrated SACHEM | `pubchem:compound(a) \| chembl:compound(b)` | Q21 |
 | Subset literal classes (11) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
@@ -91,8 +93,8 @@ What they use beyond the example, in
 
 Every item below has a proposal in its decision file. Only the supervisor can
 decide: where `TemplateUserIriClass` lives (Q3), whether `FIXED` needs an
-unnamed engine parameter (Q21), keyword selectors `@zoned` / `@lexical` (Q27),
-and Java for user datatypes (Q22).
+unnamed engine parameter (Q21), keyword selectors `@zoned` / `@lexical` and a
+class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
 
 - [ ] Start with [date classes](decisions/q27-special-class-names.md),
   [join filters and virtual table metadata](decisions/q02-sources.md) and
@@ -122,4 +124,5 @@ and Java for user datatypes (Q22).
 
 - **Validation in practice.** `r2r-mapping-example` is on the `develop` API. To
   load `r2r-example.map` and compare it with the Java configuration it has to be
-  ported to `next` (including `MyUserIriClass` and an `IntArrayDatatype`).
+  ported to `next` (including `MyUserIriClass` with Q25's constructor and an
+  `IntArrayDatatype`).

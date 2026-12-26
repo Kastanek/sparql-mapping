@@ -20,7 +20,7 @@ origin: me, proposal
 
 ```map
 MAPPING
-TARGET <http://example.com/iri/const> <http://example.com/iri/const> 1.0e0 .
+TARGET <http://example.com/iri/const> <http://example.com/iri/const> "1.0"^^xsd:double .
 ```
 
 ## Why

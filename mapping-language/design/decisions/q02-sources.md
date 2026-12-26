@@ -41,10 +41,31 @@ SOURCE hr.projects p JOIN hr.people m ON p.lead = m.id
 WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
 ```
 
+What the loader declares for SQL (`VirtualTableDefinition`):
+
+| Written | Declared |
+| --- | --- |
+| every column of the query | `addColumn`, type from the query's metadata |
+| a column not listed in `NOT NULL` | `addNullableColumn` as well |
+| `KEY (…)`, `FOREIGN KEY … REFERENCES …` | the key, the foreign key |
+| `MATERIALIZED` | `setInlined(false)` |
+
+A column is nullable unless `NOT NULL` lists it, so a bare `SOURCE $$ … $$` has
+only nullable columns. The engine's default is the opposite (a column not
+declared nullable is NOT NULL), and the optimiser trusts it: a column wrongly
+taken for NOT NULL loses its `IS NOT NULL` checks, and a row with NULL there
+gives a wrong result instead of none.
+
+`MATERIALIZED` only drops `NOT MATERIALIZED` from the engine's CTE: PostgreSQL
+then still inlines a CTE that a query reads once, and materialises one it reads
+at several places.
+
 Rules for joins, from what the engine can do:
 
-- Each conjunct of `WHERE` names the columns of one table: the engine filters
-  each table on its own, so `p.a = 1 OR d.b = 1` would become "both"
+- Each conjunct of `WHERE` names the columns of one table: the conditions of a
+  join are given per table. `p.a = 1 OR d.b = 1` could be written as two quad
+  mappings with disjoint conditions (`p.a = 1`, and `d.b = 1` with
+  `p.a != 1 OR p.a IS NULL`); v1 does not split it
   ([rejected](../examples/rejected/join-or-across-tables.map)).
 - No `DISTINCT` with `JOIN`: the engine removes duplicates per table only
   ([invalid](../examples/invalid/distinct-join.map)).
@@ -62,8 +83,10 @@ Rules for joins, from what the engine can do:
 
 ## Still open
 
-- A view reading another view needs the dependency declared (`USES (v)`), since
-  nothing parses the SQL.
+- A view reading another view needs the dependency declared (`USES (v)`, to
+  `VirtualTableDefinition.addDependency`), since nothing parses the SQL.
+- Whether `MATERIALIZED` should rather be called `NOT INLINED`, since it is a
+  hint PostgreSQL may overrule.
 - `addUnjoinableColumns` has no syntax; no input uses it.
 
 ## History
@@ -72,4 +95,5 @@ Rules for joins, from what the engine can do:
 - 2026-12-05 · Proposed: recognise simple SQL shapes as tables, the rest a virtual table.
 - 2026-12-12 · Proposed: no SQL parser; a small source syntax, `$$ SQL $$` as the fallback.
 - 2026-12-12 · I asked: how does `WHERE p.active = 1 OR d.public = 1` split over the tables of a join?
-- 2026-12-12 · I adopted a review's recommendation: restricted table/join syntax, SQL as the fallback, explicit virtual-table metadata, no SQL parser. Proposed from it: `VIEW … KEY / NOT NULL / FOREIGN KEY / MATERIALIZED`, one table per conjunct, no `DISTINCT` with `JOIN`.
+- 2026-12-12 · I decided, after comparing the options: restricted table/join syntax, SQL as the fallback, explicit virtual-table metadata, no SQL parser. Proposed from it: `VIEW … KEY / NOT NULL / FOREIGN KEY / MATERIALIZED`, one table per conjunct, no `DISTINCT` with `JOIN`.
+- 2026-12-26 · Proposed after checking `VirtualTableDefinition`: columns nullable unless listed in `NOT NULL`, what `MATERIALIZED` does, `USES` to `addDependency`; an OR across tables is not supported in v1, though the engine could take it as two mappings.

@@ -31,7 +31,14 @@ FUNCTION fulltext:match(rdf:PlainLiteral, xsd:string) RETURNS xsd:boolean AS com
 
 - A missing zone is a class of its own, distinct from `@Z`, a fixed offset and
   a zone per row.
-- `timestamptz` stores an instant: `xsd:dateTime(t)` over it is an error.
+- `timestamptz` stores an instant, so an `xsd:dateTime` over it names its
+  zone: `@Z`, `@+01:00` or `@zoned`. `xsd:dateTime(t)` without a zone has no
+  column in v1: the engine's class for it takes `timestamptz` only, and it has
+  no `timestamp` (without zone) type at all.
+- `@lexical` is built as Phase 1 builds a lexical datatype override: in the
+  engine's universal box from the string column, an ill-typed string being a
+  data error. The engine's base class (`genDate`) is not used directly: it
+  takes three columns (date, zone, lexical form), not one string.
 - `rdf:langString@word` is always a language tag (`lexical` is a valid tag).
 - In a signature a bare datatype is its one-column class: `xsd:date` there is
   `xsd:date@zoned`.
@@ -45,11 +52,17 @@ FUNCTION fulltext:match(rdf:PlainLiteral, xsd:string) RETURNS xsd:boolean AS com
 
 ## Still open
 
-Keyword selectors (`@zoned`, `@lexical`) share the slot with language tags;
-the supervisor may prefer another spelling.
+- Keyword selectors (`@zoned`, `@lexical`) share the slot with language tags;
+  the supervisor may prefer another spelling.
+- `timestamp` columns (date and time without a zone): should the engine get a
+  class for them, so that `xsd:dateTime(t)` maps them, or is a `timestamptz`
+  with a named zone enough? The supervisor's call.
+- Whether the universal box keeps a non-canonical lexical form as written, as
+  `@lexical` promises.
 
 ## History
 
 - 2026-12-12 · Proposed as an open question: `r2r-mapping-example` maps a date without a zone, which clashed with Q6's reading of `xsd:date(d)`.
 - 2026-12-12 · I added: keep a missing zone distinct from `@Z`, a fixed offset and a per-row zone; the same for `xsd:dateTime`.
-- 2026-12-12 · I adopted a review's recommendation: `xsd:date(d)` for plain dates, `@zoned`, `@lexical`. Proposed from it: bare datatypes in signatures, `rdf:PlainLiteral`, `rdfs:Resource`.
+- 2026-12-12 · I decided, after comparing the options: `xsd:date(d)` for plain dates, `@zoned`, `@lexical`. Proposed from it: bare datatypes in signatures, `rdf:PlainLiteral`, `rdfs:Resource`.
+- 2026-12-26 · Proposed after checking the engine's date classes: no `xsd:dateTime(t)` in v1, `@lexical` through the universal box; `timestamp` columns left to the supervisor.

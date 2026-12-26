@@ -33,6 +33,12 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
 | `FUNCTION f MATCHING "…" [CHECK IF [NOT] MATCH]` | `GenericUserIriClass`, `SqlCheck` (default `NEVER`) |
 | `JAVA "C"("arg", …)` | any `UserIriClass` ([Q25](q25-java-references.md)) |
 
+- `ENUM` keeps its entries in the order written, and an IRI may stand in it
+  only once: the engine keys the entries by IRI, so a second one would be lost.
+- `FUNCTION s.f` also needs the inverse functions in the database, which the
+  engine finds by name: `s.f_inverse` for one column, `s.f_inv1` … `s.f_invN`
+  for several (`example.twointiri_inv1`, `_inv2` in `r2r-mapping-example`).
+
 ## Why
 
 These engine classes take only data (values, a table, a function and a regex);
@@ -44,3 +50,4 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 - 2026-12-05 · Supervisor's note, p. 2: where a template is not enough, the definition refers to a Java class.
 - 2026-12-05 · Proposed: declarative syntax for the engine's built-in kinds, Java only for custom classes.
 - 2026-12-06 · Proposed: `ENUM`, `IN`, `FUNCTION … MATCHING` in grammar v0.1.
+- 2026-12-26 · Proposed after checking the engine's classes: `ENUM` order and unique IRIs, the names of the inverse functions.
