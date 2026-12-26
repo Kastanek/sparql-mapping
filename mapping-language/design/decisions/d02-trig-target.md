@@ -27,6 +27,9 @@ TARGET
     }
 ```
 
+What `GRAPH` means for the default graph differs from TriG:
+[Q28](q28-default-graph.md).
+
 Not allowed: `ex:person(id) ex:address [ ex:city xsd:string(city) ] .`
 
 ## Why

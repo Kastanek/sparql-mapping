@@ -31,6 +31,11 @@ IRI CLASS cls:userclass(x int2, y int4)
     JAVA "cz.iocb.sparql.example.MyUserIriClass"("http://example.com/my/ID")
 ```
 
+A class that needs the database before it is built (production's
+`OntologyResource` reads its patterns from a table) has the same constructor with a
+`SparqlDatabaseConfiguration` in front, from which it takes the connection pool.
+The loader looks for that constructor first, then for the one in the table.
+
 ## Why
 
 What the language already knows (name, SQL types, datatype IRI) is passed by
@@ -40,3 +45,4 @@ classpath, as configuration classes are today.
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9), whose `MyUserIriClass` takes a constructor argument. Proposed as above.
+- 2026-12-26 · Proposed after the review of the PR: an optional leading `SparqlDatabaseConfiguration`, for production's `OntologyResource`.

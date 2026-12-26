@@ -1,0 +1,7 @@
+# Rejected by the loader: one value for two IRIs of an ENUM (Q5)
+# Expected: ENUM of ex:role: 'dev' stands for both ex:Developer and ex:Programmer
+# A query for ex:Programmer would find rows that print as ex:Developer.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:role(code varchar)  ENUM { 'dev' -> ex:Developer, 'dev' -> ex:Programmer }

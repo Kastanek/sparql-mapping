@@ -7,6 +7,8 @@ PREFIX ms:       <http://bioinfo.uochb.cas.cz/rdf/v1.0/ms#>
 PREFIX fulltext: <http://bioinfo.uochb.cas.cz/rdf/v1.0/fulltext#>
 PREFIX pubchem:  <http://rdf.ncbi.nlm.nih.gov/pubchem/class/>
 PREFIX chembl:   <http://rdf.ebi.ac.uk/class/chembl/>
+PREFIX ontology: <http://bioinfo.uochb.cas.cz/class/ontology/>
+PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX cls:      <http://bioinfo.uochb.cas.cz/class/>
 PREFIX sio:      <http://semanticscience.org/resource/>
 PREFIX xsd:      <http://www.w3.org/2001/XMLSchema#>
@@ -14,6 +16,7 @@ PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
 IRI CLASS pubchem:compound(id int4)  <http://rdf.ncbi.nlm.nih.gov/pubchem/compound/CID{id}>
 IRI CLASS chembl:compound(id int4)   <http://rdf.ebi.ac.uk/resource/chembl/molecule/CHEMBL{id}>
+IRI CLASS pubchem:bioassay(id int4)  <http://rdf.ncbi.nlm.nih.gov/pubchem/bioassay/AID{id}>
 IRI CLASS cls:molfile(id int4)       <http://rdf.ncbi.nlm.nih.gov/pubchem/compound/CID{id}_Molfile>
 
 IRI CLASS sachem:searchMode(mode sachem.search_mode) ENUM {
@@ -21,12 +24,18 @@ IRI CLASS sachem:searchMode(mode sachem.search_mode) ENUM {
     'EXACT'        -> sachem:exactSearch
 }
 
+# a custom class that reads its patterns from the database (Q25)
+IRI CLASS ontology:resource(unit int2, id int4)
+    JAVA "cz.iocb.chemweb.server.sparql.config.ontology.OntologyResource"
+
 # two classes sharing IRIs
 IRI CLASS cls:anyCompound(iri varchar) IN common.compounds(iri)
 OVERLAP cls:anyCompound, pubchem:compound
 
-# a molfile never equals a label: the engine prunes such joins
+# a molfile never equals another string: the engine prunes joins of two different subsets,
+# so the other strings need a subset too (Q23)
 LITERAL CLASS cls:pubchemMolfile SUBSET OF xsd:string
+LITERAL CLASS cls:otherString    SUBSET OF xsd:string
 
 DATATYPE ms:spectrum pgms.spectrum JAVA "cz.iocb.chemweb.server.sparql.config.matchms.SpectrumDatatype"
 
@@ -52,12 +61,17 @@ RETURNS (
 )
 AS sachem.substructure_search_stub
 
-# one result of several classes (integrated SACHEM)
+# one result of several classes, one of them with a constant (integrated SACHEM)
 PROCEDURE sachem:exactSearch(
     sachem:query xsd:string
 )
-RETURNS pubchem:compound(pubchem_id) | chembl:compound(chembl_id)
+RETURNS pubchem:compound(pubchem) | chembl:compound(chembl) | ontology:resource(7, chebi)
 AS sachem.substructure_search_all
+
+# the SQL function returns setof integer, the value itself
+PROCEDURE fulltext:bioassaySearch(fulltext:query xsd:string)
+RETURNS pubchem:bioassay
+AS pubchem.bioassay
 
 MAPPING
 TARGET
@@ -65,3 +79,14 @@ TARGET
         sio:SIO_000011 pubchem:compound(id) ;
         sio:SIO_000300 cls:pubchemMolfile(molfile) .
 SOURCE DISTINCT molecules.pubchem
+
+# a computed column and a constant, over real tables (Q7)
+MAPPING
+TARGET
+    chembl:compound(id) rdfs:label cls:otherString($$ coalesce(pref_name, chembl_id) $$) .
+SOURCE chembl.molecule_dictionary
+
+MAPPING
+TARGET
+    ontology:resource(7, chebi) rdfs:subClassOf ontology:resource(7, parent) .
+SOURCE chebi.parents

@@ -25,7 +25,9 @@ MAPPING TARGET ex:row(id) ex:values ex:intarray(numbers) . SOURCE example.data
 ```
 
 The canonical literal class is named by the datatype IRI, as built-ins are
-(D4), so `ex:intarray` works in mappings and signatures alike.
+(D4), so `ex:intarray` works in mappings and signatures alike. The loader gives the
+engine the catalog's name of the type (`_int4` for `int4[]`), which the columns
+carry ([Q30](q30-column-types.md)).
 
 ## Why
 
@@ -35,3 +37,4 @@ at translation time (constants in queries), so SQL cannot supply them.
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed: Java is required, since `next` validates lexical forms in Java.
+- 2026-12-26 · Proposed after the review of the PR: the catalog's name of an array type.

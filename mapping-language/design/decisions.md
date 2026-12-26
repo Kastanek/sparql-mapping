@@ -19,7 +19,7 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [D7](decisions/d07-independent-of-r2rml.md) | **Independent of the R2RML loader** — A configuration comes from R2RML or from the language, never both. | Scope | Me |
 | [D8](decisions/d08-separate-code.md) | **No code shared with r2rml** — The module does not depend on `r2rml`; helpers are written anew. | Scope | Me |
 
-## Proposal ready (26)
+## Proposal ready (29)
 
 | # | Question | Topic | Proposal | Origin |
 | --- | --- | --- | --- | --- |
@@ -29,8 +29,8 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [Q4](decisions/q04-placeholder-syntax.md) | **Template placeholders** — What can a template placeholder express? | IRI classes | `{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding. | Supervisor's note, Proposal |
 | [Q5](decisions/q05-other-iri-classes.md) | **Enum, list, generic, custom classes** — How are the IRI classes that are not templates written? | IRI classes | Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes. | Supervisor's note, Proposal |
 | [Q6](decisions/q06-parametrised-literals.md) | **Language tags and time zones** — How does a literal class get its language tag or time zone? | Literals | An `@selector` for fixed values; one more column for per-row values; no selector, no zone. | Supervisor's note, Proposal |
-| [Q7](decisions/q07-constant-arguments.md) | **Constants as arguments** — May a mapped term take a constant, e.g. `xsd:date(d, '0'::int4)`? | Mapped terms | No, a constant belongs in the source SELECT. | Supervisor's note |
-| [Q8](decisions/q08-blank-nodes.md) | **Blank nodes and segments** — What do `_:x` and row-dependent blank nodes mean, and who picks their segments? | Blank nodes | `_:x` is one node, `_:x(col)` one per value; the segment is a hash of the label; one column in v1. | Supervisor's note, Me, Proposal |
+| [Q7](decisions/q07-constant-arguments.md) | **Constants and expressions as arguments** — May a mapped term take a constant or an SQL expression besides columns? | Mapped terms | Yes, typed by the class: `ontology:resource(7, chebi)`, `xsd:string($$ coalesce(a, b) $$)`. | Supervisor's note, Proposal |
+| [Q8](decisions/q08-blank-nodes.md) | **Blank nodes and segments** — What do `_:x` and row-dependent blank nodes mean, and who picks their segments? | Blank nodes | `_:x` is one node, `_:x(col)` one per value; the segment is a hash of the root document and the label; one column in v1. | Supervisor's note, Me, Proposal |
 | [Q9](decisions/q09-engine-extensions.md) | **Functions, procedures, datatypes** — Do functions, procedures, user datatypes and class overlaps belong in the language? | Extensions | Yes, all of them, each as a statement of its own (Q20–Q25). | Me, Proposal |
 | [Q10](decisions/q10-files-and-imports.md) | **Several files** — How is a large mapping split into files? | Document | `IMPORT <file>`; all files form one document with one class namespace. | Supervisor's note, Me, Proposal |
 | [Q11](decisions/q11-endpoint-prefixes.md) | **Prefixes for the endpoint** — Do a document's prefixes become the endpoint's predeclared query prefixes? | Document | The prefixes of the root document only; imported files keep theirs to themselves. | Proposal |
@@ -49,6 +49,9 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [Q25](decisions/q25-java-references.md) | **Java class references** — How does a document refer to a Java class, and how does the class get its arguments? | Extensions | `JAVA \"fqcn\"(\"arg\", …)`; a fixed constructor per kind, string arguments appended. | Me, Proposal |
 | [Q26](decisions/q26-constant-mappings.md) | **Mappings without a source** — How is a quad of constants mapped, which needs no table? | Sources | `SOURCE` may be left out when the target holds no mapped term. | Me, Proposal |
 | [Q27](decisions/q27-special-class-names.md) | **Names of the special classes** — What are the names of classes that have no datatype IRI of their own? | Literals | `xsd:date(d)` has no zone, `@zoned` one column with a zone, `@lexical` the base class; `rdf:PlainLiteral`, `rdfs:Resource`. | Me, Proposal |
+| [Q28](decisions/q28-default-graph.md) | **The default graph** — Is a triple mapped in `GRAPH g { … }` also in the default graph? | Sources | Yes, the default graph is the union of all graphs, as the engine has it by default; the deployment may switch it off. | Proposal |
+| [Q29](decisions/q29-duplicate-triples.md) | **Duplicate triples** — What if several rows give the same triple? | Sources | The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects constant triples under a `SOURCE`. | Supervisor's e-mail, Proposal |
+| [Q30](decisions/q30-column-types.md) | **SQL types of columns** — What if a column has another SQL type than its class expects? | Mapped terms | The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. | Proposal |
 
 ## Open (0)
 

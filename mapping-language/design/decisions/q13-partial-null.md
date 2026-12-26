@@ -25,14 +25,21 @@ TARGET ex:person(id) ex:department ex:dept(site, code) ;
 ```
 
 If only `code` is NULL, the name triple stays and the department triple goes;
-if `id` is NULL, both lose their subject. The loader adds `IS NOT NULL` for
-every column of a multi-column term to the quad mappings that use the term.
+if `id` is NULL, both lose their subject.
 
-This is required, not a choice: the engine tells whether a term is there from
-one column of it (the first column that is not optional), so with `site` set
-and `code` NULL it would take `ex:dept(site, code)` for bound. The condition is
-added to a copy of the source's conditions (`Conditions.and`), so it does not
-reach the name triple's quad mapping.
+| Position | Who ensures it |
+| --- | --- |
+| subject, object | the engine: for every term a query matches, it adds `IS NOT NULL` for each nullable column (`PathTranslateVisitor.addPresenceConditions`) |
+| graph, predicate | the loader: it adds `IS NOT NULL` for each nullable column, of single-column terms too, to a copy of the source's conditions (`Conditions.and`) |
+
+The engine does not look at the graph when it reads the default graph
+([Q28](q28-default-graph.md)), nor at the predicate of a negated property path.
+Without the condition, `GRAPH ex:dept(dept) { … }` with a NULL `dept` would show the
+triple in the default graph though it is in no named graph.
+
+The engine's test relies on nullability, so a column of a `VIEW` wrongly listed in
+`NOT NULL` breaks it ([Q2](q02-sources.md)). A NOT NULL column gets no condition:
+it would only hinder the optimiser.
 
 ## Why
 
@@ -45,3 +52,4 @@ meaning, and R2RML users expect exactly this.
 - 2026-12-05 · Proposed: no triple, as in R2RML.
 - 2026-12-12 · I narrowed it: only the triples that use the incomplete term are dropped; the row's other triples stay.
 - 2026-12-26 · Proposed after checking the engine (`VariableBinding.getNullWitness`): the `IS NOT NULL` conditions are required, each quad mapping gets its own conditions.
+- 2026-12-26 · Proposed after the review of the PR, correcting the previous entry: the engine tests subjects and objects itself; the loader's conditions are needed for graphs and predicates, of one column too.

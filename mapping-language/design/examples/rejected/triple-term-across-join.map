@@ -1,0 +1,14 @@
+# Rejected by the loader: a triple term from two tables of a join (Q2)
+# Expected: <<( ex:person(p.id) ex:memberOf ex:dept(d.code) )>>: the columns of a triple term must come from one table of the join
+# A triple term is one position of the quad, and the engine takes each position from one table.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)    ex:person/{id}
+IRI CLASS ex:dept(code varchar) ex:dept/{code}
+IRI CLASS ex:claim(id int4)     ex:claim/{id}
+
+MAPPING
+TARGET
+    ex:claim(p.id) ex:states <<( ex:person(p.id) ex:memberOf ex:dept(d.code) )>> .
+SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code

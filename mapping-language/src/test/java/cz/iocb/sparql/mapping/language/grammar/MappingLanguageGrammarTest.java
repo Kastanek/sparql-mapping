@@ -113,6 +113,19 @@ class MappingLanguageGrammarTest
     }
 
 
+    @Test
+    void verbAMayNameColumnsParametersAndAliases()
+    {
+        String text = """
+                PREFIX ex: <http://example.org/>
+                IRI CLASS ex:c(a int4) ex:c/{a->t(a,b)}
+                MAPPING TARGET ex:c(a.a) a ex:C . SOURCE t a JOIN u b ON a.x = b.y WHERE a.active = true
+                """;
+
+        assertEquals(List.of(), syntaxErrors(text));
+    }
+
+
     /**
      * Syntax errors of a document, including those of the placeholders inside template tokens, which are parsed on
      * their own with the {@code placeholder} rule.

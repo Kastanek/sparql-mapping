@@ -68,6 +68,7 @@ parameter
 // new · Q16 · a placeholder names it, and a placeholder cannot hold a quoted name
 parameterName
     : NAME
+    | 'a'
     | keyword
     ;
 
@@ -177,13 +178,14 @@ procedureParameter
     | FIXED classRef '=' constantTerm
     ;
 
-// new · Q21
+// new · Q21 · a bare class when the SQL function returns the value itself, not a row
 procedureResults
-    : resultTerm
+    : classRef
+    | resultTerm
     | '(' iri resultTerm (',' iri resultTerm)* ')'
     ;
 
-// new · Q21 · class(fields of the result row); alternatives for a result of several classes
+// new · Q21 Q7 · class(fields of the result row, or constants); alternatives for a result of several classes
 resultTerm
     : mappedTerm ('|' mappedTerm)*
     ;
@@ -216,7 +218,7 @@ source
     | joinSource
     ;
 
-// new · Q2 · JoinTableQuadMapping; each conjunct of WHERE names columns of one table (loader)
+// new · Q2 · JoinTableQuadMapping; the joins form a tree, each conjunct of WHERE names columns of one table (loader)
 joinSource
     : tableRef (JOIN tableRef ON joinPair (AND joinPair)*)+ (WHERE condition)?
     ;
@@ -247,6 +249,7 @@ tableRef
 // new · Q2
 alias
     : NAME
+    | 'a'
     | STRING_LITERAL_QUOTE
     ;
 
@@ -278,10 +281,12 @@ operand
     | sqlConstant
     ;
 
-// new · Q2 · SQL literals; a typed one in SQL's own form, int4 '2'
+// new · Q2 Q7 · SQL literals; a typed one in SQL's own form, int4 '2'
 sqlConstant
     : INTEGER
     | DECIMAL
+    | 'true'
+    | 'false'
     | sqlType? STRING_LITERAL_SINGLE_QUOTE
     ;
 
@@ -395,9 +400,16 @@ selector
     | ZONE
     ;
 
-// new · Q7 Q2 · a column may be qualified by the alias of its table in a join
+// new · Q7
 arguments
-    : '(' columnRef (',' columnRef)* ')'
+    : '(' argument (',' argument)* ')'
+    ;
+
+// new · Q7 Q2 Q30 · a column (qualified by the alias in a join), a constant, or an SQL expression; typed by the class
+argument
+    : columnRef
+    | sqlConstant
+    | SQL
     ;
 
 // new · Q2 Q16
@@ -410,9 +422,10 @@ blankNode
     : BLANK_NODE_LABEL arguments?
     ;
 
-// new · Q16 · keywords may name columns too
+// new · Q16 · keywords may name columns too; true and false have to be quoted, as in SQL
 columnName
     : NAME
+    | 'a'
     | STRING_LITERAL_QUOTE
     | keyword
     ;
