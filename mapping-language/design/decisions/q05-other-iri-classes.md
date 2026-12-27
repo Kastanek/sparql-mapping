@@ -59,6 +59,14 @@ These engine classes take only data (values, a table, a function and a regex);
 Java stays for classes with logic of their own, as `MyUserIriClass` in
 `r2r-mapping-example`.
 
+## Still open
+
+- Whether the engine itself should give no triple for a value outside `ENUM` or `IN`: the same
+  question as for a lookup without a row ([Q4](q04-placeholder-syntax.md)). The loader's condition
+  would then go.
+- Until then, the result of a procedure has no quad mapping to put the condition on: the SQL
+  function has to return only values of the class ([Q21](q21-procedures.md)).
+
 ## History
 
 - 2026-12-05 · Supervisor's note, p. 2: where a template is not enough, the definition refers to a Java class.
@@ -67,3 +75,4 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 - 2026-12-26 · Proposed after checking the engine's classes: `ENUM` order and unique IRIs, the names of the inverse functions.
 - 2026-12-26 · Proposed after the review of the PR: unique `ENUM` values, no triple for a value outside `ENUM` or `IN`.
 - 2026-12-26 · Proposed after the fourth review of the PR: `ENUM` values compared after conversion, and written in one form.
+- 2026-12-27 · Proposed from my question at Q4: a value outside `ENUM` or `IN` is rather the engine's to leave out; results of procedures, which the condition does not reach, named.

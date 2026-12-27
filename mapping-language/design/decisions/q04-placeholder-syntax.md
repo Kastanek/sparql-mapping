@@ -6,7 +6,7 @@ topic: iri
 depends: Q3
 question: What can a template placeholder express?
 summary: "`{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding."
-origin: note, proposal
+origin: note, me, proposal
 ---
 
 ## Options
@@ -85,9 +85,20 @@ Rules for a lookup `{c->t(from,to)}`:
 
 ## Still open
 
-- Whether the rendering should rather be fixed in the engine's
-  `IntegerUserIriClass`. The supervisor's call.
-- A lookup in the result of a procedure has no quad mapping to put the condition
+- Whether the engine should solve this rather than the language. For a value it cannot
+  represent, an engine's class gives no IRI, the IRI of another value, or one it does not take
+  back, and reports nothing
+  ([what each class does](../engine-analysis.md#values-a-class-cannot-represent)). Proposed: yes.
+  - A mapped value whose IRI comes out NULL gives no triple. For a lookup the engine can leave
+    the test out where a foreign key ensures the row, as it knows the keys.
+  - `IntegerUserIriClass` writes a value that does not fit without padding, and its own pattern
+    takes negative numbers.
+
+  This would hold for mappings written in Java and for the results of procedures too. The rules
+  above stay until then, so the language does not wait for the engine, and go once it does the
+  same. Against: the engine may leave it to the author that the data fit the class; then its
+  documentation should say so. The supervisor's call.
+- Until then, a lookup in the result of a procedure has no quad mapping to put the condition
   on: the SQL function has to return only values present in the table.
 - Whether the lookup tables of the production configurations have the two keys.
 
@@ -99,3 +110,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-26 · Proposed after the review of the PR: values that do not fit are written unpadded instead of being filtered (a condition misses procedure results, and `%n+` had none); the rules for lookups.
 - 2026-12-26 · Proposed after the second review of the PR: the upper bound for `%n+` too (without it `lpad` cut 1234 to 123 again), negative numbers as members of `{c}` and `{c%n+}`.
 - 2026-12-26 · Proposed after the fourth review of the PR: quoted names in a lookup, no `<` or `:` in a placeholder (a graph written without spaces was read as a template); the loader, not the engine, checks the minimal width.
+- 2026-12-27 · I asked: is a value missing from the lookup table not rather the engine's to solve than the language's? Proposed from it, after trying the engine's classes: the engine leaves out a value without an IRI and writes misfit numbers whole; the loader's rules stay until then.

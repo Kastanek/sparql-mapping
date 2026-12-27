@@ -107,7 +107,8 @@ What they use beyond the example, in
 ### Questions for the supervisor
 
 Every item below has a proposal in its decision file. Only the supervisor can
-decide: where `TemplateUserIriClass` lives (Q3), whether `FIXED` needs an
+decide: where `TemplateUserIriClass` lives (Q3), whether the engine itself should
+leave out a value its class has no IRI for (Q4, Q5, Q21), whether `FIXED` needs an
 unnamed engine parameter (Q21), keyword selectors `@zoned` / `@lexical` and a
 class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
 

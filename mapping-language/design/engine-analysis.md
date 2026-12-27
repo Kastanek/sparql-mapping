@@ -73,6 +73,28 @@ partially NULL term gives no triple, as in R2RML. The loader adds the condition 
 for graphs and predicates, which the engine does not always match
 ([Q13](decisions/q13-partial-null.md)).
 
+## Values a class cannot represent
+
+The engine tests the stored columns only, not the term made from them
+(`PathTranslateVisitor.addPresenceConditions`), and its classes do not say which values they
+expect. A stored value the class has no IRI for is therefore not left out, and nothing is
+reported. Checked by queries on `4e6e749f`:
+
+| Class | Stored value | A query for all terms gives | A query for that IRI |
+| --- | --- | --- | --- |
+| `MapUserIriClass` | no row in the table | a solution with the variable unbound, which even `COUNT(?v)` counts | – |
+| `EnumUserIriClass` | not in the enum | the same | – |
+| `ListUserIriClass` | not in the table | the stored IRI | finds nothing |
+| `IntegerUserIriClass`, length 3 | `1234` | `…/123`, the IRI of another value | finds the row of `123` only |
+| `IntegerUserIriClass`, length 3 | `-5` | `…/0-5` | finds nothing |
+| `IntegerUserIriClass`, length 0 | `-5` | `…/-5` | finds nothing: the engine's own pattern has no negative numbers |
+
+A procedure returning these values gives the same terms. For mappings the loader makes up for it, by
+conditions and by a subclass ([Q4](decisions/q04-placeholder-syntax.md),
+[Q5](decisions/q05-other-iri-classes.md)); the R2RML loader already passes a pattern with
+negative numbers for the last row (`IriClassPicker`). Whether the engine should do it instead is
+open in Q4.
+
 ## Engine changes `ce4ebe02..4e6e749f` relevant to the design
 
 - `EngineSettings` / `ServletSettings` replace `setJoinOptimizer`; settings come

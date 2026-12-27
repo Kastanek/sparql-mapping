@@ -81,6 +81,10 @@ term", here over the result row; the same reading for mappings and results.
 
 - `FIXED` gets a generated name no query can write; an unnamed parameter in the
   engine would be cleaner. The supervisor's call.
+- A result value its class has no IRI for: one missing from a lookup or an `ENUM` leaves the
+  result unbound, one outside `IN` gives an IRI no query can ask for. The loader can add a
+  condition to a mapping, not to a result, so the SQL function must not return such a value,
+  unless the engine leaves it out itself ([Q4](q04-placeholder-syntax.md)).
 
 ## History
 
@@ -89,3 +93,4 @@ term", here over the result row; the same reading for mappings and results.
 - 2026-12-26 · Proposed after the review of the PR: a bare class for a function that returns a value, constants among the fields; production uses both.
 - 2026-12-26 · Proposed after the second review of the PR: `"1.0"` as the decimal default; the engine's class does not accept `"1"`.
 - 2026-12-26 · Proposed after the fourth review of the PR, correcting the previous step: the engine converts a default (its test `nonCanonicalDefault`), so any form it converts is allowed. The old rule refused `"1"^^xsd:decimal` of `r2r-mapping-example`. `VOLATILE` explained, and removed from the SACHEM example, whose function is immutable.
+- 2026-12-27 · Proposed from my question at Q4: result values without an IRI named as open; tried with a lookup, an `ENUM` and an `IN` class.
