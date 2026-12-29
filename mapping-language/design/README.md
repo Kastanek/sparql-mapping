@@ -7,12 +7,12 @@ not the other way round.
 
 | File | Contents |
 | ---- | -------- |
-| [`inputs.md`](inputs.md) | What the design starts from: the assignment, the supervisor's design note and e-mail, meeting notes, prior art (Ontop) |
-| [`coverage.md`](coverage.md) | The design checked against the supervisor's note, `r2r-mapping-example` and the production configurations |
+| [`inputs.md`](inputs.md) | What the design starts from: the assignment, the supervisor's Google Doc and e-mail, meeting notes, prior art (Ontop) |
+| [`coverage.md`](coverage.md) | The design checked against the Google Doc, `r2r-mapping-example` and the production configurations |
 | [`engine-analysis.md`](engine-analysis.md) | How the proposed constructs map onto the engine's `next` API, and what the engine offers that the proposal does not cover yet |
 | [`MappingLanguage.g4`](../src/main/antlr4/cz/iocb/sparql/mapping/language/grammar/MappingLanguage.g4) | **The grammar** (ANTLR 4): the single source of the rules, each tagged new / changed / TriG and with the decisions it rests on |
 | [`grammar.md`](grammar.md) | The grammar explained, section by section, and how its constructs map onto the engine |
-| [`trig-derivation.md`](trig-derivation.md) | How the target part was derived from TriG 1.2, production by production |
+| [`origins.md`](origins.md) | Where every construct comes from (TriG 1.2 production by production, Ontop, Virtuoso, SQL, the engine) and how it was changed |
 | [`examples/`](examples/) | Example documents in the current draft; `examples/invalid/` holds documents the grammar must reject, `examples/rejected/` documents that parse but the loader must reject |
 | [`decisions.md`](decisions.md) | Decision log: index of what is decided (D*n*) and what is open (Q*n*), with the current leaning — generated |
 | [`decisions/`](decisions/) | One file per decision and open question: the text that is discussed and commented on |
@@ -29,22 +29,25 @@ not the other way round.
   - *Why* — the reasons that decided it;
   - *Still open* — only if anything is;
   - *History* — dated entries, oldest first, of where each step came from:
-    the supervisor's note (with its page), the supervisor's e-mail, a meeting,
+    the Google Doc (with its page), the supervisor's e-mail, a meeting,
     something I decided, asked or added, or a proposal not yet confirmed by
-    anyone. The supervisor's note is undated; its entries carry 2026-12-05,
-    when it entered the design.
+    anyone. The Google Doc is *Mapping Language* from the supervisor's last e-mail,
+    with the pages of its PDF export; its entries carry 2026-12-05, when it entered
+    the design.
 
   `build_view.py` warns when *Options*, the answer, *Why* or *History* is missing. When a
   question is settled, its file is replaced by a `D` file that links the
   discussion it came from (meeting, e-mail, review comment).
 - The front matter also carries `question` (Q only, one line), `summary`
   (the decision or proposal, one line) and `origin`, the kinds of source in
-  *History* (`note`, `email`, `meeting`, `me`, `proposal`); keep them short,
+  *History* (`google-doc`, `email`, `meeting`, `me`, `proposal`); keep them short,
   they are what the overview shows.
 - Grammar rules in `MappingLanguage.g4` carry a comment line above them,
   `// new|changed|trig · D… Q… · note`; the build checks that the referenced
   decisions exist. A `// ===== Title =====` banner starts a section, explained by
   the `## Title` of `grammar.md`.
+- Every rule of the grammar belongs to an entry of `origins.md`; the build warns of one that
+  does not. The form of an entry is described in a comment at the top of that file.
 - `mvn test` (`MappingLanguageGrammarTest`) parses every `examples/*.map`, which
   must pass, and every `examples/invalid/*.map`, which must fail. Every
   `examples/rejected/*.map` must parse and state in an `# Expected:` line the
@@ -65,11 +68,12 @@ python3 mapping-language/design/tools/build_view.py --open
 Regenerates `decisions.md` and writes `mapping-language/target/design-view/index.html`
 (not committed): the decisions grouped by state, the grammar as railroad
 diagrams linked to the decisions, the examples with syntax colouring linked to the
-grammar, a playground and the background files. Needs `pandoc` and Maven.
+grammar, a playground and the origins of every construct. The other files here open in a
+side panel from the links that point at them. Needs `pandoc`, a JDK and Maven, not the engine.
 
 The playground runs the real parser: `build_view.py` has ANTLR generate it from
-`MappingLanguage.g4` for JavaScript (`mvn -P design-view generate-sources`) and
-inlines it with the ANTLR runtime from `tools/vendor/`. It accepts exactly what the
-Java parser accepts, placeholders included. Beyond the grammar it checks
+`MappingLanguage.g4` for JavaScript (`tools/pom.xml`) and inlines it with the ANTLR
+runtime from `tools/vendor/`. It accepts exactly what the Java parser accepts,
+placeholders included. Beyond the grammar it checks
 prefixes, class names and column counts (`tools/playground.js`). The grammar page
 shows whether the files in `examples/` still pass.

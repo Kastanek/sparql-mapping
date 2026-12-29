@@ -7,7 +7,9 @@ Reads
 - MappingLanguage.g4     the grammar (src/main/antlr4/…), the single source of its rules;
 - design/grammar.md      the prose explaining the grammar, section by section;
 - design/examples/*.map  example documents (examples/invalid/ must be rejected);
-- the background files   inputs.md, engine-analysis.md, trig-derivation.md;
+- design/origins.md      where every construct comes from, one entry per construct;
+- the other documents    inputs.md, engine-analysis.md, coverage.md, README.md, which open
+                          in the side panel from the links that point at them;
 
 then regenerates design/decisions.md (the index) and writes
 target/design-view/index.html, a self-contained page (not committed).
@@ -23,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +33,7 @@ DESIGN = Path(__file__).resolve().parent.parent
 ITEMS_DIR = DESIGN / "decisions"
 EXAMPLES_DIR = DESIGN / "examples"
 GRAMMAR = DESIGN / "grammar.md"
+ORIGINS_FILE = DESIGN / "origins.md"
 INDEX = DESIGN / "decisions.md"
 TEMPLATE = Path(__file__).with_name("view.html")
 PLAYGROUND = Path(__file__).with_name("playground.js")
@@ -52,21 +56,35 @@ TOPICS = [
     ("scope", "Scope"),
 ]
 STATUSES = ("decided", "leaning", "open")
-ORIGINS = [
-    ("note", "Supervisor's note"),
-    ("email", "Supervisor's e-mail"),
-    ("meeting", "Meeting"),
-    ("me", "Me"),
-    ("proposal", "Proposal"),
+GOOGLE_DOC = "https://docs.google.com/document/d/1GdcgyFMBqfCM3AXO1TJe4A0VmlqPMjezjXMksgaYLTo/edit?tab=t.0"
+ORIGINS = [                                       # id, label, link, tooltip
+    ("google-doc", "Google Doc", GOOGLE_DOC, "Mapping Language, from the supervisor's last e-mail"),
+    ("email", "Supervisor's e-mail", "", "2026-10-13, the state of the engine"),
+    ("meeting", "Meeting", "", ""),
+    ("me", "Me", "", ""),
+    ("proposal", "Proposal", "", ""),
 ]
-BACKGROUND = [
+DOCUMENTS = [
     ("inputs.md", "Inputs"),
     ("engine-analysis.md", "Engine analysis"),
     ("coverage.md", "Coverage"),
-    ("trig-derivation.md", "TriG derivation"),
     ("README.md", "About"),
 ]
+SOURCES = [                                       # of origins.md: name, link
+    ("TriG", "https://www.w3.org/TR/rdf12-trig/"),
+    ("Ontop", "https://ontop-vkg.org/guide/advanced/mapping-language.html"),
+    ("Virtuoso", "https://docs.openlinksw.com/virtuoso/rdfviewquadmapatternsvalueandiriclasses/"),
+    ("SQL", ""),
+    ("R2RML", "https://www.w3.org/TR/r2rml/"),
+    ("RDF", ""),
+    ("OWL 2", ""),
+    ("Google Doc", GOOGLE_DOC),
+    ("engine", ""),
+    ("own", ""),
+]
+VERDICTS = ("kept", "changed", "replaced", "dropped", "new")
 RULE_STATUSES = ("new", "changed", "trig")
+ORIGIN_LABEL = {o[0]: o[1] for o in ORIGINS}
 
 warnings = []
 
@@ -102,7 +120,7 @@ def parse_item(path):
     if meta["topic"] not in dict(TOPICS):
         fail(f"{path.name}: unknown topic {meta['topic']!r}")
     origin = [o.strip() for o in meta["origin"].split(",") if o.strip()]
-    unknown = [o for o in origin if o not in dict(ORIGINS)]
+    unknown = [o for o in origin if o not in ORIGIN_LABEL]
     if unknown:
         fail(f"{path.name}: unknown origin {', '.join(unknown)}")
     if not re.fullmatch(r"[DQ]\d+", meta["id"]):
@@ -156,7 +174,7 @@ def index_link(markdown):
 
 def write_index(items):
     topic = dict(TOPICS)
-    origin = lambda i: ", ".join(dict(ORIGINS)[o] for o in i["origin"])
+    origin = lambda i: ", ".join(ORIGIN_LABEL[o] for o in i["origin"])
     link = lambda i: f"[{i['id']}](decisions/{i['file']})"
     cell = lambda s: index_link(s or "—").replace("|", "\\|")
     groups = [
@@ -302,11 +320,77 @@ def parse_grammar(ids):
     return {"title": title, "intro": render(intro), "sections": sections, "keywords": keywords}
 
 
+# ---------------------------------------------------------------- origins
+
+def slug(heading):
+    """The anchor GitHub gives a heading."""
+    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+
+
+def parse_origins(items, grammar):
+    """The entries of origins.md; its first comment describes their form."""
+    text = re.sub(r"<!--.*?-->\n*", "", ORIGINS_FILE.read_text(encoding="utf-8"), flags=re.S)
+    files = {i["id"]: i["file"] for i in items}
+    names = {r["name"] for s in grammar["sections"] for p in s["parts"] if p["type"] == "rules" for r in p["rules"]}
+    title = re.search(r"^# (.+)$", text, re.M).group(1)
+    chunks = re.split(r"^## (.+)$", text, flags=re.M)
+    sections, described = [], set()
+
+    def local(html):                              # links between the entries
+        return re.sub(r'href="#(?=[\w-])', 'href="#origins/', html)
+
+    def entry(heading, body):
+        where = f"origins.md: {heading}"
+        meta, summary, rest = (body.strip().split("\n\n", 2) + ["", ""])[:3]
+        verdict, *parts = [p.strip() for p in " ".join(meta.split()).split(" · ")]
+        verdict = verdict.strip("`")
+        if verdict not in VERDICTS:
+            fail(f"{where}: starts with a line `verdict` · sources · …, the verdict one of {', '.join(VERDICTS)}")
+        out = {"id": slug(heading), "title": heading, "verdict": verdict, "sources": [], "similar": [],
+               "rules": [], "refs": [], "summaryHtml": local(render_inline(summary))}
+        for part in parts:
+            if part.startswith("rules "):
+                out["rules"] = re.findall(r"`(\w+)`", part)
+            elif part.startswith("["):
+                for ref, file in re.findall(r"\[([DQ]\d+)\]\(decisions/([^)#]+)\)", part):
+                    if files.get(ref) != file:
+                        fail(f"{where}: {ref} is not decisions/{file}")
+                    out["refs"].append(ref)
+            else:
+                key, part = ("similar", part[4:]) if part.startswith("cf. ") else ("sources", part)
+                out[key] = [s.strip() for s in part.split(",")]
+                for s in out[key]:
+                    if s not in dict(SOURCES):
+                        fail(f"{where}: unknown source {s!r}")
+        for r in out["rules"]:
+            if r not in names:
+                fail(f"{where}: the grammar has no rule {r}")
+        described.update(out["rules"])
+        code = re.compile(r"^```(\w+)\n(.*?)^```$\n?", re.M | re.S)
+        out["code"] = [{"lang": lang, "text": c.rstrip()} for lang, c in code.findall(rest)]
+        out["html"] = local(render(code.sub("", rest))) if code.sub("", rest).strip() else ""
+        return out
+
+    for name, body in zip(chunks[1::2], chunks[2::2]):
+        parts = re.split(r"^### (.+)$", body, flags=re.M)
+        sections.append({"id": slug(name), "title": name,
+                         "entries": [entry(h.strip(), b) for h, b in zip(parts[1::2], parts[2::2])]})
+    ids = [e["id"] for s in sections for e in s["entries"]] + [s["id"] for s in sections]
+    for target in re.findall(r"\]\(#([^)]+)\)", text):
+        if target not in ids:
+            fail(f"origins.md: a link to #{target}, which is no heading")
+    for i in {i for i in ids if ids.count(i) > 1}:
+        fail(f"origins.md: two headings give the anchor {i}")
+    if names - described:
+        warnings.append(f"origins.md does not say where these rules come from: {', '.join(sorted(names - described))}")
+    return {"title": title, "intro": local(render(re.sub(r"^# .+\n", "", chunks[0]).strip())), "sections": sections}
+
+
 def generate_parser():
     """The JavaScript lexer and parser of the playground, from the same .g4 as the Java ones."""
     if shutil.which("mvn") is None:
         fail("mvn not found: the playground's parser is generated by ANTLR through Maven")
-    cmd = ["mvn", "-q", "-f", str(MODULE / "pom.xml"), "-P", "design-view", "generate-sources"]
+    cmd = ["mvn", "-q", "-f", str(Path(__file__).with_name("pom.xml")), "generate-sources"]
     result = subprocess.run(cmd[:2] + ["-o"] + cmd[2:], capture_output=True, text=True)
     if result.returncode != 0:
         result = subprocess.run(cmd, capture_output=True, text=True)
@@ -330,7 +414,7 @@ def generate_parser():
 
 def main():
     if shutil.which("pandoc") is None:
-        fail("pandoc not found (brew install pandoc)")
+        fail("pandoc not found (https://pandoc.org/installing.html)")
     items = sorted((parse_item(p) for p in ITEMS_DIR.glob("*.md")), key=sort_key)
     ids = [i["id"] for i in items]
     duplicates = {i for i in ids if ids.count(i) > 1}
@@ -350,6 +434,7 @@ def main():
         del i["body"]
 
     grammar = parse_grammar(set(ids))
+    origins = parse_origins(items, grammar)
     parser_js = generate_parser()
     examples = [{"file": p.name, "uri": p.as_uri(), "text": p.read_text(encoding="utf-8")}
                 for p in sorted(EXAMPLES_DIR.glob("*.map"), key=lambda p: (p.name != "hr.map", p.name))]
@@ -362,16 +447,19 @@ def main():
     map_files = [{"file": p.name, "dir": p.parent.name, "uri": p.as_uri(), "text": p.read_text(encoding="utf-8")}
                  for d in (EXAMPLES_DIR, EXAMPLES_DIR / "invalid", EXAMPLES_DIR / "rejected")
                  for p in sorted(d.glob("*.map"))]
-    background = []
-    for name, title in BACKGROUND:
+    documents = []
+    for name, title in DOCUMENTS:
         path = DESIGN / name
-        background.append({"file": name, "title": title, "uri": path.as_uri(),
+        documents.append({"file": name, "title": title, "uri": path.as_uri(),
                            "html": render(path.read_text(encoding="utf-8"))})
 
     data = {
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "topics": [{"id": t, "label": l} for t, l in TOPICS],
-        "origins": [{"id": o, "label": l} for o, l in ORIGINS],
+        "origins": [{"id": o, "label": l, "url": u, "tip": t} for o, l, u, t in ORIGINS],
+        "sources": [{"id": s, "url": u} for s, u in SOURCES],
+        "derivation": origins,
+        "derivationUri": ORIGINS_FILE.as_uri(),
         "items": items,
         "grammar": grammar,
         "grammarUri": GRAMMAR.as_uri(),
@@ -379,7 +467,7 @@ def main():
         "examples": examples,
         "invalid": invalid,
         "mapFiles": map_files,
-        "background": background,
+        "documents": documents,
     }
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     page = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", payload)
@@ -391,7 +479,7 @@ def main():
         print("warning:", w)
     print(f"wrote {OUT}")
     if "--open" in sys.argv[1:]:
-        subprocess.run(["open", str(OUT)])
+        webbrowser.open(OUT.as_uri())
 
 
 if __name__ == "__main__":

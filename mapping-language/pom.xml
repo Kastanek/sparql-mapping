@@ -78,37 +78,4 @@
       </plugin>
     </plugins>
   </build>
-
-  <profiles>
-    <!-- mvn -P design-view generate-sources: also generates the JavaScript parser that the
-         design view's playground runs (design/tools/build_view.py calls this). -->
-    <profile>
-      <id>design-view</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.antlr</groupId>
-            <artifactId>antlr4-maven-plugin</artifactId>
-            <version>${antlr.version}</version>
-            <executions>
-              <execution>
-                <id>antlr-javascript</id>
-                <goals>
-                  <goal>antlr4</goal>
-                </goals>
-                <configuration>
-                  <outputDirectory>${project.build.directory}/generated-sources/antlr4-js</outputDirectory>
-                  <visitor>false</visitor>
-                  <listener>false</listener>
-                  <arguments>
-                    <argument>-Dlanguage=JavaScript</argument>
-                  </arguments>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

@@ -1,0 +1,37 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <!-- MappingLanguage.g4 -> the JavaScript parser that the design view's playground runs; build_view.py calls
+       this. On its own, so that the view builds without the SPARQL engine installed. -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>cz.iocb.sparql</groupId>
+  <artifactId>sparql-mapping-language-design-view</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <build>
+    <directory>${project.basedir}/../../target/design-view-parser</directory>
+    <plugins>
+      <plugin>
+        <groupId>org.antlr</groupId>
+        <artifactId>antlr4-maven-plugin</artifactId>
+        <!-- the module's version, and that of vendor/antlr4-*.web.cjs -->
+        <version>4.13.2</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>antlr4</goal>
+            </goals>
+            <configuration>
+              <sourceDirectory>${project.basedir}/../../src/main/antlr4</sourceDirectory>
+              <outputDirectory>${project.basedir}/../../target/generated-sources/antlr4-js</outputDirectory>
+              <visitor>false</visitor>
+              <listener>false</listener>
+              <arguments>
+                <argument>-Dlanguage=JavaScript</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
