@@ -6,7 +6,7 @@ topic: literals
 depends: D4
 question: How does a literal class get its language tag or time zone?
 summary: An `@selector` for fixed values; one more column for per-row values; no selector, no zone.
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
@@ -61,7 +61,7 @@ A tag or a zone read from a column:
 
 ## Why
 
-Supervisor's note, point 5: not general for now, only language tags, dates and
+Google Doc, point 5: not general for now, only language tags, dates and
 date-times; the text between `@` and `(` is what a selector class reads.
 
 NULL is not read as "no zone", although it would be shorter: it would have another meaning here
@@ -69,7 +69,7 @@ than in every other term. Production stores the number as well (the MeSH loader,
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 2–3: not general, only language tags, `xsd:date` and `xsd:dateTime`: `rdf:lang@en(value)`, `xsd:date@+01:00(date)`, generally `rdf:lang(value, tag)`, `xsd:date(date, zone)`; a selector class reads the text between `@` and `(`. The proposal follows it.
+- 2026-12-05 · Google Doc, p. 2–3: not general, only language tags, `xsd:date` and `xsd:dateTime`: `rdf:lang@en(value)`, `xsd:date@+01:00(date)`, generally `rdf:lang(value, tag)`, `xsd:date(date, zone)`; a selector class reads the text between `@` and `(`. The proposal follows it.
 - 2026-12-12 · Proposed: aligned with Q27: no selector, no zone.
 - 2026-12-26 · Proposed after the second review of the PR: `rdf:dirLangString@ltr(v, tag)` for a direction with a tag per row.
 - 2026-12-26 · Proposed after the fourth review of the PR: tags from a column in lower case, the number for "no zone", what NULL means. The design did not say any of it.

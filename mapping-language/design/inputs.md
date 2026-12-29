@@ -15,9 +15,9 @@ Coverage targets:
 - `repos/server/config` — the production IDSM configurations (~12k LoC), also on
   `develop`.
 
-## Supervisor's design note (PDF)
+## Supervisor's Google Doc
 
-Summary of the proposal:
+[*Mapping Language*](https://docs.google.com/document/d/1GdcgyFMBqfCM3AXO1TJe4A0VmlqPMjezjXMksgaYLTo/edit?tab=t.0), sent with the supervisor's last e-mail. Summary of the proposal:
 
 1. **Ontop-like structure.** A mapping is a `target` (a block of triples, possibly
    complex) plus a `source` (an SQL `SELECT` providing the rows). The mapping id

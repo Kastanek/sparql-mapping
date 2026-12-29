@@ -6,14 +6,14 @@ topic: iri
 depends: Q3
 question: What can a template placeholder express?
 summary: "`{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding."
-origin: note, me, proposal
+origin: google-doc, me, proposal
 ---
 
 ## Options
 
 | Question | Options | Chosen |
 | --- | --- | --- |
-| Zero padding | `{c%5}` (the note) · printf `{c:05d}` · a clause `WIDTH 5` | `{c%5}`, `{c%5+}` |
+| Zero padding | `{c%5}` (the Google Doc) · printf `{c:05d}` · a clause `WIDTH 5` | `{c%5}`, `{c%5+}` |
 | Allowed values | regex in the placeholder · `PATTERN` at the parameter | `PATTERN`, beside the SQL type |
 | Encoding | percent-encode (R2RML) · insert as is | as is |
 
@@ -75,7 +75,7 @@ Rules for a lookup `{c->t(from,to)}`:
 ## Why
 
 - Exact and minimal width map onto the sign of `IntegerUserIriClass.length`;
-  the exact one is cheaper to parse back (supervisor's note).
+  the exact one is cheaper to parse back (Google Doc).
 - "One IRI is one value" is kept by the class itself, so it holds for the results
   of procedures and functions too, which have no quad mapping to put a condition
   on.
@@ -108,7 +108,7 @@ Rules for a lookup `{c->t(from,to)}`:
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 2: `{column%5}` pads to exactly 5, `{column%5+}` to at least 5; the exact width is cheaper to parse back.
+- 2026-12-05 · Google Doc, p. 2: `{column%5}` pads to exactly 5, `{column%5+}` to at least 5; the exact width is cheaper to parse back.
 - 2026-12-06 · Proposed: `PATTERN` for string parts, no percent-encoding (Phase 1: a decoding inverse cannot use an index).
 - 2026-12-26 · Proposed after checking `IntegerUserIriClass`: the range condition for `%n`, the bound for `%n+`, an unsigned width, width on integers only.
 - 2026-12-26 · Proposed after the review of the PR: values that do not fit are written unpadded instead of being filtered (a condition misses procedure results, and `%n+` had none); the rules for lookups.

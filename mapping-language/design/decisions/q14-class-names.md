@@ -6,14 +6,14 @@ topic: grammar
 depends: D3, Q10
 question: Is `ex:person` in `ex:person(id)` an opaque name or an IRI resolved by `PREFIX`?
 summary: An IRI. Built-ins are named by their datatype, e.g. `rdf:langString@en`.
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
 
 | Option | For | Against |
 | --- | --- | --- |
-| Opaque name (the note) | close to the engine's string names | `ex:` looks like a prefix but is not |
+| Opaque name (the Google Doc) | close to the engine's string names | `ex:` looks like a prefix but is not |
 | **An IRI, resolved by `PREFIX`** | no confusion; unique across files | `rdf:lang` becomes `rdf:langString` |
 
 ## Proposal
@@ -32,5 +32,5 @@ mean different classes by one name.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1–2: class names may contain a colon, as the engine's resource classes do, but `ex:` and `xsd:` “have nothing to do with IRI prefixes (so is it not a bit confusing?)”.
+- 2026-12-05 · Google Doc, p. 1–2: class names may contain a colon, as the engine's resource classes do, but `ex:` and `xsd:` “have nothing to do with IRI prefixes (so is it not a bit confusing?)”.
 - 2026-12-06 · Proposed: make them IRIs resolved by `PREFIX`.

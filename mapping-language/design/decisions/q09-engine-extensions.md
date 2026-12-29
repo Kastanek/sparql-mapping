@@ -34,5 +34,5 @@ production configurations use all of them ([coverage](../coverage.md)).
 
 ## History
 
-- 2026-12-05 · Proposed: the note does not cover functions, procedures, datatypes and overlaps; the assignment asks to fully exploit the engine.
+- 2026-12-05 · Proposed: the Google Doc does not cover functions, procedures, datatypes and overlaps; the assignment asks to fully exploit the engine.
 - 2026-12-12 · I set the goal: the language must cover everything in `r2r-mapping-example`, procedures included. Split into Q20–Q26.

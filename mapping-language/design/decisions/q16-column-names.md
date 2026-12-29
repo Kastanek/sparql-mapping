@@ -6,7 +6,7 @@ topic: grammar
 depends: Q7
 question: How are column names written in arguments?
 summary: As in SQL; bare names fold to lower case, `"Quoted"` names are exact.
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
@@ -43,7 +43,7 @@ schemas (`source`, `class`) writable.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 2: parameters “stick to SQL syntax”.
+- 2026-12-05 · Google Doc, p. 2: parameters “stick to SQL syntax”.
 - 2026-12-06 · Proposed in grammar v0.1: column names fold as in SQL.
 - 2026-12-26 · Proposed after the review of the PR: `a` may name columns, parameters and aliases (`FROM t a` is common SQL).
 - 2026-12-26 · Proposed after the second review of the PR: SQL's rules inside quoted names (`"a""b"` was read as a name and an alias), `TRUE` and `FALSE` in any case, `distinct` quoted.

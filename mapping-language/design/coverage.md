@@ -1,17 +1,17 @@
 # Coverage
 
-Checks the design against its inputs: the open points of the supervisor's note,
+Checks the design against its inputs: the open points of the Google Doc,
 every construct of `r2r-mapping-example`, and what the production configurations
 use beyond it. Grammar draft v0.2. "Parses" means
 [`examples/`](examples/) has it and `MappingLanguageGrammarTest` accepts it. What
 the loader then has to check is listed under *Still open*.
 
-## Supervisor's note: open points
+## Google Doc: open points
 
-| Point of the note | Where | State |
+| Point of the document | Where | State |
 | --- | --- | --- |
 | Ontop-like target + source, optional id | D1 | decided |
-| The source is an SQL `SELECT` | [Q2](decisions/q02-sources.md) | proposal, departs from the note: tables and joins in a small syntax of our own, any SQL in `$$ … $$`; for the supervisor to approve |
+| The source is an SQL `SELECT` | [Q2](decisions/q02-sources.md) | proposal, departs from the Google Doc: tables and joins in a small syntax of our own, any SQL in `$$ … $$`; for the supervisor to approve |
 | Target from TriG 1.2 `block`, no implicit terms | D2, [Q17](decisions/q17-explicit-reifiers.md) | decided; explicit reifiers proposed |
 | `_:id` needs a blank-node class | [Q8](decisions/q08-blank-nodes.md) | proposal; segment numbering and multi-column labels open |
 | Mapped terms `name(columns)`, no braces | D3 | decided |
@@ -20,14 +20,14 @@ the loader then has to check is listed under *Still open*.
 | `{c%5}` exact / `{c%5+}` minimal width | Q4 | proposal; values that do not fit are written unpadded; with `%5` they are then not found by their IRI |
 | Other definitions refer to a Java class | [Q5](decisions/q05-other-iri-classes.md), [Q25](decisions/q25-java-references.md) | proposal; declarative forms for enum, list, generic; Java with string arguments |
 | Literal classes built in | D4 | decided |
-| Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: allowed, against the note's leaning; procedure results and about 80 production mappings need them |
+| Constant arguments `xsd:date(d, '0'::int4)` | [Q7](decisions/q07-constant-arguments.md) | proposal: allowed, against the Google Doc's leaning; procedure results and about 80 production mappings need them |
 | `xsd:date<ZONE>` vs `@selector` for zones and language tags | [Q6](decisions/q06-parametrised-literals.md), [Q15](decisions/q15-selector-lexing.md) | proposal: `@selector`, only for language tags, dates, date-times |
 | Names of classes with no datatype of their own | [Q27](decisions/q27-special-class-names.md) | proposal: `xsd:date(d)` no zone, `@zoned`, `@lexical`, `rdf:PlainLiteral`, `rdfs:Resource`, `rdfs:Resource@iri` |
 | Sections or directives | [Q1](decisions/q01-document-structure.md) | proposal: statements |
 | Several files, shared definitions | [Q10](decisions/q10-files-and-imports.md) | proposal: `IMPORT`, one class namespace |
 | IRI classes disjoint, so kept together | D5, [Q24](decisions/q24-class-overlaps.md) | decided; `OVERLAP` proposed |
 
-Not in the note but needed: extensions
+Not in the Google Doc but needed: extensions
 ([Q9](decisions/q09-engine-extensions.md), Q20–Q25), constant quads
 ([Q26](decisions/q26-constant-mappings.md)), endpoint prefixes
 ([Q11](decisions/q11-endpoint-prefixes.md)), the default graph
@@ -141,7 +141,7 @@ class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
   [SQL quoting](decisions/q19-sql-quoting.md), [function keywords](decisions/q20-functions.md)
   and [Java requirements for datatypes](decisions/q22-user-datatypes.md).
 
-Also for the supervisor, from the review of the PR: the source syntax instead of the note's
+Also for the supervisor, from the review of the PR: the source syntax instead of the Google Doc's
 `SELECT` (Q2), constants and expressions as
 arguments (Q7), the union default graph (Q28), distinct by default or by the author
 (Q29), a default literal class (Q23), engine and service settings left to the deployment

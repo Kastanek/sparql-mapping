@@ -10,7 +10,7 @@ This file explains the rules section by section; the sections match the
 
 The draft takes the current proposals of the open questions as given; every rule
 names the questions it rests on. The target is TriG 1.2 without implicit terms
-([derivation](trig-derivation.md)).
+([where each production went](origins.md#target)).
 
 ## Document
 

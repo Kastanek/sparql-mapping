@@ -4,7 +4,7 @@ title: Target + source, as in Ontop
 status: decided
 topic: structure
 summary: A mapping is a TriG-like target plus an SQL source; the id is optional.
-origin: meeting, note
+origin: meeting, google-doc
 ---
 
 ## Options
@@ -27,10 +27,10 @@ SOURCE  hr.people
 
 ## Why
 
-- Supervisor's note, point 1; meeting notes: "similar to Ontop, stick to it".
+- Google Doc, point 1; meeting notes: "similar to Ontop, stick to it".
 - The id is optional: inventing ids is tedious and nothing refers to them yet.
 
 ## History
 
 - before 2026-12-05 · Meeting: “custom language similar to Ontop, stick to it”.
-- 2026-12-05 · Supervisor's note, p. 1: Ontop's `mappingId` / `target` / `source`; the id “at least optional, inventing such ids is a pain”. Recorded as decided.
+- 2026-12-05 · Google Doc, p. 1: Ontop's `mappingId` / `target` / `source`; the id “at least optional, inventing such ids is a pain”. Recorded as decided.

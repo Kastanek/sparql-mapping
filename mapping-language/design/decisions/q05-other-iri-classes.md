@@ -6,7 +6,7 @@ topic: iri
 depends: D3, Q1, Q25
 question: How are the IRI classes that are not templates written?
 summary: Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes.
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
@@ -69,7 +69,7 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 2: where a template is not enough, the definition refers to a Java class.
+- 2026-12-05 · Google Doc, p. 2: where a template is not enough, the definition refers to a Java class.
 - 2026-12-05 · Proposed: declarative syntax for the engine's built-in kinds, Java only for custom classes.
 - 2026-12-06 · Proposed: `ENUM`, `IN`, `FUNCTION … MATCHING` in grammar v0.1.
 - 2026-12-26 · Proposed after checking the engine's classes: `ENUM` order and unique IRIs, the names of the inverse functions.

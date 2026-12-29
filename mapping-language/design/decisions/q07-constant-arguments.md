@@ -6,14 +6,14 @@ topic: terms
 depends: D3
 question: May a mapped term take a constant or an SQL expression besides columns?
 summary: "Yes, typed by the class: `ontology:resource(7, chebi)`, `xsd:string($$ coalesce(a, b) $$)`."
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
 
 | Option | For | Against |
 | --- | --- | --- |
-| Columns only (the note leans here) | arguments are names, nothing else | the source becomes SQL, a virtual table without the catalog's facts; a procedure result has no source to put the constant in |
+| Columns only (the Google Doc leans here) | arguments are names, nothing else | the source becomes SQL, a virtual table without the catalog's facts; a procedure result has no source to put the constant in |
 | Constants only | covers procedures | computed columns still need SQL |
 | **Constants and expressions** | the source stays a table | an SQL snippet inside a target |
 
@@ -62,7 +62,7 @@ The constants of a `WHERE` have a rule of their own ([Q2](q02-sources.md)).
 
 ## Why
 
-- The note allows forbidding constants because "such a constant can always be part
+- The Google Doc allows forbidding constants because "such a constant can always be part
   of the source select". That holds for mappings, at a price, but not for
   procedures, which have no source: the integrated SACHEM procedures return
   `ontology:resource('7'::smallint, chebi)`.
@@ -74,7 +74,7 @@ The constants of a `WHERE` have a rule of their own ([Q2](q02-sources.md)).
 
 ## Still open
 
-The note leans towards columns only. The supervisor's call, with the counts above.
+The Google Doc leans towards columns only. The supervisor's call, with the counts above.
 
 An expression in a join, with the alias in front: `xsd:string(p.$$ upper(name) $$)`. The
 engine could take it, with the columns inside unqualified; left out of v1 until an input
@@ -82,7 +82,7 @@ needs it.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 3: `xsd:date(d, '0'::int4)` can be forbidden, “such a constant can always be part of the source select”. The proposal followed it.
-- 2026-12-26 · Proposed after the review of the PR, against the note's leaning: constants and expressions allowed, since procedure results and many production tables need them.
+- 2026-12-05 · Google Doc, p. 3: `xsd:date(d, '0'::int4)` can be forbidden, “such a constant can always be part of the source select”. The proposal followed it.
+- 2026-12-26 · Proposed after the review of the PR, against the Google Doc's leaning: constants and expressions allowed, since procedure results and many production tables need them.
 - 2026-12-26 · Proposed after the third review of the PR: the reason for no expression in a join corrected. The engine can take one; the syntax does not name its table.
 - 2026-12-26 · Proposed after the fourth review of the PR: the form of a constant. The engine takes `'1'` and `'1.0'` for two values, so a query lost rows. A number with an exponent is a constant too, as in SQL.

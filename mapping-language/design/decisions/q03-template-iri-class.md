@@ -6,7 +6,7 @@ topic: iri
 depends: D3
 question: What engine class backs a template with several placeholders, `…/{a}/{b}`?
 summary: A new `TemplateUserIriClass` in this module; the loader accepts only templates it can parse back unambiguously.
-origin: note, me, proposal
+origin: google-doc, me, proposal
 ---
 
 ## Options
@@ -85,7 +85,7 @@ classes. The supervisor's call.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 2: `ex:person(column)` stands for the template `ex:person/{column}`.
+- 2026-12-05 · Google Doc, p. 2: `ex:person(column)` stands for the template `ex:person/{column}`.
 - 2026-12-05 · Proposed from the engine analysis: no engine class covers a template over several columns; a `TemplateUserIriClass` in this module, if the supervisor agrees.
 - 2026-12-12 · I asked: `{a}{b}` gives `123` for both `(1, 23)` and `(12, 3)`; may a value contain `/`?
 - 2026-12-12 · I decided, after comparing the options: a `TemplateUserIriClass` with clearly defined reversibility requirements. Proposed from it: a separator or an exact width between placeholders, a default pattern, canonical numbers only.

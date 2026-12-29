@@ -5,7 +5,7 @@ status: decided
 topic: structure
 depends: D1
 summary: IRI classes are declared on their own, not inline in mappings.
-origin: meeting, note
+origin: meeting, google-doc
 ---
 
 ## Options
@@ -34,4 +34,4 @@ MAPPING TARGET ex:person(id) a foaf:Person . SOURCE hr.people
 ## History
 
 - before 2026-12-05 · Meeting: “only IRI classes aside”.
-- 2026-12-05 · Supervisor's note, p. 4: IRI classes are disjoint by default, so keeping them together “will rather help”. Recorded as decided.
+- 2026-12-05 · Google Doc, p. 4: IRI classes are disjoint by default, so keeping them together “will rather help”. Recorded as decided.

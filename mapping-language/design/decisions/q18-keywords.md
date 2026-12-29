@@ -6,7 +6,7 @@ topic: grammar
 depends: Q1, Q16
 question: Which keywords introduce statements, and how are they written?
 summary: "`IRI CLASS`, `MAPPING`/`TARGET`/`SOURCE`, case-insensitive as in TriG."
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
@@ -35,5 +35,5 @@ follows TriG.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1 and 4: Ontop's `mappingId` / `target` / `source`, the directive `prefix`.
+- 2026-12-05 · Google Doc, p. 1 and 4: Ontop's `mappingId` / `target` / `source`, the directive `prefix`.
 - 2026-12-06 · Proposed: the keywords of grammar v0.1.

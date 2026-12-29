@@ -10,7 +10,7 @@
  *   - the comment line right above a rule tags it: "// new|changed|trig · D1 Q2 · note".
  *
  * The target part is TriG 1.2 from `block` down (https://www.w3.org/TR/rdf12-trig/), without
- * the constructs that create terms implicitly; see design/trig-derivation.md.
+ * the constructs that create terms implicitly; see design/origins.md.
  */
 grammar MappingLanguage;
 

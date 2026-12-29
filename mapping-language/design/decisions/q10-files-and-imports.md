@@ -6,7 +6,7 @@ topic: structure
 depends: Q1
 question: How is a large mapping split into files?
 summary: "`IMPORT <file>`; all files form one document with one class namespace."
-origin: note, me, proposal
+origin: google-doc, me, proposal
 ---
 
 ## Options
@@ -40,7 +40,7 @@ definitions, so together they form one document, in which a class is declared on
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 4: splitting into files “will be a necessity” and class definitions must be shared; an import section, an import directive or concatenation.
+- 2026-12-05 · Google Doc, p. 4: splitting into files “will be a necessity” and class definitions must be shared; an import section, an import directive or concatenation.
 - 2026-12-05 · Proposed: one logical document with an import directive.
 - 2026-12-12 · I asked about import cycles, one class declared under two prefixes, and `addService` of two configurations.
 - 2026-12-12 · Proposed: a cycle is harmless (each file is read once), a duplicate class is an error, `addService` stays in the deployment (D6, now Q31).

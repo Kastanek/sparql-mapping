@@ -6,7 +6,7 @@ topic: bnodes
 depends: D3, D7, Q10
 question: What do `_:x` and row-dependent blank nodes mean, and who picks their segments?
 summary: "`_:x` is one node, `_:x(col)` one per value; the segment is a hash of the root document and the label; one column in v1."
-origin: note, me, proposal
+origin: google-doc, me, proposal
 ---
 
 ## Context
@@ -65,7 +65,7 @@ loader can see it. A check in `addService` would need the engine.
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1: `_:id` “will be a bit tricky … but this should be supported”.
+- 2026-12-05 · Google Doc, p. 1: `_:id` “will be a bit tricky … but this should be supported”.
 - 2026-12-06 · I asked how segments are assigned. Proposed: `_:x` is one node, `_:x(col)` one per value, one segment per label.
 - 2026-12-12 · I added the options for numbering across imports and for `_:x(a, b)`, among them “only one column in v1”.
 - 2026-12-12 · Proposed: the segment is a hash of the label, stable across imports; one column in v1.

@@ -4,7 +4,7 @@ title: Mapped terms class(columns)
 status: decided
 topic: terms
 summary: A term built from columns is written `class(columns)`, e.g. `ex:person(ssn)`.
-origin: note
+origin: google-doc
 ---
 
 ## Options
@@ -27,9 +27,9 @@ The class decides how the values become an RDF term.
 
 - The engine has several classes per datatype (`xsd:date`: no zone, fixed zone,
   zone per row) and IRI classes that are no templates (enum, list, generic).
-- Supervisor's note, point 3. Templates remain, inside class declarations
+- Google Doc, point 3. Templates remain, inside class declarations
   ([Q3](q03-template-iri-class.md), [Q4](q04-placeholder-syntax.md)).
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1–2: templates cannot cover every engine class and `{col}^^datatype` is ambiguous; `person({ssn})`, then `ex:person(ssn)` without braces. Recorded as decided.
+- 2026-12-05 · Google Doc, p. 1–2: templates cannot cover every engine class and `{col}^^datatype` is ambiguous; `person({ssn})`, then `ex:person(ssn)` without braces. Recorded as decided.

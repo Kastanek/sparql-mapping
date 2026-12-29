@@ -6,7 +6,7 @@ topic: grammar
 depends: D2, Q8
 question: Must every reifier be written explicitly?
 summary: "Yes: `<< s p o ~ r >>`, `~ r {| … |}`; no bare `~`."
-origin: note, proposal
+origin: google-doc, proposal
 ---
 
 ## Options
@@ -33,5 +33,5 @@ The same reason as for `[ … ]` (D2).
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1: no syntax that creates terms implicitly.
-- 2026-12-06 · Proposed: TriG 1.2's implicit reifiers fall under the same rule ([`trig-derivation.md`](../trig-derivation.md)).
+- 2026-12-05 · Google Doc, p. 1: no syntax that creates terms implicitly.
+- 2026-12-06 · Proposed: TriG 1.2's implicit reifiers fall under the same rule ([`origins.md`](../origins.md#target)).

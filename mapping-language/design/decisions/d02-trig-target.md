@@ -5,7 +5,7 @@ status: decided
 topic: grammar
 depends: D1
 summary: The target is TriG 1.2 from `block` down, minus implicit terms, plus mapped terms.
-origin: note
+origin: google-doc
 ---
 
 ## Options
@@ -35,10 +35,10 @@ Not allowed: `ex:person(id) ex:address [ ex:city xsd:string(city) ] .`
 ## Why
 
 - `[ … ]` is a fresh blank node no row produces; there is nothing to map it to.
-- Supervisor's note, points 2 and 8; production by production in
-  [`trig-derivation.md`](../trig-derivation.md).
+- Google Doc, points 2 and 8; production by production in
+  [`origins.md`](../origins.md#target).
 
 ## History
 
-- 2026-12-05 · Supervisor's note, p. 1 and 4: the target follows TriG 1.2 from `block` down, without what creates terms implicitly (`blankNodePropertyList`, `collection`), plus mapped terms; the suggested first step. Recorded as decided.
-- 2026-12-06 · Proposed: the derivation production by production in [`trig-derivation.md`](../trig-derivation.md); grammar v0.1.
+- 2026-12-05 · Google Doc, p. 1 and 4: the target follows TriG 1.2 from `block` down, without what creates terms implicitly (`blankNodePropertyList`, `collection`), plus mapped terms; the suggested first step. Recorded as decided.
+- 2026-12-06 · Proposed: the derivation production by production in [`origins.md`](../origins.md#target); grammar v0.1.
