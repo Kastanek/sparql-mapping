@@ -6,7 +6,7 @@ topic: terms
 depends: D3, Q7
 question: What if a column has another SQL type than its class expects?
 summary: The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. Strings are read in a collation that orders by code points.
-origin: proposal
+origin: me, proposal
 ---
 
 ## Context
@@ -80,6 +80,12 @@ columns in `"C"`, which needs no wrapping.
 
 ## Still open
 
+Whether the loader should cast `char(n)` to `varchar` too. Production has 5 such mappings, all in
+PubChem (`inchikey char(27)`, `pdblink char(4)`). Four can use an expression; the fifth is over a
+join, which takes none ([Q7](q07-constant-arguments.md)), so its whole source would have to be
+SQL. Proposed: yes. The cast drops only trailing spaces, which PostgreSQL does not count as part
+of a `char(n)` value.
+
 A string column of a `VIEW` is always wrapped, so a `KEY` or `FOREIGN KEY` over it does not
 help the terms. Asking PostgreSQL for the collations of the query's columns would avoid it
 where they order by code points already.
@@ -89,3 +95,4 @@ where they order by code points already.
 - 2026-12-26 · Proposed after the review of the PR: the design did not say it, and its own example mapped `count(*)` as `xsd:int`.
 - 2026-12-26 · Proposed after the third review of the PR: the loader sets `COLLATE "C"`. This was an open point that wrongly said the engine checks tables; it does not check a cast column.
 - 2026-12-26 · Proposed after the fourth review of the PR: a cast keeps NOT NULL.
+- 2026-12-29 · I asked whether the language covers all production mappings. Proposed after converting them: a cast of `char(n)`; left open, the rule above still refuses it.

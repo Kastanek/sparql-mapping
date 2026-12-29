@@ -44,10 +44,12 @@ that needs it.
 Production does not name the second subset at each use: its configuration turns every
 `xsd:string`, constants included, into `string-others`. The language could offer the
 same, e.g. `LITERAL CLASS cls:otherString DEFAULT FOR xsd:string`; without it,
-constant strings stay plain and their joins are not pruned.
+constant strings stay plain and their joins are not pruned. In `IdsmConfiguration` these are
+279 mappings, 270 of them the definitions of its query prefixes.
 
 ## History
 
 - 2026-12-12 · I set the goal to cover everything in `r2r-mapping-example` (Q9). Proposed from production's 11 subset classes.
 - 2026-12-26 · Proposed after the review of the PR, correcting the reason: only sibling subsets are pruned, so the example shows two; a default class left open.
 - 2026-12-26 · Fourth review of the PR: production's count corrected, 6 classes at 11 places.
+- 2026-12-29 · I asked whether the language covers all production mappings. Counted by converting them: the constant strings that lose their subset.

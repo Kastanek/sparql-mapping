@@ -88,19 +88,38 @@ What they use beyond the example, in
 | A constant column of a term (about 80) | ChEBI and other ontology terms | `ontology:resource(7, chebi)` | Q7 |
 | An expression column of a term (about 70) | ChEMBL, PubChem, MoNA | `xsd:string($$ coalesce(pref_name, chembl_id) $$)` | Q7 |
 | Pattern of a looked-up id | ISDB, molmedb | `PATTERN` at the parameter | Q4 |
-| Custom IRI classes (5) | ISDB, VoID, ontology, molmedb (2) | `JAVA "…"`; the constructors have to be adapted, `OntologyResource` takes the configuration | Q25 |
+| Custom IRI classes (24, of 6 Java classes) | ISDB (11), VoID (6), ontology, molmedb (6, of 3 classes) | `JAVA "…"`; the constructors have to be adapted, `OntologyResource` takes the configuration; `pdb:chem_comp` is an anonymous class and needs a name | Q25 |
 | Subset literal classes (6, created at 11 places) | molfiles, `string-others` | `LITERAL CLASS … SUBSET OF xsd:string` | Q23 |
 | Function with optional arguments | matchms | `OPTIONAL xsd:float, …` | Q20 |
 | String-literal argument class | `fulltext:match` | `rdf:PlainLiteral` | Q27 |
-| User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"` | Q22 |
+| User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"`; the `UserDatatype` subclass is to be written | Q22 |
 | `MapUserIriClass` (18 files), `GeneralUserIriClass` (4) | many | as above | Q4, Q5 |
 | Predeclared query prefixes | all | root document's `PREFIX` | Q11 |
 | One expression in a condition | `pubchem/Concept.java` (`iri like 'ATC%'`) | not covered: the table becomes `$$ SQL $$` | Q2 |
+| A `char(n)` column (`inchikey`, `pdblink`; 5 mappings) | PubChem | a load error by Q30: an expression, or SQL for the one over a join; see *Still open* there | Q30 |
+| A lookup over a column that is no key (`molmedb.substance_bases.identifier`; 10 classes) | molmedb | a load error by Q4; see *Still open* there | Q4 |
 | A key the catalog does not have (`molfile`, 4 tables) | `IdsmConfiguration` | not covered: no statement adds facts to a real table; see *Still open* | — |
-| `xsd:string` turned into `string-others` everywhere | `SparqlDatabaseOptimisedConfiguration` | a subset named at each use, constants not covered | Q23 |
+| `xsd:string` turned into `string-others` everywhere | `SparqlDatabaseOptimisedConfiguration` | a subset named at each use, constants not covered (279 in `IdsmConfiguration`) | Q23 |
 | Service description | `IdsmConfiguration` | not covered; see *Still open* | — |
 | Hints about tables: `addDictionaryTable`, `addProbedTable`, `addTableStatistics` | no use found in production; part of the engine's API | not covered; see *Still open* | — |
-| Several services merged (`addService`) | 2 files | not covered: one document is one configuration | Q10 |
+| Several services merged (`addService`) | 2 files | not covered: one document is one configuration; `IdsmConfiguration` serves 16 more services | Q10 |
+
+### Converted as a whole
+
+On 2026-12-29 the 24 production configurations were run against the engine's `develop`
+branch without a database, written out as `.map` documents by a script, parsed with the
+grammar and compared with the Java objects.
+
+| Checked | Result |
+| --- | --- |
+| Declarations read back with the same meaning (prefixes, classes, functions, procedures, quads) | 5740 of 5740; `IdsmConfiguration` alone has 337 IRI classes, 2187 quad mappings, 7 procedures and 6 functions |
+| Written differently than in Java | the fixed length of a string class as a `PATTERN`; the condition of `pubchem/Concept.java` as `$$ SQL $$` |
+| Lost | the subset of constant strings (Q23) |
+| Column types, join columns and lookup keys, by the SQL schemas of `repos/server/loaders` | the 5 mappings (Q30) and 10 classes (Q4) in the table above would be load errors |
+
+The comparison leaves out the logic of the Java classes. ChEMBL's own columns were not
+checked, as their definitions are not in the repository. Whether the documents give the
+same query results can be tested only with a loader.
 
 ## Still open
 
@@ -130,7 +149,8 @@ arguments (Q7), the union default graph (Q28), distinct by default or by the aut
 
 - **Keys of real tables.** `IdsmConfiguration` tells the optimiser that `molfile` is
   unique. Either a statement (`TABLE molecules.pubchem KEY (molfile)`) or a unique index
-  in the database.
+  in the database. Neither is enough alone: `molfile` is `text`, so the loader casts it
+  ([Q30](decisions/q30-column-types.md)) and the engine does not match a cast column with a key.
 - **Hints about tables.** The engine can be told that a table is a dictionary
   (`addDictionaryTable`) or worth probing during translation (`addProbedTable`), and be
   given statistics in place of the catalog's (`addTableStatistics`). The first two could

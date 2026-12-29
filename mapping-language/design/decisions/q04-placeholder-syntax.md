@@ -100,7 +100,11 @@ Rules for a lookup `{c->t(from,to)}`:
   documentation should say so. The supervisor's call.
 - Until then, a lookup in the result of a procedure has no quad mapping to put the condition
   on: the SQL function has to return only values present in the table.
-- Whether the lookup tables of the production configurations have the two keys.
+- Whether the two keys should be an error or a warning. Of the 17 lookups of the production
+  configurations 16 have both. `molmedb.substance_bases.identifier` is neither unique nor NOT
+  NULL in the catalog, and 10 classes look it up, so they would not load. Either the database
+  gets the constraints, if the data keep them, or the rule becomes a warning and the author
+  answers for the data.
 
 ## History
 
@@ -111,3 +115,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-26 · Proposed after the second review of the PR: the upper bound for `%n+` too (without it `lpad` cut 1234 to 123 again), negative numbers as members of `{c}` and `{c%n+}`.
 - 2026-12-26 · Proposed after the fourth review of the PR: quoted names in a lookup, no `<` or `:` in a placeholder (a graph written without spaces was read as a template); the loader, not the engine, checks the minimal width.
 - 2026-12-27 · I asked: is a value missing from the lookup table not rather the engine's to solve than the language's? Proposed from it, after trying the engine's classes: the engine leaves out a value without an IRI and writes misfit numbers whole; the loader's rules stay until then.
+- 2026-12-29 · I asked whether the language covers all production mappings. Found by converting them: 16 of 17 lookups have both keys; error or warning left open.
