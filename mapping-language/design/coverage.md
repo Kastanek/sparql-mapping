@@ -95,7 +95,7 @@ What they use beyond the example, in
 | User datatype | matchms `ms:spectrum` | `DATATYPE ms:spectrum pgms.spectrum JAVA "…"`; the `UserDatatype` subclass is to be written | Q22 |
 | `MapUserIriClass` (18 files), `GeneralUserIriClass` (4) | many | as above | Q4, Q5 |
 | Predeclared query prefixes | all | root document's `PREFIX` | Q11 |
-| One expression in a condition | `pubchem/Concept.java` (`iri like 'ATC%'`) | not covered: the table becomes `$$ SQL $$` | Q2 |
+| One expression in a condition | `pubchem/Concept.java` (`iri like 'ATC%'`) | `WHERE $$ iri LIKE 'ATC%' $$` | Q2 |
 | A `char(n)` column (`inchikey`, `pdblink`; 5 mappings) | PubChem | a load error by Q30: an expression, or SQL for the one over a join; see *Still open* there | Q30 |
 | A lookup over a column that is no key (`molmedb.substance_bases.identifier`; 10 classes) | molmedb | a load error by Q4; see *Still open* there | Q4 |
 | A key the catalog does not have (`molfile`, 4 tables) | `IdsmConfiguration` | not covered: no statement adds facts to a real table; see *Still open* | — |
@@ -113,7 +113,7 @@ grammar and compared with the Java objects.
 | Checked | Result |
 | --- | --- |
 | Declarations read back with the same meaning (prefixes, classes, functions, procedures, quads) | 5740 of 5740; `IdsmConfiguration` alone has 337 IRI classes, 2187 quad mappings, 7 procedures and 6 functions |
-| Written differently than in Java | the fixed length of a string class as a `PATTERN`; the condition of `pubchem/Concept.java` as `$$ SQL $$` |
+| Written differently than in Java | the fixed length of a string class as a `PATTERN`; the condition of `pubchem/Concept.java` as a source in SQL, before `WHERE` took an expression (Q2) |
 | Lost | the subset of constant strings (Q23) |
 | Column types, join columns and lookup keys, by the SQL schemas of `repos/server/loaders` | the 5 mappings (Q30) and 10 classes (Q4) in the table above would be load errors |
 

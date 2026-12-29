@@ -45,8 +45,9 @@ is left out when the target maps no column ([Q26](decisions/q26-constant-mapping
 A source is either a small table syntax of our own or raw SQL in `$$ … $$`
 ([Q2](decisions/q02-sources.md)). The table syntax is exactly what the engine
 can use with full schema facts: a table, joins on equal columns, and conditions
-built from `IS [NOT] NULL`, `=` and `!=`. Everything else is SQL and becomes a
-virtual table, so no SQL parser is needed and what stays a real table is visible
+built from `IS [NOT] NULL`, `=` and `!=`. Any other condition on one table is an SQL
+expression, `WHERE $$ iri LIKE 'ATC%' $$`: the table stays a table, but the engine does not
+understand the condition. Everything else is SQL and becomes a virtual table, so no SQL parser is needed and what stays a real table is visible
 in the text. In a join, term columns are qualified by the alias of their table;
 `DISTINCT` is not allowed with a join, since the engine removes duplicates per
 table only.
@@ -135,6 +136,7 @@ two, so `ex:g{<a><b><c>}` stays a graph and is not read as a template
 | `RETURNS c` | `ResultDefinition(c)`, the function's value itself |
 | `SOURCE schema.table` | `DatabaseTable` |
 | `SOURCE t WHERE …` | `DatabaseTable` + `Conditions` |
+| `WHERE $$ expr $$` | an `ExpressionColumn` equal to `true` ([Q2](decisions/q02-sources.md)) |
 | `SOURCE t a JOIN u b ON a.x = b.y` | `JoinTableQuadMapping` |
 | `SOURCE $$ … $$` | `VirtualTable` ([Q2](decisions/q02-sources.md)) |
 | `VIEW v AS $$ … $$ KEY (…) …` | `VirtualTable` + `VirtualTableDefinition` |

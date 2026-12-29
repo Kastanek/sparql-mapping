@@ -1,0 +1,14 @@
+# Rejected by the loader: an SQL condition over a join (Q2)
+# Expected: WHERE $$ name LIKE 'A%' $$: an expression needs a source of one table; write the join as $$ SQL $$
+# The conditions of a join are given per table, and the text does not say which one.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+IRI CLASS ex:dept(code varchar) ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:memberOf ex:dept(d.code) .
+SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code
+WHERE $$ name LIKE 'A%' $$

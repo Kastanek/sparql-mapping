@@ -5,7 +5,7 @@ status: leaning
 topic: sources
 depends: D1
 question: What does `SOURCE` become in the engine, and how is it written?
-summary: "Tables, joins and conditions in a small syntax of our own; SQL is a virtual table, with facts when declared by `VIEW`. No SQL parser."
+summary: "Tables, joins and conditions in a small syntax of our own, with SQL expressions in `WHERE`; other SQL is a virtual table, with facts when declared by `VIEW`. No SQL parser."
 origin: note, email, me, proposal
 ---
 
@@ -23,6 +23,7 @@ origin: note, email, me, proposal
 | --- | --- |
 | `SOURCE hr.people` | `DatabaseTable`, facts from the catalog |
 | `SOURCE hr.people WHERE kind = 'A' OR boss IS NULL` | `DatabaseTable` + `Conditions` |
+| `SOURCE hr.people WHERE $$ name LIKE 'A%' $$` | `DatabaseTable` + an `ExpressionColumn` equal to `true` |
 | `SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code` | `JoinTableQuadMapping` |
 | `SOURCE $$ any SQL $$` | `VirtualTable` |
 | `VIEW v AS $$ … $$ KEY (…) …`, then `SOURCE v` | `VirtualTable` with declared facts |
@@ -73,6 +74,24 @@ be an `xsd:decimal` (`1.0`) as well as an `xsd:integer` (`1`), so no form is rig
 with `WHERE price = 1` a query for `1.0` would give `price = '1' AND price = '1.0'`, which the
 engine takes for a contradiction, and the row would silently disappear.
 
+An expression in `WHERE` is for a condition the engine has no form for: `LIKE`, `<`, a function.
+It may stand wherever a comparison may, `kind = 'A' AND $$ born <= date '2000-01-01' $$`.
+
+- The loader adds `(expression) = true`, as production does by hand (`pubchem/Concept.java`), so
+  NULL does not satisfy it, as in SQL.
+- The table keeps its keys, but the engine does not understand the condition: it does not see
+  that two expressions exclude each other. What `=`, `!=` and `IS NULL` can say is better
+  written with them.
+- The expression has to be `bool`
+  ([rejected](../examples/rejected/condition-expression-not-boolean.map)) and the source one table
+  or view ([rejected](../examples/rejected/condition-expression-in-join.map)), as for an
+  expression in a term ([Q7](q07-constant-arguments.md)).
+
+Tried on the engine's `next` (`4e6e749f`) with the condition of `Concept.java`: 8 queries gave the
+same rows for the expression, for `SOURCE $$ … $$` and for a `VIEW` with its key. A query for the
+label and the condition of one row read the table once with the expression, and joined the view
+with the table in the other two.
+
 Rules for joins, from what the engine can do:
 
 - No `DISTINCT` with a join: the engine removes duplicates per table only
@@ -102,6 +121,8 @@ Rules for joins, from what the engine can do:
   there, in `$$ … $$`.
 - Exactly what the engine can use with full facts gets a syntax; everything else
   is SQL, and the reader sees which is which.
+- An expression in `WHERE` costs one alternative in the grammar, and one unusual condition no
+  longer turns the whole table into SQL.
 - The rules for joins are limits of the engine, not of this syntax: a parser of SQL would run
   into the same ones. A `SELECT` outside them would then silently become a virtual table and its
   queries slow. Here it is an error, and the author who still wants it writes `$$ SQL $$` or a
@@ -134,3 +155,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Third review of the PR: the departure from the note was not marked as one.
 - 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine; a name without a schema is a view.
 - 2026-12-26 · I asked whether parsed SQL would have the same limits. Added to *Why*: it would, only hidden.
+- 2026-12-29 · I asked how the engine handles `LIKE` and how the language does. Proposed after trying it on `next`: an SQL expression in `WHERE`.

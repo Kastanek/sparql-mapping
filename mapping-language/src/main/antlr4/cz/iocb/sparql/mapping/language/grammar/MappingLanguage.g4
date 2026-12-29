@@ -268,10 +268,11 @@ conjunction
     : predicate (AND predicate)*
     ;
 
-// new · Q2 · createIsNullCondition, createIsNotNullCondition, createAreEqualCondition, createAreNotEqualCondition
+// new · Q2 Q7 · createIsNullCondition, createIsNotNullCondition, createAreEqualCondition, createAreNotEqualCondition; SQL is a boolean expression, not in a join (loader)
 predicate
     : columnRef IS NOT? NULL
     | operand ('=' | '!=') operand
+    | SQL
     | '(' condition ')'
     ;
 

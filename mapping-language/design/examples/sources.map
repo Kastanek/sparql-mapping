@@ -38,6 +38,12 @@ TARGET
                   ex:homepage rdfs:Resource@iri(homepage) .  # a column of full IRIs (Q27)
 SOURCE DISTINCT hr.people WHERE name IS NOT NULL AND (kind = 'E' OR kind = 'C')
 
+# a condition the engine has no form for: an SQL expression; the table stays a table
+MAPPING
+TARGET
+    ex:person(id) a ex:Adult .
+SOURCE hr.people WHERE kind = 'E' AND $$ born <= date '2000-01-01' $$
+
 # a join: every conjunct of WHERE stays within one table
 MAPPING
 TARGET

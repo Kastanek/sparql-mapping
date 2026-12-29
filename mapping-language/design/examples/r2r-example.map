@@ -1,6 +1,9 @@
 # repos/r2r-mapping-example (ExampleDatabaseConfiguration) written in the language:
 # every construct of the programmatic configuration, in the order of the Java file.
 # The schema is src/main/resources/docker/dbinit.sql of that project. See design/coverage.md.
+#
+# The same in Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java
+# (each part below links its lines)
 
 PREFIX cls:   <http://example.com/class/>
 PREFIX ex:    <http://example.com/>
@@ -13,6 +16,7 @@ PREFIX rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
 
 # ---- IRI classes ---------------------------------------------------------------
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java#L60-L106
 
 # IntegerUserIriClass, minimal width 4, with a suffix
 IRI CLASS cls:integer(id int4)    <http://example.com/iri/integer/ID{id%4+}_SUFFIX>
@@ -41,25 +45,30 @@ IRI CLASS cls:general(x int4, y int4)
 
 # a user Java class with an argument of its own (the Java file creates it but maps
 # nothing with it; its first column is a smallint, see the last mapping)
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/MyUserIriClass.java
 IRI CLASS cls:userclass(x int2, y int4)
     JAVA "cz.iocb.sparql.example.MyUserIriClass"("http://example.com/my/ID")
 
 
 # ---- Literal classes -------------------------------------------------------------
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java#L120-L148
 # rdf:langString@en, xsd:dateTime@+01:00 and xsd:date (no zone) are built in and
 # need no declaration; they are used in the mappings below.
 
 # user datatype over int[]
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/IntArray.java
 DATATYPE ex:intarray int4[] JAVA "cz.iocb.sparql.example.IntArrayDatatype"
 
 
 # ---- Functions -------------------------------------------------------------------
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java#L152-L168
 
 # SELECT * WHERE { BIND(sql:repeat("str_", "4"^^xsd:int) AS ?V) }
 FUNCTION sql:repeat(xsd:string, xsd:int) RETURNS xsd:string AS pg_catalog.repeat
 
 
 # ---- Procedures ------------------------------------------------------------------
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java#L222-L264
 
 # SELECT * WHERE { ?S range:generate [ range:from 1.0; range:to 5.0 ] }
 PROCEDURE range:generate(
@@ -84,6 +93,7 @@ AS example.range_table
 
 
 # ---- Quad mappings ---------------------------------------------------------------
+# Java: https://github.com/galgonek/r2r-mapping-example/blob/64c0dd6157dae235e06cb78a6325ab5630c4f89a/src/main/java/cz/iocb/sparql/example/ExampleDatabaseConfiguration.java#L172-L219
 
 # constants only, no table
 MAPPING
