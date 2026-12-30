@@ -134,6 +134,13 @@ a.org { text-decoration: none; } a.org:hover { border-color: var(--oc); }
   width: clamp(380px, 34vw, 560px); flex-shrink: 0; overflow: auto;
   background: var(--panel); border-left: 1px solid var(--line); padding: 24px 28px 60px;
 }
+/* the handle on the left edge of a side panel; its width is dragged */
+.rz { position: relative; width: 0; flex-shrink: 0; z-index: 2; outline: none; }
+.rz::before { content: ""; position: absolute; top: 0; bottom: 0; left: -3px; width: 10px; cursor: col-resize; touch-action: none; }
+.rz::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.rz:hover::after, .rz:focus-visible::after, .rz.on::after { opacity: 1; }
+#drawer .rz { position: absolute; top: 0; bottom: 0; left: 0; }
+body.resizing { cursor: col-resize; user-select: none; }
 .d-head { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
 .d-head .id { font-size: 13px; font-weight: 700; color: var(--ink); }
 .chip {
@@ -418,10 +425,10 @@ select {
   <div class="brand"><b>Mapping language</b><span>design workspace</span></div>
   <nav class="tabs" id="tabs">
     <a href="#decisions" data-tab="decisions">Decisions</a>
+    <a href="#origins" data-tab="origins">Origins</a>
     <a href="#grammar" data-tab="grammar">Grammar</a>
     <a href="#example" data-tab="example">Example</a>
     <a href="#playground" data-tab="playground">Playground</a>
-    <a href="#origins" data-tab="origins">Origins</a>
   </nav>
   <span class="spacer"></span>
   <a class="gen" href="inputs.md" data-doc title="The assignment, the supervisor's Google Doc and e-mail, prior art">Inputs</a>
@@ -436,6 +443,7 @@ select {
       </div>
       <div id="groups"></div>
     </div></div>
+    <div class="rz" id="detail-rz"></div>
     <aside id="detail"></aside>
   </section>
   <section id="v-grammar" hidden>
@@ -454,6 +462,7 @@ select {
 <div id="tip" hidden></div>
 <div id="scrim" hidden></div>
 <aside id="drawer" aria-hidden="true">
+  <div class="rz" id="drawer-rz"></div>
   <div class="dr-bar">
     <button class="chipbtn" id="dr-back" hidden>← Back</button>
     <span id="dr-where"></span><span class="spacer"></span>
@@ -954,7 +963,7 @@ function showExample(file) {
     $("ex").innerHTML = `<div class="ex-bar"><h1>Example</h1>${DATA.examples.map(x =>
       `<a class="chipbtn" href="#example/${x.file}" data-ex="${x.file}">${esc(x.file)}</a>`).join("")}
       <span class="spacer"></span><button class="chipbtn" id="ex-try">Open in playground →</button></div>
-      <p class="ex-intro">Example documents in grammar draft v0.2. Hover over a construct to see its grammar rule; click it to open the rule.</p>
+      <p class="ex-intro">Example documents in the current draft of the grammar. Hover over a construct to see its grammar rule; click it to open the rule.</p>
       ${DATA.examples.map(x => `<div class="code" data-code="${x.file}" hidden>${colorize(x.text)}</div>`).join("")}
       <div class="ex-legend">
         <span><b style="color:var(--c-kw)">MAPPING</b> keyword</span><span><b style="color:var(--c-class)">ex:person</b> class</span>
@@ -1136,6 +1145,46 @@ const Drawer = (() => {
   });
   return { open, close, isOpen: () => el.classList.contains("open"), push: t => open(t, true) };
 })();
+
+/* a side panel is as wide as its handle is dragged; a double click gives the default width back */
+function resizable(panel, handle, key, rest) {
+  const MIN = 320, max = () => Math.max(MIN, innerWidth - rest);
+  const width = () => Math.round(panel.getBoundingClientRect().width);
+  const store = w => { try { if (w) localStorage.setItem(key, w); else localStorage.removeItem(key); } catch { /* no storage: the width lasts until a reload */ } };
+  function set(w) {
+    panel.style.width = w ? `clamp(${MIN}px, ${w}px, 100vw - ${rest}px)` : "";
+    handle.setAttribute("aria-valuenow", w || width());
+  }
+  const to = w => { w = Math.round(Math.min(Math.max(w, MIN), max())); set(w); return w; };
+  Object.entries({ role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "Width of the panel",
+    "aria-valuemin": MIN, title: "Drag to resize, double-click to reset" }).forEach(([k, v]) => handle.setAttribute(k, v));
+  let saved = 0;
+  try { saved = parseInt(localStorage.getItem(key), 10) || 0; } catch { /* no storage */ }
+  set(saved);
+  handle.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const from = e.clientX, w0 = width();
+    let w = 0;
+    const move = m => { if (w || m.clientX !== from) w = to(w0 + from - m.clientX); };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.classList.remove("on"); document.body.classList.remove("resizing");
+      if (w) store(w);
+    };
+    handle.classList.add("on"); document.body.classList.add("resizing");
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", end, { once: true });
+  });
+  handle.addEventListener("dblclick", () => { set(0); store(0); });
+  handle.addEventListener("keydown", e => {
+    const by = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (by) { e.preventDefault(); store(to(width() + by)); }
+  });
+}
+resizable($("detail"), $("detail-rz"), "design-view.detail", 360);
+resizable($("drawer"), $("drawer-rz"), "design-view.drawer", 60);
 
 /* links to decisions and examples open in the panel; on the Decisions tab a decision opens in place as before */
 document.addEventListener("click", e => {
