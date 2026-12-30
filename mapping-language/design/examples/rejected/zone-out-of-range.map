@@ -1,0 +1,13 @@
+# Rejected by the loader: a time zone that XSD does not have (Q6)
+# Expected: xsd:date@+14:30(born): a time zone is at most 14:00 from UTC
+# No date in a query can have this zone, so none would find the triple.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:birthDate xsd:date@+14:30(born) .
+SOURCE hr.people

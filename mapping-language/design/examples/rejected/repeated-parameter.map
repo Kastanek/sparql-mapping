@@ -1,0 +1,7 @@
+# Rejected by the loader: two parameters of one name (Q4)
+# Expected: class ex:pair: two parameters are called id; names are compared as in SQL, so ID is id
+# {id} would not say which of the two columns it stands for.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:pair(id int4, ID int4)  ex:pair/{id}/{ID}

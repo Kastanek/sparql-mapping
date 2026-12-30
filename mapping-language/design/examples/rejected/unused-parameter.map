@@ -1,0 +1,7 @@
+# Rejected by the loader: a parameter that is not in the template (Q4)
+# Expected: template of ex:person: the parameter unit is not used; every parameter stands in the template exactly once
+# Both (5, 'a') and (5, 'b') would give …/5, so the IRI cannot be parsed back.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4, unit varchar)  ex:person/{id}

@@ -1,0 +1,12 @@
+# Rejected by the loader: a constant of a class with a lookup, without a SOURCE (Q26)
+# Expected: ex:country(203): the class looks its value up in geo.countries, and the mapping has no SOURCE; write the IRI itself
+# There is no row to put the condition of the lookup on, so a number that geo.countries does not
+# have would give a triple with no object.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:country(id int4)  <http://www.wikidata.org/entity/{id->geo.countries(id,qid)}>
+
+MAPPING
+TARGET
+    ex:registry ex:covers ex:country(203) .

@@ -1,0 +1,13 @@
+# Rejected by the loader: a constant that is no value of the class's type (Q7)
+# Expected: xsd:date(born, '+01:00'): '+01:00' is not an int4 (the zone is an offset in seconds; for a fixed zone write xsd:date@+01:00(born))
+# A constant has the type the class expects at its position.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:born xsd:date(born, '+01:00') .
+SOURCE hr.people

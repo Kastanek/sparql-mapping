@@ -1,0 +1,7 @@
+# Rejected by the loader: a class of a listed column with two parameters (Q5)
+# Expected: class ex:term: IN takes one varchar parameter, the IRI, not 2 (iri, unit)
+# The column holds whole IRIs, so there is nothing a second parameter could add.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:term(iri varchar, unit varchar)  IN onto.terms(iri)

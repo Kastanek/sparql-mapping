@@ -1,0 +1,7 @@
+# Rejected by the loader: a width together with a lookup (Q4)
+# Expected: {id%6->geo.countries(id,qid)}: a looked-up value is not padded; give its shape by PATTERN
+# The width would apply to the text found in the table, not to the number.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:country(id int4)  ex:country/{id%6->geo.countries(id,qid)}

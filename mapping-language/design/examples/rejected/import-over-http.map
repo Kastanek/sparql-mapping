@@ -1,0 +1,8 @@
+# Rejected by the loader: an import from the web (Q10)
+# Expected: IMPORT <http://example.org/classes.map>: only a file or a resource of the classpath can be imported
+# A mapping runs SQL and loads Java classes with the rights of the deployment.
+
+PREFIX ex: <http://example.org/>
+IMPORT <http://example.org/classes.map>
+
+MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people

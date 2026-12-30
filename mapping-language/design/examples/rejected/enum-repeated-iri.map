@@ -1,0 +1,7 @@
+# Rejected by the loader: an ENUM with one IRI for two values (Q5)
+# Expected: ENUM of ex:role: ex:Developer stands for both 'dev' and 'eng'
+# The engine keys the entries by IRI, so the first one would be lost.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:role(code varchar)  ENUM { 'dev' -> ex:Developer, 'eng' -> ex:Developer }

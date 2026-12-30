@@ -1,0 +1,8 @@
+# Rejected by the loader: an ambiguous template (Q3)
+# Expected: template of ex:code: {p} is followed directly by {q}; put a separator between them
+# Both (1, 23) and (12, 3) would give …/123, so the IRI cannot be parsed back. An exact width
+# would not help: a value that does not fit it is written longer (Q4).
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:code(p int4, q int4)  ex:code/{p}{q}

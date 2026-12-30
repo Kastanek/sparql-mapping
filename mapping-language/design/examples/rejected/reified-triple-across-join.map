@@ -1,0 +1,14 @@
+# Rejected by the loader: a reified triple from two tables of a join (Q17)
+# Expected: ex:person(p.id) ex:memberOf ex:dept(d.code) ~ …: the columns of a reified triple must come from one table of the join (use p.dept, or write the join as $$ SQL $$)
+# The reifier adds a triple term, which is one position of its quad. Without ~ the triple itself is fine.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)    ex:person/{id}
+IRI CLASS ex:dept(code varchar) ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:memberOf ex:dept(d.code) ~ _:m(p.id) {| ex:since xsd:date(p.since) |} .
+SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code

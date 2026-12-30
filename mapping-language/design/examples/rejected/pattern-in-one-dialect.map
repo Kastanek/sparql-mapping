@@ -1,0 +1,7 @@
+# Rejected by the loader: a regular expression that only Java compiles (Q4)
+# Expected: PATTERN of ex:dept(code): PostgreSQL (PCRE2) does not compile \p{javaLowerCase}+: unknown property after \P or \p
+# The engine tests an IRI of a query in Java and the IRIs of rows in PostgreSQL.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:dept(code varchar PATTERN "\\p{javaLowerCase}+")  ex:dept/{code}

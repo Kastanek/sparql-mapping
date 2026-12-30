@@ -1,0 +1,8 @@
+# Rejected by the loader: a declaration of a built-in name (Q10)
+# Expected: xsd:string is a built-in class and cannot be declared; give the class a name of its own
+# Every xsd:string(…) of the document would silently change its meaning.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS xsd:string(id int4)  ex:string/{id}

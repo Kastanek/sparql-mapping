@@ -1,0 +1,11 @@
+# Rejected by the loader: a constant that an ENUM does not list (Q26)
+# Expected: ex:role('ceo'): 'ceo' is not in the ENUM of ex:role, which has 'dev' and 'mgr'
+# The entries are in the document, so the loader checks it itself.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:role(code varchar)  ENUM { 'dev' -> ex:Developer, 'mgr' -> ex:Manager }
+
+MAPPING
+TARGET
+    ex:registry ex:covers ex:role('ceo') .

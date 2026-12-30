@@ -1,0 +1,13 @@
+# Rejected by the loader: a column wider than its class (Q30)
+# Expected: xsd:int(size): size is int8, xsd:int takes int4; use xsd:long(size) or xsd:int($$ size::int4 $$)
+# A cast that may fail or lose a value is the author's to write.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:dept(code varchar)  ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:dept(dept) ex:size xsd:int(size) .
+SOURCE $$ SELECT dept, count(*) AS size FROM hr.people GROUP BY dept $$

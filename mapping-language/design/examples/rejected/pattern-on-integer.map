@@ -1,0 +1,7 @@
+# Rejected by the loader: a PATTERN on a number (Q4)
+# Expected: PATTERN of id: id is int4 and is not looked up; give the shape of a number by its width, {id%3}
+# The loader makes the pattern of a number itself, from its width and type.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:item(id int4 PATTERN "[0-9]{3}")  ex:item/{id}

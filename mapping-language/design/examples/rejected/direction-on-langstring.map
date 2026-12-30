@@ -1,0 +1,13 @@
+# Rejected by the loader: a direction on rdf:langString (Q6)
+# Expected: rdf:langString@en--ltr(bio): a string with a direction is an rdf:dirLangString; write rdf:dirLangString@en--ltr(bio)
+# RDF 1.2 has a datatype of its own for it.
+
+PREFIX ex:  <http://example.org/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(id) ex:bio rdf:langString@en--ltr(bio) .
+SOURCE hr.people

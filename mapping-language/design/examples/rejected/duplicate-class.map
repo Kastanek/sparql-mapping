@@ -1,0 +1,9 @@
+# Rejected by the loader: one class declared twice (Q10)
+# Expected: class <http://example.org/person> is declared twice (duplicate-class.map:8 and :9)
+# Prefixes do not matter: both names expand to the same IRI.
+
+PREFIX ex:  <http://example.org/>
+PREFIX ex2: <http://example.org/>
+
+IRI CLASS ex:person(id int4)   ex:person/{id}
+IRI CLASS ex2:person(id int4)  ex:people/{id}

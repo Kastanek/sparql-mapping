@@ -1,0 +1,12 @@
+# Rejected by the loader: a constant of a class of a listed column, without a SOURCE (Q26)
+# Expected: ex:term('http://example.org/onto/42'): the values of the class are in onto.terms, and the mapping has no SOURCE; write the IRI itself
+# There is no row to put the condition of the class on, so an IRI outside the list would be mapped
+# and no query for it would find it.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:term(iri varchar)  IN onto.terms(iri)
+
+MAPPING
+TARGET
+    ex:registry ex:covers ex:term('http://example.org/onto/42') .

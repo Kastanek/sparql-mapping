@@ -1,0 +1,11 @@
+# Rejected: a comparison with NULL (Q16)
+# Error at: 11:30
+# It would hold for no row; write boss IS NULL. A column of this name is quoted: "null".
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET ex:person(id) a ex:Boss .
+SOURCE hr.people WHERE boss = NULL
