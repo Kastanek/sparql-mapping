@@ -550,7 +550,8 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && Drawer.isOpen()) { Drawer.close(); return; }
-  if (e.key === "/" && document.activeElement !== $("q")) { e.preventDefault(); go("#decisions"); $("q").focus(); }
+  const typing = e.target.closest("input, textarea, select, [contenteditable]");
+  if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); go("#decisions"); render(); $("q").focus(); }
   if (e.key === "Escape" && route().tab === "decisions") { $("q").blur(); go("#decisions"); }
 });
 

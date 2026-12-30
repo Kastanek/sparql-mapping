@@ -128,6 +128,12 @@ const PG = (() => {
     const c = t.text.indexOf(":");
     return pf.has(t.text.slice(0, c)) ? pf.get(t.text.slice(0, c)) + t.text.slice(c + 1) : null;
   }
+  /* the first part of a PATTERN that looks at the text around it: an anchor or a lookaround */
+  function anchorOf(pattern) {
+    for (const m of pattern.matchAll(/\\Q[^]*?(?:\\E|$)|\\([^])|\[\^?\]?(?:\\[^]|[^\]\\])*\]|\^|\$|\(\?<?[=!]/g))
+      if (m[1] ? "AzZGbB".includes(m[1]) : /^(\^|\$|\(\?)/.test(m[0])) return m[0];
+    return null;
+  }
   function classesOf(tokens, pf, own, warn) {
     const out = new Map();
     for (let i = 0; i < tokens.length; i++) {
@@ -139,6 +145,12 @@ const PG = (() => {
       for (; k < tokens.length && !isP(tokens[k], ")"); k++) {
         if (isP(tokens[k], ",")) { expectName = true; continue; }
         if (expectName && (tokens[k].kind === "WORD" || tokens[k].kind === "STRING_LITERAL_QUOTE")) { params.push(colName(tokens[k].text)); expectName = false; }
+      }
+      for (let p = i + 4; own && p < k; p++) {
+        if (up(tokens[p]) !== "PATTERN" || !/^STRING_LITERAL/.test(tokens[p + 1]?.kind)) continue;
+        const text = tokens[p + 1].text.replace(/^("""|'''|"|')([^]*)\1$/, "$2").replace(/\\([^])/g, "$1");
+        const anchor = anchorOf(text);
+        if (anchor) warn(tokens[p + 1], `<code>${esc(anchor)}</code> does not belong in a <code>PATTERN</code>, which always stands for the whole value.`, "Q4");
       }
       const body = tokens[k + 1], iri = expand(nameTok, pf);
       if (!iri) continue;
@@ -225,6 +237,7 @@ const PG = (() => {
         const keyword = sel && (sel.text === "@lexical" || (zoned && sel.text === "@zoned"));
         if (sel && !zoned && !keyword) warn(sel, `<code>xsd:${local}</code> takes no selector but <code>@lexical</code>.`, "Q6");
         else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z" && !keyword) warn(sel, `<code>xsd:${local}</code> needs a time zone (<code>@Z</code>, <code>@+01:00</code>), <code>@zoned</code> or <code>@lexical</code>.`, "Q6");
+        else if (sel && sel.kind === "ZONE" && !/^@[+-]((0\d|1[0-3]):[0-5]\d|14:00)$/.test(sel.text)) warn(sel, "No such time zone: the hours go up to <code>14:00</code>, the minutes to 59.", "Q6");
         const max = zoned && !sel ? 2 : 1;
         if (local === "dateTime" && !sel && n === 1)
           warn(t, `${name} without a zone has no column in the engine: write <code>@Z</code>, <code>@+01:00</code>, or a second column with the zone.`, "Q6");
