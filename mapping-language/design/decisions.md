@@ -36,7 +36,7 @@ The shape of the language rests on these.
 | [Q28](decisions/q28-default-graph.md) | **The default graph** — Is a triple mapped in `GRAPH g { … }` also in the default graph? | Sources | Yes, the default graph is the union of all graphs, as the engine has it by default. A setting to switch it off does not exist yet. | Proposal |
 | [Q29](decisions/q29-duplicate-triples.md) | **Duplicate triples** — What if several rows give the same triple? | Sources | The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects a triple with a constant subject and object under a `SOURCE`. | Supervisor's e-mail, Proposal |
 
-## Second round (19)
+## Second round (18)
 
 Each can wait until the first group is settled.
 
@@ -60,7 +60,6 @@ Each can wait until the first group is settled.
 | [Q32](decisions/q32-views.md) | **Views with keys** — How does the engine learn the keys of a source written in SQL? | Sources | `VIEW v AS $$ … $$` names the SQL and declares its keys, foreign keys and NOT NULL columns; `SOURCE v` uses it. | Me, Proposal |
 | [Q33](decisions/q33-joins-and-conditions.md) | **Joins and conditions** — Which joins and conditions does a source of tables have? | Sources | `JOIN … ON` equal columns and `WHERE` with `=`, `!=`, `IS [NOT] NULL`; any other condition on one table is an SQL expression in `WHERE $$ … $$`. | Supervisor's e-mail, Me, Proposal |
 | [Q35](decisions/q35-facts-about-tables.md) | **Keys and hints for real tables** — How does the engine learn what the catalog does not say about a real table? | Sources | *open, no proposal yet* | Proposal |
-| [Q36](decisions/q36-service-description.md) | **Service description** — Who adds the service description of the endpoint, the loader or the deployment? | Scope | *open, no proposal yet* | Proposal |
 
 ## Details of the notation (3)
 

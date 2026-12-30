@@ -101,7 +101,7 @@ What they use beyond the example, in
 | A lookup over a column that is no key (`molmedb.substance_bases.identifier`; 10 classes) | molmedb | a load error by Q4; see *Still open* there | Q4 |
 | A key the catalog does not have (`molfile`, 4 tables) | `IdsmConfiguration` | not covered: no statement adds facts to a real table | Q35 |
 | `xsd:string` turned into `string-others` everywhere | `SparqlDatabaseOptimisedConfiguration` | a subset named at each use, constants not covered (279 in `IdsmConfiguration`) | Q23 |
-| Service description | `IdsmConfiguration` | not covered | Q36 |
+| Service description | `IdsmConfiguration` | left out: it describes the service, not the data (was Q36) | – |
 | Hints about tables: `addDictionaryTable`, `addProbedTable`, `addTableStatistics` | no use found in production; part of the engine's API | not covered | Q35 |
 | Several services merged (`addService`) | 2 files | not covered: one document is one configuration; `IdsmConfiguration` serves 16 more services | Q10 |
 
@@ -128,10 +128,8 @@ same query results can be tested only with a loader.
 ### Questions for the supervisor
 
 The [index](decisions.md) has the questions in three groups; the first one is the order to go
-through. Each has a proposal but two, which are gaps:
-
-- keys of real tables and hints about them ([Q35](decisions/q35-facts-about-tables.md)),
-- the service description ([Q36](decisions/q36-service-description.md)).
+through. Each has a proposal but one, which is a gap: the keys of real tables and hints
+about them ([Q35](decisions/q35-facts-about-tables.md)).
 
 Some proposals depart from an input or need something from outside this module, so only the
 supervisor can decide them:
