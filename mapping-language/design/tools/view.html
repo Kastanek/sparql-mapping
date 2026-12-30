@@ -494,6 +494,8 @@ rules.forEach(r => r.refs.forEach(id => byId.get(id).rules.push(r.name)));
 function route() {
   const [tab, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (byId.has(tab)) return { tab: "decisions", id: tab };
+  const into = items.find(i => i.merged.includes(tab));     // a number merged into another item
+  if (into) return { tab: "decisions", id: into.id };
   if (["grammar", "example", "playground", "origins"].includes(tab)) return { tab, arg: rest[0] };
   return { tab: "decisions" };
 }
@@ -580,15 +582,12 @@ const card = i => `<div class="card s-${i.status}" data-id="${i.id}">
   </div>`;
 const row = i => `<div class="row" data-id="${i.id}"><span class="id">${i.id}</span><span class="title">${esc(i.title)}</span>
     <span class="sum">${i.summaryHtml}</span>${originChips(i)}<span class="topic">${esc(topicLabel.get(i.topic))}</span></div>`;
-const GROUPS = [
-  { status: "leaning", title: "Proposal ready", hint: "waits for the supervisor's verdict", wrap: g => `<div class="cards">${g.map(card).join("")}</div>` },
-  { status: "open", title: "Open", hint: "no proposal yet", wrap: g => `<div class="cards">${g.map(card).join("")}</div>` },
-  { status: "decided", title: "Decided", hint: "", wrap: g => `<div class="rows">${g.map(row).join("")}</div>` },
-];
+const GROUPS = [...DATA.groups, { id: "decided", title: "Decided", hint: "" }];
 $("groups").innerHTML = GROUPS.map(d => {
-  const g = items.filter(i => i.status === d.status);
-  return `<div class="group"><div class="group-h s-${d.status}"><span class="dot"></span><h2>${d.title}</h2>
-    <span class="n">${g.length}</span><span class="hint">${d.hint}</span></div>${d.wrap(g)}</div>`;
+  const g = items.filter(i => i.group === d.id), decided = d.id === "decided";
+  return `<div class="group"><div class="group-h"><h2>${esc(d.title)}</h2>
+    <span class="n">${g.length}</span><span class="hint">${esc(d.hint)}</span></div>
+    ${decided ? `<div class="rows">${g.map(row).join("")}</div>` : `<div class="cards">${g.map(card).join("")}</div>`}</div>`;
 }).join("");
 
 function applyFilter() {
@@ -626,7 +625,8 @@ function selectItem(id) {
   const det = $("detail"), it = id && byId.get(id);
   if (!it) {
     det.innerHTML = `<div class="empty"><div class="d-head">Overview</div><h2>${items.length} design points</h2>
-      <p>The open questions come first, with a proposal or without one. The decided points are at the bottom.</p>
+      <p>The questions are in three groups by when they are to be answered: what the language rests on, what can wait
+      for a second round, and details of the notation. The decided points are at the bottom.</p>
       <p>Click a card to read it. Hovering shows what it builds on and what needs it.
       Each card is a file in <code>design/decisions/</code>; review comments go there.</p>
       <div class="legend">

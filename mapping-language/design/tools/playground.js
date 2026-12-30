@@ -92,7 +92,7 @@ const PG = (() => {
     if (tok.text === ">>" && has("'~'")) return ["The reifier is mandatory: <code>&lt;&lt; s p o ~ r &gt;&gt;</code>.", "D2"];
     if (tok.text === "{|") return ["An annotation needs an explicit reifier first: <code>~ r {| … |}</code>.", "D2"];
     if (tok.kind === "WORD" && /^(LEFT|RIGHT|FULL|INNER|OUTER|CROSS|NATURAL)$/i.test(tok.text) && !has("NAME"))
-      return ["Only <code>JOIN … ON</code> on equal columns has a syntax. Any other join is written as SQL: <code>SOURCE $$ SELECT … $$</code>.", "Q2"];
+      return ["Only <code>JOIN … ON</code> on equal columns has a syntax. Any other join is written as SQL: <code>SOURCE $$ SELECT … $$</code>.", "Q33"];
     if (has("NAME") && /STRING_LITERAL_SINGLE|INTEGER|DECIMAL|DOUBLE|LONG/.test(tok.kind))
       return has("INTEGER")
         ? ["A text constant is written as in SQL: <code>'text'</code>.", "Q7"]
@@ -223,11 +223,11 @@ const PG = (() => {
       } else if (iri.startsWith(XSD)) {
         const local = iri.slice(XSD.length), zoned = local === "date" || local === "dateTime";
         const keyword = sel && (sel.text === "@lexical" || (zoned && sel.text === "@zoned"));
-        if (sel && !zoned && !keyword) warn(sel, `<code>xsd:${local}</code> takes no selector but <code>@lexical</code>.`, "Q27");
-        else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z" && !keyword) warn(sel, `<code>xsd:${local}</code> needs a time zone (<code>@Z</code>, <code>@+01:00</code>), <code>@zoned</code> or <code>@lexical</code>.`, "Q27");
+        if (sel && !zoned && !keyword) warn(sel, `<code>xsd:${local}</code> takes no selector but <code>@lexical</code>.`, "Q6");
+        else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z" && !keyword) warn(sel, `<code>xsd:${local}</code> needs a time zone (<code>@Z</code>, <code>@+01:00</code>), <code>@zoned</code> or <code>@lexical</code>.`, "Q6");
         const max = zoned && !sel ? 2 : 1;
         if (local === "dateTime" && !sel && n === 1)
-          warn(t, `${name} without a zone has no column in the engine: write <code>@Z</code>, <code>@+01:00</code>, or a second column with the zone.`, "Q27");
+          warn(t, `${name} without a zone has no column in the engine: write <code>@Z</code>, <code>@+01:00</code>, or a second column with the zone.`, "Q6");
         else if (n < 1 || n > max) warn(t, `${name} takes ${max === 2 ? "1 or 2 columns (value, zone)" : "1 column"}, not ${n}.`, "Q6");
       } else if (literalClasses.has(iri)) {
         if (sel) warn(sel, "A declared literal class takes no selector.", "Q22");
