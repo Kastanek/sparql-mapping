@@ -92,7 +92,9 @@ const PG = (() => {
     if (tok.text === ">>" && has("'~'")) return ["The reifier is mandatory: <code>&lt;&lt; s p o ~ r &gt;&gt;</code>.", "Q17"];
     if (tok.text === "{|") return ["An annotation needs an explicit reifier first: <code>~ r {| … |}</code>.", "Q17"];
     if (has("NAME") && /STRING_LITERAL_SINGLE|INTEGER|DECIMAL|DOUBLE|LONG/.test(tok.kind))
-      return ["Arguments are column names only; a constant belongs in the source <code>SELECT</code>.", "Q7"];
+      return has("INTEGER")
+        ? ["A text constant is written as in SQL: <code>'text'</code>.", "Q7"]
+        : ["A name is expected here. A constant may be an argument of a term, e.g. <code>ex:resource(7, id)</code>.", "Q7"];
     if (tok.kind === "LANG_DIR" && /^@(prefix|base)$/i.test(tok.text))
       return ["Use the SPARQL-style <code>PREFIX</code> / <code>BASE</code>, without the final dot.", "Q1"];
     if (tok.kind === "WORD" && (has("IRIREF") || has("PNAME_LN")) && !["a", "true", "false"].includes(tok.text))
