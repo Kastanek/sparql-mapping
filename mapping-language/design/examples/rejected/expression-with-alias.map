@@ -1,0 +1,13 @@
+# Rejected by the loader: an SQL expression with the alias of the source (Q7)
+# Expected: $$ upper(p.name) $$: PostgreSQL does not know p; write the column without the alias, upper(name)
+# The engine reads the table under its own name.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+MAPPING
+TARGET
+    ex:person(p.id) ex:name xsd:string($$ upper(p.name) $$) .
+SOURCE hr.people p

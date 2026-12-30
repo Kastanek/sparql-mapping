@@ -37,7 +37,7 @@ the term made from them, and reports nothing
 | `{n%6}`, a longer or a negative number ([Q4](q04-placeholder-syntax.md)) | the triple stays, the IRI is written unpadded and no query finds it | the same | a load error |
 | `PATTERN`, a value that does not match ([Q4](q04-placeholder-syntax.md)) | the triple stays, its IRI is still no other tuple's, no query finds it | the same | a load error |
 | a character no IRI can hold (a space, `<`) | the triple stays, the value is written as it is, no query can name such an IRI | the same | a load error |
-| a literal class, a value outside its datatype: 1.5 in `xsd:integer` ([Q30](q30-column-types.md)) | the triple stays with a literal that is not valid | the same | a load error ([Q7](q07-constant-arguments.md)) |
+| a literal class, a value outside its datatype: 1.5 in `xsd:integer` ([Q30](q30-column-types.md)), a zone of 90 seconds ([Q6](q06-parametrised-literals.md)) | the triple stays with a literal that is not valid | the same | a load error ([Q7](q07-constant-arguments.md)) |
 
 - The conditions go to the quad mapping. The loader leaves out the one with `IN (SELECT …)` where a
   foreign key ensures the row.

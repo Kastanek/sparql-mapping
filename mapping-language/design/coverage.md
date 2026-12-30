@@ -157,10 +157,10 @@ supervisor can decide them:
   its columns from one table of a join. Check RDF positions, including the
   restriction to IRIs for graphs and predicates.
 - [ ] Pair each validation rule with a valid example and an expected diagnostic.
-  Still without one: a lookup in a `VIEW` (Q4), a repeated IRI in `ENUM` and `IN` over a
-  `VIEW` (Q5), one label over two SQL types (Q8), `\"` in a name and `\'` in a constant
-  (Q16, Q19), a class repeated among alternatives (Q21), `@zoned` over another type (Q6),
-  a literal as a subject, predicate or graph.
+  Still without one: a lookup in a `VIEW` (Q4), `IN` over a `VIEW` (Q5), one label over
+  two SQL types (Q8), `\"` in a name and `\'` in a constant (Q16, Q19), a class repeated
+  among alternatives and an alternative with an optional field only (Q21), `@zoned` over
+  another type (Q6), a literal as a subject, predicate or graph.
   Reserve [invalid syntax examples](examples/invalid/) for parser failures.
 - [ ] Record conclusions in the [decision files](decisions/), update examples
   and coverage, regenerate the index and run the grammar tests before v1.0.

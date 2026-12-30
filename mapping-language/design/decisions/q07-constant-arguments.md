@@ -73,6 +73,13 @@ chembl:compound(id) rdfs:label xsd:string($$ coalesce(pref_name, chembl_id) $$) 
   error in v1 ([rejected](../examples/rejected/expression-in-join.map)): the engine
   evaluates an expression inside the access to one table, and nothing in the document says
   which one. The loader cannot tell either, since it does not parse SQL.
+- It names the columns without an alias or a table, `upper(name)` and not `upper(p.name)`: the
+  engine reads the table under its own name and knows nothing of the alias in `SOURCE`. The loader
+  lets PostgreSQL parse the expression, so this is a load error
+  ([rejected](../examples/rejected/expression-with-alias.map)) and not an error in every query.
+- For one row it has the same value throughout a query. The engine writes it out at each use, in the
+  test for NULL and in the result, so `random()` could pass the test and be NULL in the result;
+  `now()` is fine. The loader cannot see it, so this is up to the author.
 - In the result of a procedure it is a load error
   ([rejected](../examples/rejected/expression-in-result.map)): the engine takes only fields and
   constants there.
@@ -107,3 +114,4 @@ needs it.
 - 2026-12-26 · Proposed after the third review of the PR: the reason for no expression in a join corrected. The engine can take one; the syntax does not name its table.
 - 2026-12-26 · Proposed after the fourth review of the PR: the form of a constant. The engine takes `'1'` and `'1.0'` for two values, so a query lost rows. A number with an exponent is a constant too, as in SQL.
 - 2026-12-30 · Arranged after the fifth review of the PR as two questions, each with its counts. What is proposed has not changed.
+- 2026-12-30 · Proposed after the sixth review of the PR: an expression names its columns without an alias, and has one value per row during a query. The design said neither.

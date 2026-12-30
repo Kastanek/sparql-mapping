@@ -50,6 +50,11 @@ Rules for a `PATTERN`:
   makes the pattern of a number itself, from the width and the type (below), so there would be two;
   the shape of a number is its width.
 - It describes the whole value: `[A-Z]` is one letter, not a value with a capital in it.
+- It is only the middle of the engine's expression, between the beginning and the end of the IRI. So
+  what looks around itself is a load error: `^` and `$` outside `[…]`, `\A`, `\z`, `\Z`, `\G`, `\b`,
+  `\B`, a lookahead and a lookbehind ([rejected](../examples/rejected/pattern-with-anchor.map)).
+  `^[A-Z]+$` matches `HR` when it stands alone, but never in the IRI `ex:dept/HR`, so no query for
+  that IRI would find the row. The author writes `[A-Z]+`, which is the whole value anyway.
 - The engine tests an IRI of a query in Java and the IRIs of rows in PostgreSQL (PCRE2), so the
   expression has to compile in both, otherwise it is a load error
   ([rejected](../examples/rejected/pattern-in-one-dialect.map)). The engine does the test in
@@ -130,3 +135,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-30 · Proposed after the fifth review of the PR: names of parameters differ and each is in the template exactly once; a `PATTERN` holds for the whole value and has to compile in Java and in PCRE2.
 - 2026-12-30 · What happens to a value without an IRI, and whether the engine should solve it, moved to Q34, after the fifth review of the PR.
 - 2026-12-30 · Proposed: no `PATTERN` on an integer without a lookup; the item did not say what it would do. In the converted production all 15 classes with one have a lookup.
+- 2026-12-30 · Proposed after the sixth review of the PR: no anchors and lookarounds in a `PATTERN`. Tried on the engine: a class with `^[A-Z]+$` did not match its own IRIs.

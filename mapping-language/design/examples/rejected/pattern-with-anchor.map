@@ -1,0 +1,7 @@
+# Rejected by the loader: a PATTERN with an anchor (Q4)
+# Expected: PATTERN of ex:dept(code): ^ does not belong there, the pattern always stands for the whole value
+# The engine puts it after the beginning of the IRI, where ^ never matches, so no query would find ex:dept/HR.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:dept(code varchar PATTERN "^[A-Z]+$")  ex:dept/{code}

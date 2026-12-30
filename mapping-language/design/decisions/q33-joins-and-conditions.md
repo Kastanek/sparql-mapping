@@ -60,6 +60,19 @@ From what the engine can do:
   `p.a != 1 OR p.a IS NULL`); v1 does not split it
   ([rejected](../examples/rejected/join-or-across-tables.map)).
 
+### Columns in a condition
+
+Two columns compared in `WHERE` have the same SQL type, as in a join; otherwise a load error
+([rejected](../examples/rejected/condition-of-different-types.map)). With `old_id = new_id` over an
+`int4` and an `int8`, a query that asks for 1 in both gives the engine `'1'::int4 = '1'::int8`. For
+the engine these are two different constants, so it takes the condition for a contradiction, and the
+row would silently disappear. The author writes an expression, `$$ old_id = new_id $$`.
+
+A column compared with itself, `boss = boss`, is a load error
+([rejected](../examples/rejected/column-equals-itself.map)). SQL leaves out the rows with NULL, but
+the engine takes the comparison for always true (`Condition.addAreEqual`) and keeps them. The
+author writes `boss IS NOT NULL`.
+
 ### Constants in a condition
 
 A constant in `WHERE` has the type of the column it is compared with. For `int2`, `int4`,
@@ -69,11 +82,6 @@ A constant in `WHERE` has the type of the column it is compared with. For `int2`
 be an `xsd:decimal` (`1.0`) as well as an `xsd:integer` (`1`), so no form is right for both:
 with `WHERE price = 1` a query for `1.0` would give `price = '1' AND price = '1.0'`, which the
 engine takes for a contradiction, and the row would silently disappear.
-
-A column compared with itself, `boss = boss`, is a load error
-([rejected](../examples/rejected/column-equals-itself.map)). SQL leaves out the rows with NULL, but
-the engine takes the comparison for always true (`Condition.addAreEqual`) and keeps them. The
-author writes `boss IS NOT NULL`.
 
 ### Expressions in a condition
 
@@ -88,7 +96,8 @@ It may stand wherever a comparison may, `kind = 'A' AND $$ born <= date '2000-01
 - The expression has to be `bool`
   ([rejected](../examples/rejected/condition-expression-not-boolean.map)) and the source one table
   or view ([rejected](../examples/rejected/condition-expression-in-join.map)), as for an
-  expression in a term ([Q7](q07-constant-arguments.md)).
+  expression in a term. How it names its columns, and that its value does not change during a
+  query, is in [Q7](q07-constant-arguments.md) for both.
 
 Tried on the engine's `next` (`4e6e749f`) with the condition of `Concept.java`: 8 queries gave the
 same rows for the expression, for `SOURCE $$ … $$` and for a `VIEW` with its key. A query for the
@@ -118,3 +127,4 @@ Until 2026-12-30 a part of [Q2](q02-sources.md).
 - 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine.
 - 2026-12-29 · I asked how the engine handles `LIKE` and how the language does. Proposed after trying it on `next`: an SQL expression in `WHERE`.
 - 2026-12-30 · Proposed after the fifth review of the PR: the words of SQL's other joins are no aliases (`LEFT JOIN` was read as an inner join), no comparison of a column with itself. Made an item of its own.
+- 2026-12-30 · Proposed after the sixth review of the PR: two columns compared in `WHERE` have the same type. Tried on the engine's `Condition`: over `int4` and `int8` it took a true condition for a contradiction.

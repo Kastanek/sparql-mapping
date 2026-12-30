@@ -66,6 +66,9 @@ its own for it.
 | `xsd:date@zoned(d)` | `date@1c` |
 | `xsd:date@lexical(s)` | the universal box, from the string column |
 
+- A fixed zone is at most 14 hours from UTC, with minutes below 60, as in XSD. `@+14:30` and
+  `@+99:99` are a load error ([rejected](../examples/rejected/zone-out-of-range.map)): the engine's
+  class takes any number, but no date in a query can have such a zone.
 - `xsd:dateTime` has the same forms but the plain one. A `timestamptz` stores an instant and no
   zone, so the mapping names one: `@Z`, `@+01:00`, or a column, `xsd:dateTime(t, zone)`.
   `xsd:dateTime(t)` without a zone is a load error
@@ -88,7 +91,10 @@ its own for it.
   result of a procedure takes no expression, so there the SQL function has to return the tag in
   lower case.
 - **Zone.** It is an offset in seconds. A value without a zone holds -2147483648, the engine's
-  number for it.
+  number for it. Any other is a whole number of minutes from -50400 to 50400 (14 hours). The loader
+  does not look at the rows, so this is up to the author: 90 seconds give a literal that is not
+  valid ([Q34](q34-values-without-a-term.md)), and with more than 18 hours the whole query fails
+  when the engine writes the result (`Result.dateToString`).
 - **NULL.** Both columns are required: a NULL zone or tag gives no triple, as any incomplete term
   ([Q13](q13-partial-null.md)), and does not mean "no zone". A column where it does is written
   with `coalesce`, as above (over a join, in the SQL of the source). A string without a tag is no
@@ -138,3 +144,4 @@ than in every other term. Production stores the number as well (the MeSH loader,
 - 2026-12-26 · (Q27) Proposed after the second review of the PR, correcting the previous entries: `@zoned` is not for `timestamptz`.
 - 2026-12-30 · Proposed after the fifth review of the PR: a direction is written with `rdf:dirLangString`, and `xsd:dateTime(t)` without a zone does not exist; the item said both differently than Q27 and the examples.
 - 2026-12-30 · Put together after the fifth review of the PR: every form of a date is here, `@zoned`, `@lexical` and the question of `timestamp` came from Q27, the token `ZONE` from Q15, which is gone. New is only the question of datatypes without a class in the engine. Their entries are marked above.
+- 2026-12-30 · Proposed after the sixth review of the PR: the range of a zone, fixed or from a column. The engine's `DateInZoneClass` took even `+99:99`.
