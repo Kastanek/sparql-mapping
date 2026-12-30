@@ -1,5 +1,5 @@
 /*
- * Mapping language — grammar draft v0.2.
+ * Mapping language — grammar draft v0.1.
  *
  * The single source of the grammar: the Java parser, the design view's railroad diagrams and
  * its playground are all generated from this file. Prose and rationale are in

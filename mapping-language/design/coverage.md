@@ -2,7 +2,7 @@
 
 Checks the design against its inputs: the open points of the Google Doc,
 every construct of `r2r-mapping-example`, and what the production configurations
-use beyond it. Grammar draft v0.2. "Parses" means
+use beyond it. Grammar draft v0.1. "Parses" means
 [`examples/`](examples/) has it and `MappingLanguageGrammarTest` accepts it. What
 the loader then has to check is listed under *Still open*.
 

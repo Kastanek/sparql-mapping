@@ -1,4 +1,4 @@
-# Grammar — draft v0.2
+# Grammar — draft v0.1
 
 The rules live in one place, the ANTLR grammar
 [`MappingLanguage.g4`](../src/main/antlr4/cz/iocb/sparql/mapping/language/grammar/MappingLanguage.g4).
@@ -96,8 +96,8 @@ are keywords only for this reason: no rule uses them ([Q33](decisions/q33-joins-
 
 ## Keywords
 
-Case-insensitive, as TriG's `PREFIX` and `GRAPH`. v0.2 adds the keywords of the
-extensions and sources; all of them but `DISTINCT` and `NULL` may still name columns.
+Case-insensitive, as TriG's `PREFIX` and `GRAPH`. The keywords of the extensions
+and sources, all but `DISTINCT` and `NULL`, may still name columns.
 
 ## Tokens
 
