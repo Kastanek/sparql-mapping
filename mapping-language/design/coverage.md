@@ -12,7 +12,7 @@ the loader then has to check is listed under *Still open*.
 | --- | --- | --- |
 | Ontop-like target + source, optional id | D1 | decided |
 | The source is an SQL `SELECT` | [Q2](decisions/q02-sources.md) | proposal, departs from the Google Doc: tables and joins in a small syntax of our own, any SQL in `$$ … $$`; for the supervisor to approve |
-| Target from TriG 1.2 `block`, no implicit terms | D2, [Q17](decisions/q17-explicit-reifiers.md) | decided; explicit reifiers proposed |
+| Target from TriG 1.2 `block`, no implicit terms | D2, [Q17](decisions/q17-explicit-reifiers.md) | decided; what a reifier gives proposed |
 | `_:id` needs a blank-node class | [Q8](decisions/q08-blank-nodes.md) | proposal; segment numbering and multi-column labels open |
 | Mapped terms `name(columns)`, no braces | D3 | decided |
 | `ex:` in a class name: a prefix or not? | [Q14](decisions/q14-class-names.md) | proposal: an IRI; functions and procedures (Q20, Q21) are IRIs anyway, which supports it |
@@ -115,6 +115,7 @@ grammar and compared with the Java objects.
 | Declarations read back with the same meaning (prefixes, classes, functions, procedures, quads) | 5740 of 5740; `IdsmConfiguration` alone has 337 IRI classes, 2187 quad mappings, 7 procedures and 6 functions |
 | Written differently than in Java | the fixed length of a string class as a `PATTERN`; the condition of `pubchem/Concept.java` as a source in SQL, before `WHERE` took an expression (Q2) |
 | Lost | the subset of constant strings (Q23) |
+| Read back, but fixed | two `dcterms:issued` of `VoidConfiguration`, which `IdsmConfiguration` takes over. `Void.java` puts the start of the service into their SQL, `greatest('<start>'::timestamptz, date)`; a document holds the time of its conversion. `now()` would give the time of the query instead |
 | Column types, join columns and lookup keys, by the SQL schemas of `repos/server/loaders` | the 5 mappings (Q30) and 10 classes (Q4) in the table above would be load errors |
 
 The comparison leaves out the logic of the Java classes. ChEMBL's own columns were not
@@ -144,7 +145,7 @@ class for `timestamp` columns (Q27), and Java for user datatypes (Q22).
 Also for the supervisor, from the review of the PR: the source syntax instead of the Google Doc's
 `SELECT` (Q2), constants and expressions as
 arguments (Q7), the union default graph (Q28), distinct by default or by the author
-(Q29), a default literal class (Q23), engine and service settings left to the deployment
+(Q29), class names as IRIs (Q14), a default literal class (Q23), engine and service settings left to the deployment
 ([Q31](decisions/q31-settings-in-deployment.md)), and three gaps without a proposal:
 
 - **Keys of real tables.** `IdsmConfiguration` tells the optimiser that `molfile` is

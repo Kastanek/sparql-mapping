@@ -1,0 +1,7 @@
+# Rejected by the loader: an ENUM of two parameters (Q5)
+# Expected: class ex:role: ENUM takes one parameter, not 2 (code, unit)
+# An entry gives one value for an IRI.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:role(code varchar, unit varchar)  ENUM { 'dev' -> ex:Developer }

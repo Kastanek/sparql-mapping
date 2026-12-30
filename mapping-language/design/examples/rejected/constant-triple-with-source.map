@@ -1,6 +1,6 @@
 # Rejected by the loader: a triple of constants under a SOURCE (Q29)
-# Expected: ex:staff a ex:Dataset: the triple uses no column of hr.people and would be repeated for every row; write it in a MAPPING without SOURCE
-# DISTINCT does not help: the engine has no columns to remove duplicates over.
+# Expected: ex:staff a ex:Dataset: the triple uses no column of hr.people and would be repeated for every row; if it always holds, write it in a MAPPING without SOURCE; if only when hr.people has a row, take the subject from SQL: TARGET rdfs:Resource@iri(s) a ex:Dataset . SOURCE DISTINCT $$ SELECT 'http://example.org/staff'::varchar AS s WHERE EXISTS (SELECT 1 FROM hr.people) $$
+# DISTINCT alone does not help: the engine has no columns to remove duplicates over.
 
 PREFIX ex: <http://example.org/>
 

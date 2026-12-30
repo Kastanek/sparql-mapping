@@ -60,7 +60,7 @@ classDecl
     : IRI CLASS iri '(' parameter (',' parameter)* ')' classBody
     ;
 
-// new · Q4
+// new · Q4 · each parameter once in the template (loader)
 parameter
     : parameterName sqlType (PATTERN string)?
     ;
@@ -241,7 +241,7 @@ columnList
     : '(' columnName (',' columnName)* ')'
     ;
 
-// new · Q2 · an alias is never a keyword, so it cannot swallow WHERE or the next statement
+// new · Q2 · an alias is never a keyword, so it cannot swallow WHERE, the LEFT of a LEFT JOIN or the next statement
 tableRef
     : sqlName (AS? alias)?
     ;
@@ -350,7 +350,7 @@ object
     | reifiedTriple
     ;
 
-// changed · Q17
+// changed · D2 Q17
 annotation
     : (reifier annotationBlock?)*
     ;
@@ -360,12 +360,12 @@ annotationBlock
     : '{|' predicateObjectList '|}'
     ;
 
-// changed · Q17
+// changed · D2 Q17
 reifier
     : '~' node
     ;
 
-// changed · Q17
+// changed · D2 Q17
 reifiedTriple
     : '<<' (node | reifiedTriple) verb object reifier '>>'
     ;
@@ -397,7 +397,7 @@ mappedTerm
     : iri selector? arguments
     ;
 
-// new · Q6 Q15
+// new · Q6 Q15 · which selector a class takes is in Q6 (loader)
 selector
     : LANG_DIR
     | ZONE
@@ -457,6 +457,7 @@ keyword
     | NULLABLE | VOLATILE | AS | PROCEDURE | FIXED | SPECIALIZED | BY
     | JOIN | ON | WHERE | AND | OR | IS
     | VIEW | KEY | FOREIGN | REFERENCES | MATERIALIZED
+    | LEFT | RIGHT | FULL | INNER | OUTER | CROSS | NATURAL
     ;
 
 // trig
@@ -534,6 +535,15 @@ KEY      options { caseInsensitive = true; } : 'key';
 FOREIGN  options { caseInsensitive = true; } : 'foreign';
 REFERENCES   options { caseInsensitive = true; } : 'references';
 MATERIALIZED options { caseInsensitive = true; } : 'materialized';
+
+// SQL's words for joins the language does not have: tokens only so that none is taken for an alias (Q2).
+LEFT     options { caseInsensitive = true; } : 'left';
+RIGHT    options { caseInsensitive = true; } : 'right';
+FULL     options { caseInsensitive = true; } : 'full';
+INNER    options { caseInsensitive = true; } : 'inner';
+OUTER    options { caseInsensitive = true; } : 'outer';
+CROSS    options { caseInsensitive = true; } : 'cross';
+NATURAL  options { caseInsensitive = true; } : 'natural';
 
 
 // ===== Tokens =====

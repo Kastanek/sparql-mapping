@@ -29,7 +29,7 @@ SOURCE hr.people
 | --- | --- | --- |
 | Leave it to the author silently | nothing to do | wrong counts nobody notices |
 | **`DISTINCT` by the author, a warning by the loader** | the cost is visible; the engine's behaviour as in production | a warning can be ignored |
-| Distinct by default, `ALL` to opt out | always a set; what the R2RML loader does | without a key over the columns the engine deduplicates and keeps joins it could drop |
+| Distinct by default, `ALL` to opt out | no duplicates within one mapping | still no set: a triple from two mappings or two graphs comes twice; without a key over the columns the engine deduplicates and keeps joins it could drop |
 
 ## Proposal
 
@@ -48,22 +48,40 @@ a negated property path leaves out the predicate. With `GRAPH ex:g(dept) { ex:a 
 no column remains, and the triple is returned once per row. The graph's columns do not
 count for the warning for the same reason.
 
-Instead, the author writes a triple of constants in a mapping without `SOURCE`
-([Q26](q26-constant-mappings.md)), one for each graph if the graphs are known. Otherwise a
-`SOURCE DISTINCT $$ … $$` gives the subject or the object as a column, through a class.
+What the author writes instead depends on when the triple holds:
+
+| The triple holds | Written |
+| --- | --- |
+| always, e.g. a description of the dataset | a mapping without `SOURCE` ([Q26](q26-constant-mappings.md)), one for each graph |
+| only when the table has a row, or in graphs known only from the rows | the subject or the object is a column of SQL |
+
+```map
+# ex:staff is a dataset only if there are some people
+MAPPING TARGET rdfs:Resource@iri(s) a ex:Dataset .
+SOURCE DISTINCT $$ SELECT 'http://example.org/staff'::varchar AS s
+                   WHERE EXISTS (SELECT 1 FROM hr.people) $$
+```
 
 ## Why
 
 The production configurations use no distinct mapping, so a default would change their
 plans; a warning makes the choice conscious.
 
+The R2RML loader of Phase 1 does more, as R2RML asks for a set: it marks mappings distinct and
+puts those that may give the same triple into one SQL `UNION` (`QuadSource`), so it removes
+duplicates between mappings as well, except in a query with `FROM` and over tables with
+inheritance. Such a `UNION` hides the tables from the optimiser, and this language is made to keep
+them visible.
+
 ## Still open
 
-Whether distinct should be the default, as RDF semantics suggests. The supervisor's
-call; it needs a measurement on IDSM.
+I keep the explicit `DISTINCT` with a warning. Distinct by default would be closer to RDF, but not
+a set either, and would need a measurement on IDSM first. The supervisor's call.
 
 ## History
 
 - 2026-10-13 · Supervisor's e-mail: a quad mapping can request `distinct`; for a join it applies to each table.
 - 2026-12-26 · Proposed after the review of the PR: warnings, and constant triples under a `SOURCE` rejected.
 - 2026-12-26 · Proposed after the third review of the PR: the error covers every triple with a constant subject and object, and the graph's columns do not count as a key; reading the union repeated both. Phase 1 guards the same case, by giving the terms as columns of a distinct union (`QuadSource.canRegisterDirectly`).
+- 2026-12-30 · Proposed after the fifth review of the PR: distinct by default is not “always a set”, and the R2RML loader does more than that; a constant triple that depends on the rows is told apart from one that always holds.
+- 2026-12-30 · I decided to keep the explicit `DISTINCT` with a warning.

@@ -1,0 +1,14 @@
+# Rejected: an outer join (Q2)
+# Error at: 14:17
+# LEFT must not be taken for the alias of hr.people, or the inner join would silently lose the
+# people without a department. Write an outer join as SQL.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+IRI CLASS ex:dept(code varchar) ex:dept/{code}
+
+MAPPING
+TARGET
+    ex:person(people.id) ex:memberOf ex:dept(d.code) .
+SOURCE hr.people LEFT JOIN hr.depts d ON people.dept = d.code

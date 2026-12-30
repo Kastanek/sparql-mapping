@@ -37,6 +37,10 @@ ex:dept(dept) ex:size  xsd:long(size) ;                 # count(*) is int8
               ex:size2 xsd:int($$ size::int4 $$) .      # narrowed by the author (Q7)
 ```
 
+- The same type does not mean a valid value. `numeric` is the type of `xsd:integer` and of
+  `xsd:decimal`, and neither the loader nor the engine looks at the values: `xsd:integer(price)`
+  over 1.5 loads and gives a literal that is no `xsd:integer`. The author picks the class by what
+  the column holds.
 - Types are compared by the catalog's names: `integer` is `int4`, `int4[]` is `_int4`.
 - A cast or collated column stays NOT NULL when the column is: the loader tells the engine
   (`ExpressionColumn`), which otherwise takes every expression for nullable and adds needless
@@ -96,3 +100,4 @@ where they order by code points already.
 - 2026-12-26 · Proposed after the third review of the PR: the loader sets `COLLATE "C"`. This was an open point that wrongly said the engine checks tables; it does not check a cast column.
 - 2026-12-26 · Proposed after the fourth review of the PR: a cast keeps NOT NULL.
 - 2026-12-29 · I asked whether the language covers all production mappings. Proposed after converting them: a cast of `char(n)`; left open, the rule above still refuses it.
+- 2026-12-30 · Proposed after the fifth review of the PR: equal SQL types do not make a value valid.

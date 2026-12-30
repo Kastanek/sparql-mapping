@@ -33,6 +33,11 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
 | `FUNCTION f MATCHING "…" [CHECK IF [NOT] MATCH]` | `GenericUserIriClass`, `SqlCheck` (default `NEVER`) |
 | `JAVA "C"("arg", …)` | any `UserIriClass` ([Q25](q25-java-references.md)) |
 
+- `ENUM` and `IN` take exactly one parameter
+  ([rejected](../examples/rejected/enum-two-parameters.map),
+  [rejected](../examples/rejected/list-two-parameters.map)): an entry gives one value for an IRI, and
+  the listed column holds whole IRIs. `FUNCTION` and `JAVA` take their parameters in the order
+  written. The names differ in every class, as in a template ([Q4](q04-placeholder-syntax.md)).
 - `ENUM` keeps its entries in the order written, and an IRI may stand in it
   only once ([rejected](../examples/rejected/enum-repeated-iri.map)): the engine keys the
   entries by IRI, so one of the two would be lost.
@@ -49,6 +54,9 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
   as the engine compares constants by their text ([Q7](q07-constant-arguments.md)).
 - `IN` takes a table, not a `VIEW`, and a `varchar` parameter, as the engine's
   class does.
+- `MATCHING` describes the whole IRI. As for a `PATTERN` ([Q4](q04-placeholder-syntax.md)), the
+  expression has to compile in Java and in PCRE2, and the author answers for its meaning the
+  same in both.
 - `FUNCTION s.f` also needs the inverse functions in the database, which the
   engine finds by name: `s.f_inverse` for one column, `s.f_inv1` … `s.f_invN`
   for several (`example.twointiri_inv1`, `_inv2` in `r2r-mapping-example`).
@@ -76,3 +84,4 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 - 2026-12-26 · Proposed after the review of the PR: unique `ENUM` values, no triple for a value outside `ENUM` or `IN`.
 - 2026-12-26 · Proposed after the fourth review of the PR: `ENUM` values compared after conversion, and written in one form.
 - 2026-12-27 · Proposed from my question at Q4: a value outside `ENUM` or `IN` is rather the engine's to leave out; results of procedures, which the condition does not reach, named.
+- 2026-12-30 · Proposed after the fifth review of the PR: one parameter for `ENUM` and `IN`; `MATCHING` holds for the whole IRI and has to compile in Java and in PCRE2.

@@ -1,4 +1,4 @@
-# Rejected by the loader: xsd:dateTime of one column without a zone (Q27)
+# Rejected by the loader: xsd:dateTime of one column without a zone (Q6, Q27)
 # Expected: xsd:dateTime(joined): name the zone, xsd:dateTime@Z(joined), or give its column, xsd:dateTime(joined, zone)
 # timestamptz stores an instant and no zone.
 

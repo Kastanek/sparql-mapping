@@ -140,9 +140,9 @@ VersionSpecifier ::= STRING_LITERAL_QUOTE | STRING_LITERAL_SINGLE_QUOTE
 
 ### [12] sparqlPrefix, [13] sparqlBase
 
-`kept` · TriG · rules `prefixDecl`, `baseDecl`
+`kept` · TriG · rules `prefixDecl`, `baseDecl` · [Q10](decisions/q10-files-and-imports.md)
 
-As in TriG, in any case of letters.
+Written as in TriG, in any case of letters, but holds in the whole file.
 
 ```trig
 sparqlPrefix ::= "PREFIX" PNAME_NS IRIREF
@@ -308,7 +308,7 @@ The label names the segment, so the same label means the same nodes in every fil
 
 ### [33] reifier
 
-`changed` · TriG · rules `reifier` · [Q17](decisions/q17-explicit-reifiers.md)
+`changed` · TriG · rules `reifier` · [D2](decisions/d02-trig-target.md), [Q17](decisions/q17-explicit-reifiers.md)
 
 The node after `~` has to be written.
 
@@ -324,7 +324,7 @@ A bare `~` is a fresh blank node.
 
 ### [34] reifiedTriple
 
-`changed` · TriG · rules `reifiedTriple` · [Q17](decisions/q17-explicit-reifiers.md)
+`changed` · TriG · rules `reifiedTriple` · [D2](decisions/d02-trig-target.md), [Q17](decisions/q17-explicit-reifiers.md)
 
 The reifier has to be written.
 
@@ -380,7 +380,7 @@ ttObject  ::= iri | BlankNode | literal | tripleTerm
 
 ### [40] annotation
 
-`changed` · TriG · rules `annotation` · [Q17](decisions/q17-explicit-reifiers.md)
+`changed` · TriG · rules `annotation` · [D2](decisions/d02-trig-target.md), [Q17](decisions/q17-explicit-reifiers.md)
 
 A block may stand only right after a reifier.
 
@@ -734,7 +734,8 @@ SOURCE hr.people p JOIN hr.depts d ON p.dept = d.code
 ```
 
 Virtuoso has no word for a join: it is an equality in `where`. The engine keeps joins and
-conditions apart, and so does the syntax.
+conditions apart, and so does the syntax. SQL's outer joins are a syntax error; they are written
+as SQL.
 
 ### SQL in $$ … $$
 
@@ -824,7 +825,9 @@ A large mapping is split into files that share their classes.
 IMPORT <classes.map>
 ```
 
-Prefixes stay with their file, as in TriG. Those of the first document are also the endpoint's.
+A prefix holds in its file only, but in the whole of it: in TriG it holds from its line on and may
+be redefined, here two IRIs for one prefix are an error. Those of the first document are also the
+endpoint's.
 
 ## Extensions
 

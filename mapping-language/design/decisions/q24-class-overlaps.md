@@ -33,6 +33,7 @@ classes that are not declared and warns when they may share an IRI, naming both:
 | --- | --- |
 | template | its text, where a placeholder stands for a run of characters: digits and `-` for an integer, any for a string or a looked-up text |
 | string with a `PATTERN` of one character class (`[^/]*`, `[A-Z]{2,4}`), in a lookup too | a run of the characters of that class; any other `PATTERN` counts as any text |
+| string before another placeholder | any text, whatever its `PATTERN`: it is written escaped, so it may hold `%` and digits the `PATTERN` does not allow ([Q3](q03-template-iri-class.md)) |
 | `ENUM` | its IRIs, one by one, by the pattern of the other class |
 | `IN`, `FUNCTION … MATCHING`, `JAVA` | not checked, except with an `ENUM` where the class has a pattern; the documentation of the loader says so |
 
@@ -61,6 +62,9 @@ the code (`repos/server/config`, counted by a script):
 | the text before the first and after the last placeholder | 25, most of them `CHEMBL{id}` with each of those |
 | **as above, with the characters a placeholder may hold** | 2: `molmedb:substance` and `molmedb:obsoleted_substance`, `pubchem:gene` and `pubchem:gene_symbol` |
 
+Production has no template with two placeholders, so counting a string before another one as any
+text adds no warning there.
+
 The last one is a short loop over the two templates. An exact answer, the intersection of the
 automata of the regular expressions, would need a library, which a warning is not worth.
 
@@ -70,3 +74,4 @@ automata of the regular expressions, would need a library, which a warning is no
 - 2026-12-26 · Proposed after checking the engine: overlaps applied once all classes are declared.
 - 2026-12-26 · Proposed after the third review of the PR: a warning for undeclared overlaps, by automata.
 - 2026-12-26 · Proposed after the fourth review of the PR: no automata. Comparing only the beginnings was the first idea; tried on production's templates it gave 164 warnings, so the characters of the placeholders are compared too.
+- 2026-12-30 · Proposed after the fifth review of the PR: a string before another placeholder counts as any text. By its `PATTERN` the escaped values were left out, and an overlap could be missed.

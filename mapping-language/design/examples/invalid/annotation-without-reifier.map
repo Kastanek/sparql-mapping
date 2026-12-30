@@ -1,4 +1,4 @@
-# Rejected: annotation without a reifier (Q17)
+# Rejected: annotation without a reifier (D2)
 # Error at: 11:40
 # The reifier would be a fresh blank node; write ~ _:r(id) before it.
 

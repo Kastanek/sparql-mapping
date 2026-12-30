@@ -1,0 +1,12 @@
+# Rejected by the loader: an alternative of a result with no field (Q21)
+# Expected: result of ex:search: the alternative ex:special(1) has no field of the row, so it would be there in every row
+# A row says which alternative it holds by the fields that are not NULL.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:item(id int4)     ex:item/{id}
+IRI CLASS ex:special(id int4)  ex:special/{id}
+
+PROCEDURE ex:search(ex:query ex:item)
+RETURNS ex:item(item) | ex:special(1)
+AS app.search

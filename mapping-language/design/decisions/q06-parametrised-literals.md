@@ -22,7 +22,7 @@ origin: google-doc, proposal
 | Written | Engine class |
 | --- | --- |
 | `rdf:langString@en(v)` | `LangStringWithTagClass.get("en")` |
-| `rdf:langString@en--ltr(v)` | `DirLangStringWithTagClass` |
+| `rdf:dirLangString@en--ltr(v)` | `DirLangStringWithTagClass` |
 | `rdf:langString(v, tag)` | `LangStringClass`, the tag in lower case (below) |
 | `rdf:dirLangString@ltr(v, tag)`, `rdf:dirLangString@rtl(v, tag)` | `rdfLtrLangString`, `rdfRtlLangString` (`DirLangStringClass`) |
 | `xsd:date(d)` | no zone ([Q27](q27-special-class-names.md)) |
@@ -30,13 +30,17 @@ origin: google-doc, proposal
 | `xsd:date(d, zone)` | `date@2c` |
 | `xsd:date@zoned(d)` | `date@1c` ([Q27](q27-special-class-names.md)) |
 
-The same for `xsd:dateTime`.
+`xsd:dateTime` has the same forms but the plain one: `xsd:dateTime(t)`, without a zone, is a load
+error, as the engine has no column for it ([Q27](q27-special-class-names.md),
+[rejected](../examples/rejected/datetime-without-zone.map)).
 
 The engine has a class per direction and none that reads it from a column, so
 `rdf:dirLangString` always names it
 ([rejected](../examples/rejected/direction-missing.map)). Rows of both directions
 take two mappings, each with its `WHERE`. After `rdf:langString` a selector is
-always a language tag, `@ltr` too.
+always a language tag, `@ltr` too, and a direction there, `rdf:langString@en--ltr(v)`, is a load
+error ([rejected](../examples/rejected/direction-on-langstring.map)): RDF 1.2 has a datatype of
+its own for it.
 
 ```map
 ex:person(id) schema:description rdf:langString@en(bio) ;
@@ -73,3 +77,4 @@ than in every other term. Production stores the number as well (the MeSH loader,
 - 2026-12-12 · Proposed: aligned with Q27: no selector, no zone.
 - 2026-12-26 · Proposed after the second review of the PR: `rdf:dirLangString@ltr(v, tag)` for a direction with a tag per row.
 - 2026-12-26 · Proposed after the fourth review of the PR: tags from a column in lower case, the number for "no zone", what NULL means. The design did not say any of it.
+- 2026-12-30 · Proposed after the fifth review of the PR: a direction is written with `rdf:dirLangString`, and `xsd:dateTime(t)` without a zone does not exist; the item said both differently than Q27 and the examples.

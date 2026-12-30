@@ -1,0 +1,9 @@
+# Rejected by the loader: one prefix with two IRIs (Q10)
+# Expected: PREFIX ex: is declared as <http://example.org/> (conflicting-prefix.map:5) and as <http://example.com/> (:9)
+# A prefix holds in the whole file, also above its declaration, so it can have one IRI only.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{id}
+
+PREFIX ex: <http://example.com/>

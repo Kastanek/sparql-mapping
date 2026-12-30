@@ -12,7 +12,7 @@ Engine baseline: `repos/sparql` `next` at `4e6e749f`. Paths below are relative t
 | Multi-column template `…/{x}/{y}` | **No built-in class.** Single-column classes extend `SimpleUserIriClass`; the only multi-column one is `GenericUserIriClass`, which needs SQL functions in the database. | Phase 1 maps such templates to `BuiltinClasses.iri` over an expression column, losing the inverse parse. `UserIriClass` is `non-sealed` with public abstract methods, so a `TemplateUserIriClass` can live in this module without touching the engine. |
 | Map / enum / list / generic IRI classes | `MapUserIriClass`, `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` | All have declarative parameters (mapping table + columns, value list, SQL function + regex) — no Java class needed. A Java class reference remains for truly custom classes. |
 | `xsd:date(...)` | Canonical: `date@2c` (`DateCompositeClass`, date + int4), `date@1c` (`DateScalarClass`, `sparql.zoneddate`), `date$<zone>` (`DateInZoneClass.get(zone)`, date only); plus the base class `genDate` (date, zone, lexical form) keeping non-canonical lexical forms | Arity + `@` disambiguate: `xsd:date(d)` no zone, `xsd:date(d, z)` composite, `xsd:date@Z(d)` fixed zone, `xsd:date@zoned(d)` scalar, `xsd:date@lexical(s)` built in the universal box from a string ([Q27](decisions/q27-special-class-names.md)). Same for `xsd:dateTime`, except that `DateTimeInZoneClass` takes `timestamptz` only and there is no `timestamp` type, so `xsd:dateTime(t)` without a zone has no column. |
-| `rdf:lang@en(v)` / `rdf:lang(v, t)` | `LangStringWithTagClass.get("en")` / `LangStringClass` | RDF 1.2 adds `DirLangStringWithTagClass.get(direction, tag)`; `…@en--ltr(v)` would reuse TriG 1.2's `LANG_DIR` token. |
+| `rdf:lang@en(v)` / `rdf:lang(v, t)` | `LangStringWithTagClass.get("en")` / `LangStringClass` | RDF 1.2 adds `DirLangStringWithTagClass.get(direction, tag)`; `rdf:dirLangString@en--ltr(v)` reuses TriG 1.2's `LANG_DIR` token ([Q6](decisions/q06-parametrised-literals.md)). |
 | Other literals | `BuiltinClasses.xsd*` (canonical) and `gen*` (base, any lexical form) | A literal that keeps its lexical form, which Phase 1 needs for R2RML datatype overrides, is `xsd:date@lexical(s)`, built in the universal box ([Q27](decisions/q27-special-class-names.md)). |
 | Names of classes | `ResourceClass.getResourceName()`: `int`, `string`, `lang-en`, `date$3600`, `iblanknode-…` | The engine does **not** name built-ins `xsd:date` etc., so the language keeps its own name → class / selector table. |
 | `_:b` in a target | `ConstantBlankNodeMapping` | Row-dependent blank nodes: `IntBlankNodeInSegmentClass(segment)` over `int4` / `StrBlankNodeInSegmentClass(segment)` over `varchar`, segment allocated by the loader, non-negative (the engine's own blank nodes use negative segments) ([Q8](decisions/q08-blank-nodes.md)). |
@@ -67,9 +67,11 @@ Kept: `tripleTerm` (`<<( s p o )>>`) and reification with an explicit reifier
 
 All-NULL columns of a term encode unbound; the engine tolerates some NULL columns
 of an IRI (supervisor's e-mail). It tells whether a term is there from one
-column (`VariableBinding.getNullWitness`), but first requires every nullable column
-of a matched term to be NOT NULL (`PathTranslateVisitor.addPresenceConditions`), so a
-partially NULL term gives no triple, as in R2RML. The loader adds the condition only
+column (`VariableBinding.getNullWitness`), but first requires every nullable determining
+column of a matched term to be NOT NULL (`PathTranslateVisitor.addPresenceConditions`), so a
+partially NULL term gives no triple, as in R2RML. A column is determining unless its class says
+otherwise (`ResourceClass.isOptionalColumn`, false by default); NULL in an optional column is a
+part of the value. The loader adds the condition only
 for graphs and predicates, which the engine does not always match
 ([Q13](decisions/q13-partial-null.md)).
 
@@ -89,7 +91,9 @@ reported. Checked by queries on `4e6e749f`:
 | `IntegerUserIriClass`, length 3 | `-5` | `…/0-5` | finds nothing |
 | `IntegerUserIriClass`, length 0 | `-5` | `…/-5` | finds nothing: the engine's own pattern has no negative numbers |
 
-A procedure returning these values gives the same terms. For mappings the loader makes up for it, by
+A procedure returning these values gives the same terms. The engine takes its result for always
+bound (`SqlProcedureCall`), so for an unbound one even `BOUND(?v)` is true
+([Q21](decisions/q21-procedures.md)). For mappings the loader makes up for it, by
 conditions and by a subclass ([Q4](decisions/q04-placeholder-syntax.md),
 [Q5](decisions/q05-other-iri-classes.md)); the R2RML loader already passes a pattern with
 negative numbers for the last row (`IriClassPicker`). Whether the engine should do it instead is

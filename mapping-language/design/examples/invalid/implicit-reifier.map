@@ -1,4 +1,4 @@
-# Rejected: reified triple without a reifier (Q17)
+# Rejected: reified triple without a reifier (D2)
 # Error at: 13:56
 # Without ~ r the reifier would be a fresh blank node.
 

@@ -30,8 +30,22 @@ without a `SOURCE` is a load error
 into the source, `SOURCE $$ SELECT now() AS t $$`
 ([rejected](../examples/rejected/expression-without-source.map)).
 
-A triple of constants only belongs here also when it describes the rows of some
-table: a triple with a constant subject and object under a `SOURCE` is a load error ([Q29](q29-duplicate-triples.md)).
+A constant has to be a value of its class. Where the class keeps its values in a table, the
+loader would add a condition to the mapping ([Q4](q04-placeholder-syntax.md),
+[Q5](q05-other-iri-classes.md)), but without a `SOURCE` the engine has no table to put it on:
+
+| Class of the constant | Loader |
+| --- | --- |
+| a lookup, `{id->t(a,b)}` | a load error ([rejected](../examples/rejected/lookup-constant-without-source.map)); the author writes the IRI itself |
+| `IN t(c)` | the same ([rejected](../examples/rejected/list-constant-without-source.map)) |
+| `ENUM` | the loader looks among the entries itself; a value that is not there is a load error ([rejected](../examples/rejected/enum-constant-not-listed.map)) |
+
+Tried on `4e6e749f`: a constant that the table of a lookup does not have gives a solution with the
+object unbound.
+
+A triple of constants that always holds belongs here, also when it describes some table. Under a
+`SOURCE` a triple with a constant subject and object is a load error; one that holds only when the
+table has a row takes its subject or object from SQL ([Q29](q29-duplicate-triples.md)).
 
 ## Why
 
@@ -44,3 +58,4 @@ table, used by `r2r-mapping-example` and by dataset descriptions in production.
 - 2026-12-26 · Proposed after the review of the PR: a constant triple under a `SOURCE` is an error (Q29).
 - 2026-12-26 · Proposed after the third review of the PR: “no column” instead of “no mapped term”, as the grammar says.
 - 2026-12-26 · Proposed after the fourth review of the PR: no expression without a `SOURCE`, which no rule excluded.
+- 2026-12-30 · Proposed after the fifth review of the PR: no constant of a class with a lookup or `IN` without a `SOURCE`, an `ENUM` is checked by the loader; which constant triples belong here and which need SQL.

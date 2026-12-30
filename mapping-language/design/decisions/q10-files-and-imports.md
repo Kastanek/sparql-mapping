@@ -26,12 +26,44 @@ IMPORT <classes.map>
 MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people
 ```
 
-- `IMPORT` is relative to the importing file; prefixes stay per file, as in TriG.
-- Classes, blank-node labels and names of views ([Q2](q02-sources.md)) are shared by all files.
+**Files**
+
+- `IMPORT` is relative to the importing file, whatever its `BASE` is.
+- It takes a file or a resource of the classpath, never `http:`
+  ([rejected](../examples/rejected/import-over-http.map)). A document runs its SQL and loads its Java
+  classes with the rights of the deployment, so it has to be trusted as the Java configurations
+  are today.
 - A file is read once, so cycles are harmless.
-- One class IRI, one declaration, compared after prefix expansion
-  ([rejected](../examples/rejected/duplicate-class.map)).
 - Merging configurations stays in the deployment ([Q31](q31-settings-in-deployment.md)).
+
+**Prefixes**
+
+- `PREFIX` and `BASE` hold in the whole file, also above the line where they stand, and in no
+  other file: statements have no order ([Q1](q01-document-structure.md)).
+- One prefix with two IRIs in one file is an error
+  ([rejected](../examples/rejected/conflicting-prefix.map)), and so are two different `BASE`s. The same
+  line twice is harmless.
+- In TriG a prefix holds from its line on and may be redefined. A file that declares each prefix
+  once, at the top, means the same in both.
+
+**Names**
+
+- Classes, functions, procedures, views ([Q2](q02-sources.md)) and blank-node labels
+  ([Q8](q08-blank-nodes.md)) are shared by all files.
+- A name declared twice is an error, for every kind of declaration and also when both say the
+  same. IRIs are compared after prefix expansion.
+
+| Names of one kind | Declared twice, the engine |
+| --- | --- |
+| `IRI CLASS`, `LITERAL CLASS`, `DATATYPE` together, as a term uses them alike ([rejected](../examples/rejected/duplicate-class.map)) | refuses two different IRI classes and two different datatypes, and does not see the other pairs |
+| `FUNCTION`; `PROCEDURE` ([rejected](../examples/rejected/duplicate-function.map)) | keeps the last one and says nothing |
+| `VIEW` | refuses two different ones |
+| the id of a `MAPPING` | does not see it |
+
+- A built-in name cannot be declared ([rejected](../examples/rejected/redeclared-builtin.map)): the
+  datatypes the engine has a class for, `rdf:langString`, `rdf:PlainLiteral`, `rdfs:Resource`
+  ([Q27](q27-special-class-names.md)). A `FUNCTION xsd:int(…)` would never be called, as the engine
+  reads the call as a cast.
 
 ## Why
 
@@ -45,3 +77,4 @@ definitions, so together they form one document, in which a class is declared on
 - 2026-12-12 · I asked about import cycles, one class declared under two prefixes, and `addService` of two configurations.
 - 2026-12-12 · Proposed: a cycle is harmless (each file is read once), a duplicate class is an error, `addService` stays in the deployment (D6, now Q31).
 - 2026-12-26 · Proposed after the fourth review of the PR: the reason against `addService` corrected (it takes the classes and overlaps over), names of views shared by all files.
+- 2026-12-30 · Proposed after the fifth review of the PR: where `PREFIX` and `BASE` hold, conflicting prefixes, names declared twice for every kind of declaration, built-in names, no import over `http:`. The item said “prefixes stay per file, as in TriG”, which left open whether their order matters.

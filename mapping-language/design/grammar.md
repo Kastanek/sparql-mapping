@@ -65,7 +65,8 @@ what is missing is listed in [coverage](coverage.md#still-open).
 ## Target
 
 TriG 1.2 from `block` down. `[ … ]`, `( … )`, `[]` and implicit reifiers are gone;
-`node` stands wherever TriG has an IRI or a blank node.
+`node` stands wherever TriG has an IRI or a blank node. Which triples a written reifier gives is in
+[Q17](decisions/q17-explicit-reifiers.md).
 
 The grammar lets any `node` stand anywhere; its class decides, checked by the
 loader:
@@ -90,7 +91,8 @@ and the loader casts a column where no value is lost
 Keywords are tokens of their own, so `columnName` lists them: a column may be
 called `source`, `class` or `a`. Only `true`, `false`, `null` and `distinct` have to be
 quoted, as in SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
-`JOIN` or the keyword of the next statement.
+`JOIN` or the keyword of the next statement. The words of SQL's other joins (`LEFT`, `OUTER`, …)
+are keywords only for this reason: no rule uses them ([Q2](decisions/q02-sources.md)).
 
 ## Keywords
 
@@ -123,7 +125,7 @@ two, so `ex:g{<a><b><c>}` stays a graph and is not read as a template
 | `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
 | `rdfs:Resource@iri(c)` | `BuiltinClasses.iri` (Q27) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
-| `rdf:dirLangString@ltr(v, tag)` | `DirLangStringClass` ([Q6](decisions/q06-parametrised-literals.md)) |
+| `rdf:dirLangString@en--ltr(v)`, `rdf:dirLangString@ltr(v, tag)` | `DirLangStringWithTagClass`, `DirLangStringClass` ([Q6](decisions/q06-parametrised-literals.md)) |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
 | `{x} … CHECK IF MATCH` | `GenericUserIriClass.SqlCheck` |
 | `JAVA "C"("arg")` | `C(name, types, "arg")`, or with the configuration in front ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |

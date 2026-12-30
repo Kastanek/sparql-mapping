@@ -32,6 +32,7 @@ IRI CLASS ex:bad2(p int4, q int4)            ex:code/{p}0{q}             # rejec
 
 | Rule | Because |
 | --- | --- |
+| Every parameter stands in the template exactly once ([Q4](q04-placeholder-syntax.md)) | one left out would give two tuples the same IRI |
 | Some text separates every two placeholders | otherwise there is no boundary; an exact width is none, since a value that does not fit it is written longer ([Q4](q04-placeholder-syntax.md)) |
 | The text after a number does not start with a digit | a digit there could belong to the number: `{p}0{q}` gives `10101` for (1, 101) and (101, 1) |
 | The text between a `varchar` and the next placeholder does not start with `%` ([rejected](../examples/rejected/percent-after-string.map)) | it could belong to an escaped value (below): `{p}%25{q}` gives `a%25%25b` for (`a%`, `b`) and (`a`, `%25b`) |
@@ -92,3 +93,4 @@ classes. The supervisor's call.
 - 2026-12-26 · Proposed after the review of the PR: a separator between every two placeholders (an exact width is no longer enough), no digit after a number, defaults for the last and the other `varchar` parts, escaping instead of filtering.
 - 2026-12-26 · Proposed after the second review of the PR: no `%` after an escaped string (it could collide), escaped values and negative numbers are members and parse back, and the promises on which the rest depends are listed.
 - 2026-12-26 · Proposed after the third review of the PR, correcting the previous entries: strings with a `PATTERN` and looked-up texts are escaped too. Trusting the `PATTERN` let two rows share an IRI.
+- 2026-12-30 · Proposed after the fifth review of the PR: every parameter exactly once in the template.

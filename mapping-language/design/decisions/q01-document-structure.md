@@ -19,7 +19,8 @@ origin: google-doc, proposal
 ## Proposal
 
 A document is a sequence of statements in any order; each starts with a
-keyword, so none needs a terminator.
+keyword, so none needs a terminator. `PREFIX` and `BASE` hold in the whole file, wherever they
+stand ([Q10](q10-files-and-imports.md)).
 
 ```map
 PREFIX ex: <http://example.org/>
@@ -38,3 +39,4 @@ together (D5) stays a convention: a classes file the mapping files import.
 - 2026-12-05 · Google Doc, p. 3–4: left open: sections, as Ontop's `[PrefixDeclaration]`, or directives (`prefix ex: …`), as Virtuoso's statements.
 - 2026-12-05 · Proposed: directives, continuing TriG's `PREFIX`; keeping classes together (D5) as a convention.
 - 2026-12-06 · Proposed: the statements and their keywords in grammar v0.1 (Q18).
+- 2026-12-30 · Proposed after the fifth review of the PR: “in any order” holds for `PREFIX` and `BASE` too; the rules are in Q10.

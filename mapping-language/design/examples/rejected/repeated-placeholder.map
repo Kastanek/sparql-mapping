@@ -1,0 +1,7 @@
+# Rejected by the loader: a parameter twice in one template (Q4)
+# Expected: template of ex:pair: {a} stands in it twice; every parameter stands in the template exactly once
+# …/1/2 would match the text of the template, but no value of a gives it.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:pair(a int4)  ex:pair/{a}/{a}

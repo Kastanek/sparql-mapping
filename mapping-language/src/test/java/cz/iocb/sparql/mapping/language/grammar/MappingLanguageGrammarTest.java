@@ -233,6 +233,21 @@ class MappingLanguageGrammarTest
 
 
     @Test
+    void sqlJoinWordsAreNoAliasesButMayNameColumns()
+    {
+        for(String word : List.of("LEFT", "right", "FULL", "inner", "OUTER", "cross", "NATURAL"))
+        {
+            String mapping = "PREFIX ex: <http://example.org/>\nMAPPING TARGET ex:p(id) a ex:P .\n";
+
+            assertTrue(syntaxErrors(mapping + "SOURCE hr.people " + word + " JOIN hr.depts d ON people.dept = d.code")
+                    .get(0).startsWith("3:17 "), word + " must not be taken for an alias");
+            assertFalse(syntaxErrors(mapping + "SOURCE hr.people AS " + word).isEmpty(), "AS " + word);
+            assertEquals(List.of(), syntaxErrors(mapping + "SOURCE hr.people WHERE " + word + " = 1"));
+        }
+    }
+
+
+    @Test
     void largeGraphDoesNotOverflowTheStack()
     {
         StringBuilder text = new StringBuilder("PREFIX ex: <http://example.org/>\nMAPPING TARGET GRAPH ex:g {\n");

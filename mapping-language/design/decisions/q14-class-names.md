@@ -30,7 +30,13 @@ Functions and procedures are IRIs anyway ([Q20](q20-functions.md),
 [Q21](q21-procedures.md)); one naming rule for all, and two files cannot
 mean different classes by one name.
 
+## Still open
+
+This reverses a note of the Google Doc, by which `ex:` and `xsd:` in the name of a class have
+nothing to do with the prefixes of IRIs. The supervisor's to approve.
+
 ## History
 
 - 2026-12-05 · Google Doc, p. 1–2: class names may contain a colon, as the engine's resource classes do, but `ex:` and `xsd:` “have nothing to do with IRI prefixes (so is it not a bit confusing?)”.
 - 2026-12-06 · Proposed: make them IRIs resolved by `PREFIX`.
+- 2026-12-30 · Proposed after the fifth review of the PR: marked as a departure from the Google Doc, which waits for the supervisor.

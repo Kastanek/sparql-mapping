@@ -52,7 +52,12 @@ AS pubchem.bioassay
 | `class` | the SQL function returns the value (`setof integer`), not a row; one unnamed result of a one-column class |
 | `class(field, …)` | fields of the result row |
 | `ontology:resource(7, chebi)` | a constant among the fields ([Q7](q07-constant-arguments.md)) |
-| `a(x) \| b(y)` | one of several classes, each class once |
+| `a(x) \| b(y)` | one of several classes, each class once, each with at least one field ([rejected](../examples/rejected/alternative-without-field.map)) |
+
+The fields say which alternative a row holds: the one whose fields are not NULL. So an
+alternative of constants alone would be there in every row, and the SQL function fills the
+fields of at most one alternative; of two the engine takes one and says nothing. A row may fill
+none: that result is then empty, the other results of the row stay.
 
 Parameters keep the SQL function's argument order, all of them listed: the
 loader calls the SQL function with one argument per parameter. `FIXED` may
@@ -85,6 +90,10 @@ term", here over the result row; the same reading for mappings and results.
   result unbound, one outside `IN` gives an IRI no query can ask for. The loader can add a
   condition to a mapping, not to a result, so the SQL function must not return such a value,
   unless the engine leaves it out itself ([Q4](q04-placeholder-syntax.md)).
+- An empty result. The engine returns the variable unbound, but takes the result of a procedure
+  for always bound (`canBeNull` is false in `SqlProcedureCall`). Tried on `4e6e749f`: `BOUND(?r)` is
+  true, `COUNT(?r)` counts the row, and `COALESCE(?r, …)` gives no value. Either the engine learns
+  that a result may be empty, or the language forbids it. The supervisor's call.
 
 ## History
 
@@ -94,3 +103,4 @@ term", here over the result row; the same reading for mappings and results.
 - 2026-12-26 · Proposed after the second review of the PR: `"1.0"` as the decimal default; the engine's class does not accept `"1"`.
 - 2026-12-26 · Proposed after the fourth review of the PR, correcting the previous step: the engine converts a default (its test `nonCanonicalDefault`), so any form it converts is allowed. The old rule refused `"1"^^xsd:decimal` of `r2r-mapping-example`. `VOLATILE` explained, and removed from the SACHEM example, whose function is immutable.
 - 2026-12-27 · Proposed from my question at Q4: result values without an IRI named as open; tried with a lookup, an `ENUM` and an `IN` class.
+- 2026-12-30 · Proposed after the fifth review of the PR: each alternative has a field, a row fills at most one of them, and an empty result is allowed. Tried on the engine: it takes an empty result for bound, left open.

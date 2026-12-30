@@ -47,6 +47,9 @@ engine takes no table without its schema, and the loader does not search the `se
 ([rejected](../examples/rejected/table-without-schema.map)). A view is declared once
 and known in all files ([Q10](q10-files-and-imports.md)).
 
+A table without an alias is qualified by its own name, as in SQL: a column of `hr.people` is
+`people.id`. Two tables of one name in a join need an alias.
+
 What the loader declares for SQL (`VirtualTableDefinition`):
 
 | Written | Declared |
@@ -92,8 +95,17 @@ same rows for the expression, for `SOURCE $$ … $$` and for a `VIEW` with its k
 label and the condition of one row read the table once with the expression, and joined the view
 with the table in the other two.
 
+A column compared with itself, `boss = boss`, is a load error
+([rejected](../examples/rejected/column-equals-itself.map)). SQL leaves out the rows with NULL, but
+the engine takes the comparison for always true (`Condition.addAreEqual`) and keeps them. The
+author writes `boss IS NOT NULL`.
+
 Rules for joins, from what the engine can do:
 
+- Only `JOIN … ON`, the inner join. The words of SQL's other joins (`LEFT`, `RIGHT`, `FULL`, `INNER`,
+  `OUTER`, `CROSS`, `NATURAL`) are no aliases, so `hr.people LEFT JOIN hr.depts` is a syntax error
+  ([invalid](../examples/invalid/left-join.map)) and not an inner join with a table called
+  `left`. An outer join is written as SQL.
 - No `DISTINCT` with a join: the engine removes duplicates per table only
   ([Q29](q29-duplicate-triples.md), [invalid](../examples/invalid/distinct-join.map)). So
   that it is not read as the name of a table, a table called `distinct` is quoted, as in SQL.
@@ -156,3 +168,4 @@ Rules for joins, from what the engine can do:
 - 2026-12-26 · Proposed after the fourth review of the PR: how a constant of `WHERE` is given to the engine; a name without a schema is a view.
 - 2026-12-26 · I asked whether parsed SQL would have the same limits. Added to *Why*: it would, only hidden.
 - 2026-12-29 · I asked how the engine handles `LIKE` and how the language does. Proposed after trying it on `next`: an SQL expression in `WHERE`.
+- 2026-12-30 · Proposed after the fifth review of the PR: the words of SQL's other joins are no aliases (`LEFT JOIN` was read as an inner join), a table without an alias is qualified by its own name, no comparison of a column with itself.

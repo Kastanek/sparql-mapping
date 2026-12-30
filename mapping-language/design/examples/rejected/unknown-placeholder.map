@@ -1,0 +1,7 @@
+# Rejected by the loader: a placeholder that is no parameter (Q4)
+# Expected: template of ex:person: {ssn} is no parameter of the class, which has id
+# A placeholder names a parameter of its class, not a column of a table.
+
+PREFIX ex: <http://example.org/>
+
+IRI CLASS ex:person(id int4)  ex:person/{ssn}

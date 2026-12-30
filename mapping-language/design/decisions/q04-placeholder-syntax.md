@@ -32,6 +32,26 @@ IRI CLASS ex:person(id int4)                         ex:person/{id%6}
 IRI CLASS ex:dept(code varchar PATTERN "[A-Z]{2,4}") ex:dept/{code}
 ```
 
+Rules for the parameters of a template:
+
+| Rule | Because |
+| --- | --- |
+| The names of the parameters differ, compared as in SQL ([rejected](../examples/rejected/repeated-parameter.map)) | a placeholder finds its parameter by the name |
+| A placeholder names a parameter of the class ([rejected](../examples/rejected/unknown-placeholder.map)) | it is no column of a table |
+| Every parameter is in the template ([rejected](../examples/rejected/unused-parameter.map)) | without `{unit}`, (5, `a`) and (5, `b`) give one IRI |
+| and only once ([rejected](../examples/rejected/repeated-placeholder.map)) | `…/{a}/{a}` would have to refuse `…/1/2` when it is parsed back; no input needs it |
+
+Rules for a `PATTERN`:
+
+- It describes the whole value: `[A-Z]` is one letter, not a value with a capital in it.
+- The engine tests an IRI of a query in Java and the IRIs of rows in PostgreSQL (PCRE2), so the
+  expression has to compile in both, otherwise it is a load error
+  ([rejected](../examples/rejected/pattern-in-one-dialect.map)). The engine does the test in
+  PostgreSQL when a class is registered (`addIriClass`).
+- That it means the same in both is up to the author. `(?U)\w+` compiles in both, but matches `é`
+  only in Java, so one IRI would be a member in a query and none in a row. The loader does not
+  look for such differences.
+
 Rules for the width, from what the engine does with it:
 
 | Rule | Because |
@@ -116,3 +136,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-26 · Proposed after the fourth review of the PR: quoted names in a lookup, no `<` or `:` in a placeholder (a graph written without spaces was read as a template); the loader, not the engine, checks the minimal width.
 - 2026-12-27 · I asked: is a value missing from the lookup table not rather the engine's to solve than the language's? Proposed from it, after trying the engine's classes: the engine leaves out a value without an IRI and writes misfit numbers whole; the loader's rules stay until then.
 - 2026-12-29 · I asked whether the language covers all production mappings. Found by converting them: 16 of 17 lookups have both keys; error or warning left open.
+- 2026-12-30 · Proposed after the fifth review of the PR: names of parameters differ and each is in the template exactly once; a `PATTERN` holds for the whole value and has to compile in Java and in PCRE2.

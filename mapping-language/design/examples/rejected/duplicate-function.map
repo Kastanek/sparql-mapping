@@ -1,0 +1,9 @@
+# Rejected by the loader: one function declared twice (Q10)
+# Expected: function <http://example.org/score> is declared twice (duplicate-function.map:8 and :9)
+# The engine would keep the last one and say nothing.
+
+PREFIX ex:  <http://example.org/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+FUNCTION ex:score(xsd:int) RETURNS xsd:double AS app.score
+FUNCTION ex:score(xsd:int) RETURNS xsd:double AS app.other_score
