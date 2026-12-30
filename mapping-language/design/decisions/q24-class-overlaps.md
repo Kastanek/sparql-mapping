@@ -2,6 +2,7 @@
 id: Q24
 title: Overlapping IRI classes
 status: leaning
+group: second
 topic: iri
 depends: Q9, D5, Q10
 question: How does a document say that two IRI classes may share IRIs?

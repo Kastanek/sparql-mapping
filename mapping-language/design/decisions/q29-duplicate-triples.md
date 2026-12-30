@@ -2,8 +2,10 @@
 id: Q29
 title: Duplicate triples
 status: leaning
+group: now
+order: 12
 topic: sources
-depends: Q2, Q26
+depends: Q2, Q28
 question: What if several rows give the same triple?
 summary: The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects a triple with a constant subject and object under a `SOURCE`.
 origin: email, proposal
@@ -37,7 +39,7 @@ SOURCE hr.people
 | --- | --- |
 | `DISTINCT` | the engine's distinct flag for each quad mapping; it costs nothing where a key covers the columns |
 | one table or view, no `DISTINCT`, no NOT NULL key within the columns of the subject, predicate and object | a warning naming the triple and the source; a key that needs a column of the graph does not count |
-| a join whose result may repeat a triple | a warning; the author writes `$$ SELECT DISTINCT … $$`, as `DISTINCT` works per table only ([Q2](q02-sources.md)) |
+| a join whose result may repeat a triple | a warning; the author writes `$$ SELECT DISTINCT … $$`, as `DISTINCT` works per table only ([Q33](q33-joins-and-conditions.md)) |
 | a triple whose subject and object hold no column, under a `SOURCE` | an error, whatever its graph and predicate ([rejected](../examples/rejected/constant-triple-with-source.map), [with a graph](../examples/rejected/constant-triple-in-mapped-graph.map)) |
 | the same triple from two mappings, or from two graphs in the union | not detected; it is returned twice |
 

@@ -1,4 +1,4 @@
-# Rejected by the loader: an SQL condition that is no boolean (Q2)
+# Rejected by the loader: an SQL condition that is no boolean (Q33)
 # Expected: WHERE $$ length(name) $$: the expression is int4, a condition has to be bool
 # The loader does not cast it: with ::bool a forgotten comparison would silently hold for every name but the empty one.
 

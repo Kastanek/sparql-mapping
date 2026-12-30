@@ -2,6 +2,8 @@
 id: Q13
 title: Partially NULL terms
 status: leaning
+group: now
+order: 10
 topic: terms
 depends: D3, Q3
 question: What if only some columns of a multi-column term are NULL?
@@ -46,7 +48,7 @@ Without the condition, `GRAPH ex:dept(dept) { … }` with a NULL `dept` would sh
 triple in the default graph though it is in no named graph.
 
 The engine's test relies on nullability, so a column of a `VIEW` wrongly listed in
-`NOT NULL` breaks it ([Q2](q02-sources.md)). A NOT NULL column gets no condition:
+`NOT NULL` breaks it ([Q32](q32-views.md)). A NOT NULL column gets no condition:
 it would only hinder the optimiser.
 
 ## Why

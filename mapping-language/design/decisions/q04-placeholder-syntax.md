@@ -2,8 +2,10 @@
 id: Q4
 title: Template placeholders
 status: leaning
+group: now
+order: 6
 topic: iri
-depends: Q3
+depends: D3, D5
 question: What can a template placeholder express?
 summary: "`{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding."
 origin: google-doc, me, proposal
@@ -79,7 +81,7 @@ membership from this pattern alone, so it admits only numbers of the SQL type, p
 class writes them. `{c%n}` is
 the author's promise that all values fit: the engine then cuts exactly *n*
 characters out of the IRI, which is why it is cheaper
-([Q3](q03-template-iri-class.md) on broken promises).
+([Q34](q34-values-without-a-term.md) on a value that does not).
 
 Rules for a lookup `{c->t(from,to)}`:
 
@@ -88,7 +90,7 @@ Rules for a lookup `{c->t(from,to)}`:
 | `from` and `to` are each a key of `t` and NOT NULL in the catalog | with two rows for one id the engine's subquery fails; with two ids for one text, one IRI means two values |
 | `t` is a table, not a `VIEW` | the engine's class takes a `DatabaseTable` |
 | A name that is not in lower case is quoted, `{id->geo."Countries"("Id",qid)}` ([Q16](q16-column-names.md)); no space, `:`, `<`, `{` or `}` in it | a placeholder is one token, and without these characters it cannot take in a graph of the target, `ex:g{<a><b><c>}` |
-| A mapped value with no row in `t` gives no triple: unless a foreign key to `t(from)` ensures the row, the loader adds `c IN (SELECT from FROM t)` as an expression to the quad mapping's conditions | the engine tests the stored column only, so the term would be bound to a NULL IRI |
+| A mapped value with no row in `t` gives no triple ([Q34](q34-values-without-a-term.md)) | there is no text to make the IRI from |
 | `PATTERN` at the parameter describes the looked-up text, not the stored value | that is what the engine's pattern matches; production uses it (`[A-Z]{14}` over an `int4` column) |
 | No width together with a lookup ([rejected](../examples/rejected/lookup-with-width.map)) | the looked-up text is not padded; its length belongs in `PATTERN` |
 
@@ -105,21 +107,6 @@ Rules for a lookup `{c->t(from,to)}`:
 
 ## Still open
 
-- Whether the engine should solve this rather than the language. For a value it cannot
-  represent, an engine's class gives no IRI, the IRI of another value, or one it does not take
-  back, and reports nothing
-  ([what each class does](../engine-analysis.md#values-a-class-cannot-represent)). Proposed: yes.
-  - A mapped value whose IRI comes out NULL gives no triple. For a lookup the engine can leave
-    the test out where a foreign key ensures the row, as it knows the keys.
-  - `IntegerUserIriClass` writes a value that does not fit without padding, and its own pattern
-    takes negative numbers.
-
-  This would hold for mappings written in Java and for the results of procedures too. The rules
-  above stay until then, so the language does not wait for the engine, and go once it does the
-  same. Against: the engine may leave it to the author that the data fit the class; then its
-  documentation should say so. The supervisor's call.
-- Until then, a lookup in the result of a procedure has no quad mapping to put the condition
-  on: the SQL function has to return only values present in the table.
 - Whether the two keys should be an error or a warning. Of the 17 lookups of the production
   configurations 16 have both. `molmedb.substance_bases.identifier` is neither unique nor NOT
   NULL in the catalog, and 10 classes look it up, so they would not load. Either the database
@@ -137,3 +124,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-27 · I asked: is a value missing from the lookup table not rather the engine's to solve than the language's? Proposed from it, after trying the engine's classes: the engine leaves out a value without an IRI and writes misfit numbers whole; the loader's rules stay until then.
 - 2026-12-29 · I asked whether the language covers all production mappings. Found by converting them: 16 of 17 lookups have both keys; error or warning left open.
 - 2026-12-30 · Proposed after the fifth review of the PR: names of parameters differ and each is in the template exactly once; a `PATTERN` holds for the whole value and has to compile in Java and in PCRE2.
+- 2026-12-30 · What happens to a value without an IRI, and whether the engine should solve it, moved to Q34, after the fifth review of the PR.

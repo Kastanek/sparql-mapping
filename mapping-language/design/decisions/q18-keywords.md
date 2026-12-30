@@ -2,6 +2,7 @@
 id: Q18
 title: Statement keywords
 status: leaning
+group: details
 topic: grammar
 depends: Q1, Q16
 question: Which keywords introduce statements, and how are they written?

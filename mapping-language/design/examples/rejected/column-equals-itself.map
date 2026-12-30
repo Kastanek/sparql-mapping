@@ -1,4 +1,4 @@
-# Rejected by the loader: a column compared with itself (Q2)
+# Rejected by the loader: a column compared with itself (Q33)
 # Expected: WHERE boss = boss: both sides are hr.people.boss; to leave out the rows without a value write boss IS NOT NULL
 # In SQL it leaves out the rows with NULL; the engine takes it for always true and would keep them.
 

@@ -6,7 +6,73 @@ One file per decision (D*n*) and open question (Q*n*) in [`decisions/`](decision
 After editing them run `python3 mapping-language/design/tools/build_view.py`:
 it regenerates this index and the local view (`target/design-view/index.html`).
 
-## Decided (7)
+The questions are in three groups by when they are to be answered.
+
+Numbers are never used again, so some are missing or out of order:
+
+- D6 is now in [Q31](decisions/q31-settings-in-deployment.md), Settings stay in the deployment.
+- D8 is now in [D7](decisions/d07-independent-of-r2rml.md), Independent of the R2RML loader.
+- Q12 is now in [D7](decisions/d07-independent-of-r2rml.md), Independent of the R2RML loader.
+- Q15 is now in [Q6](decisions/q06-parametrised-literals.md), Languages, dates and time zones.
+- [Q32](decisions/q32-views.md), Views with keys, was a part of Q2.
+- [Q33](decisions/q33-joins-and-conditions.md), Joins and conditions, was a part of Q2.
+
+## Decide now (12)
+
+The shape of the language rests on these.
+
+| # | Question | Topic | Proposal | Origin |
+| --- | --- | --- | --- | --- |
+| [Q1](decisions/q01-document-structure.md) | **Sections or statements?** — Is a document a set of sections (Ontop) or a sequence of statements (TriG)? | Document | Statements `PREFIX`, `IMPORT`, `IRI CLASS`, `MAPPING`, in any order. | Google Doc, Proposal |
+| [Q10](decisions/q10-files-and-imports.md) | **Several files** — How is a large mapping split into files? | Document | `IMPORT <file>`; all files form one document with one class namespace. | Google Doc, Me, Proposal |
+| [Q14](decisions/q14-class-names.md) | **Class names are IRIs** — Is `ex:person` in `ex:person(id)` an opaque name or an IRI resolved by `PREFIX`? | Syntax | An IRI. Built-ins are named by their datatype, e.g. `rdf:langString@en`. | Google Doc, Proposal |
+| [Q2](decisions/q02-sources.md) | **What a source is** — How is the source of a mapping written, and what does it become in the engine? | Sources | A table is named, in a small syntax of our own; any other SQL stands in `$$ … $$` and is a virtual table. No SQL parser. | Google Doc, Supervisor's e-mail, Me, Proposal |
+| [Q7](decisions/q07-constant-arguments.md) | **Constants and expressions as arguments** — Besides columns, may a mapped term take (1) a constant, (2) an SQL expression? | Mapped terms | Yes to both, typed by the class: `ontology:resource(7, chebi)`, `xsd:string($$ coalesce(a, b) $$)`. | Google Doc, Proposal |
+| [Q4](decisions/q04-placeholder-syntax.md) | **Template placeholders** — What can a template placeholder express? | IRI classes | `{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding. | Google Doc, Me, Proposal |
+| [Q3](decisions/q03-template-iri-class.md) | **IRIs from several columns** — What engine class backs a template with several placeholders, `…/{a}/{b}`? | IRI classes | A new `TemplateUserIriClass` in this module; the loader accepts only templates it can parse back unambiguously. | Google Doc, Me, Proposal |
+| [Q6](decisions/q06-parametrised-literals.md) | **Languages, dates and time zones** — How are strings with a language and dates with a time zone written? | Literals | `@selector` for a fixed tag or zone, one more column for one per row. `xsd:date(d)` has no zone, `@zoned` reads it from the value, `@lexical` keeps the text. | Google Doc, Me, Proposal |
+| [Q34](decisions/q34-values-without-a-term.md) | **Values without a term** — What happens to a value for which its class has no IRI or literal? | Mapped terms | No term, no triple. A value that has a term, but breaks a promise of the declaration, keeps its triple, though no query finds it by that term. The loader ensures it until the engine does. | Me, Proposal |
+| [Q13](decisions/q13-partial-null.md) | **Partially NULL terms** — What if only some columns of a multi-column term are NULL? | Mapped terms | Only the triples that use the incomplete term are dropped, as in R2RML. | Supervisor's e-mail, Me, Proposal |
+| [Q28](decisions/q28-default-graph.md) | **The default graph** — Is a triple mapped in `GRAPH g { … }` also in the default graph? | Sources | Yes, the default graph is the union of all graphs, as the engine has it by default. A setting to switch it off does not exist yet. | Proposal |
+| [Q29](decisions/q29-duplicate-triples.md) | **Duplicate triples** — What if several rows give the same triple? | Sources | The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects a triple with a constant subject and object under a `SOURCE`. | Supervisor's e-mail, Proposal |
+
+## Second round (19)
+
+Each can wait until the first group is settled.
+
+| # | Question | Topic | Proposal | Origin |
+| --- | --- | --- | --- | --- |
+| [Q5](decisions/q05-other-iri-classes.md) | **Enum, list, generic, custom classes** — How are the IRI classes that are not templates written? | IRI classes | Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes. | Google Doc, Proposal |
+| [Q8](decisions/q08-blank-nodes.md) | **Blank nodes and segments** — What do `_:x` and row-dependent blank nodes mean, and who picks their segments? | Blank nodes | `_:x` is one node, `_:x(col)` one per value; the segment is a hash of the root document and the label; one column in v1. | Google Doc, Me, Proposal |
+| [Q9](decisions/q09-engine-extensions.md) | **Functions, procedures, datatypes** — Do functions, procedures, user datatypes and class overlaps belong in the language? | Extensions | Yes, all of them, each as a statement of its own (Q20–Q25). | Me, Proposal |
+| [Q11](decisions/q11-endpoint-prefixes.md) | **Prefixes for the endpoint** — Do a document's prefixes become the endpoint's predeclared query prefixes? | Document | The prefixes of the root document only; imported files keep theirs to themselves. | Proposal |
+| [Q17](decisions/q17-explicit-reifiers.md) | **Reifiers and annotations** — Which triples do `~ r`, `<< s p o ~ r >>` and `{\| … \|}` give? | Syntax | As in TriG: `~ r` adds `r rdf:reifies <<( s p o )>>`, `{\| q v \|}` adds `r q v`; `<< s p o ~ r >>` does not state `s p o`. | Google Doc, Proposal |
+| [Q20](decisions/q20-functions.md) | **Extension functions** — How is a SPARQL extension function backed by an SQL function declared? | Extensions | `FUNCTION f(c1, c2, OPTIONAL c3) RETURNS c AS schema.fn`, flags `NULLABLE`, `VOLATILE`. | Me, Proposal |
+| [Q21](decisions/q21-procedures.md) | **Procedures** — How is a procedure (a set-returning SQL function called from a graph pattern) declared? | Extensions | `PROCEDURE p(param class [= default], …) RETURNS class(fields) AS schema.fn`, or a list of named results. | Me, Proposal |
+| [Q22](decisions/q22-user-datatypes.md) | **User datatypes** — How is a datatype backed by a PostgreSQL type declared, and how are its literals mapped? | Extensions | `DATATYPE ex:intarray int4[] JAVA "…"`; then `ex:intarray(col)` like a built-in. | Me, Proposal |
+| [Q23](decisions/q23-subset-literal-classes.md) | **Subset literal classes** — How is a literal class narrowed to the literals a column actually holds? | Literals | `LITERAL CLASS ex:molfile SUBSET OF xsd:string`, optionally `JAVA` for a custom match. | Me, Proposal |
+| [Q24](decisions/q24-class-overlaps.md) | **Overlapping IRI classes** — How does a document say that two IRI classes may share IRIs? | IRI classes | A statement `OVERLAP ex:a, ex:b`, anywhere in the document; the loader warns of an overlap nobody declared. | Me, Proposal |
+| [Q25](decisions/q25-java-references.md) | **Java class references** — How does a document refer to a Java class, and how does the class get its arguments? | Extensions | `JAVA "fqcn"("arg", …)`; a fixed constructor per kind, string arguments appended. | Me, Proposal |
+| [Q26](decisions/q26-constant-mappings.md) | **Mappings without a source** — How is a quad of constants mapped, which needs no table? | Sources | `SOURCE` may be left out when the target maps no column. | Me, Proposal |
+| [Q27](decisions/q27-special-class-names.md) | **Names of the special classes** — What are the names of classes that have no datatype IRI of their own? | Literals | Existing IRIs: `rdf:PlainLiteral`, `rdfs:Resource`, and `rdfs:Resource@iri` for a column of whole IRIs. | Me, Proposal |
+| [Q30](decisions/q30-column-types.md) | **SQL types of columns** — What if a column has another SQL type than its class expects? | Mapped terms | The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. Strings are read in a collation that orders by code points. | Me, Proposal |
+| [Q31](decisions/q31-settings-in-deployment.md) | **Settings stay in the deployment** — Does a mapping document hold settings of the engine and the service? | Scope | No, they stay in the deployment (`context.xml`). | Proposal |
+| [Q32](decisions/q32-views.md) | **Views with keys** — How does the engine learn the keys of a source written in SQL? | Sources | `VIEW v AS $$ … $$` names the SQL and declares its keys, foreign keys and NOT NULL columns; `SOURCE v` uses it. | Me, Proposal |
+| [Q33](decisions/q33-joins-and-conditions.md) | **Joins and conditions** — Which joins and conditions does a source of tables have? | Sources | `JOIN … ON` equal columns and `WHERE` with `=`, `!=`, `IS [NOT] NULL`; any other condition on one table is an SQL expression in `WHERE $$ … $$`. | Supervisor's e-mail, Me, Proposal |
+| [Q35](decisions/q35-facts-about-tables.md) | **Keys and hints for real tables** — How does the engine learn what the catalog does not say about a real table? | Sources | *open, no proposal yet* | Proposal |
+| [Q36](decisions/q36-service-description.md) | **Service description** — Who adds the service description of the endpoint, the loader or the deployment? | Scope | *open, no proposal yet* | Proposal |
+
+## Details of the notation (3)
+
+Names, keywords, quoting.
+
+| # | Question | Topic | Proposal | Origin |
+| --- | --- | --- | --- | --- |
+| [Q16](decisions/q16-column-names.md) | **Column names** — How are column names written in arguments? | Syntax | As in SQL; bare names fold to lower case, `"Quoted"` names are exact. | Google Doc, Proposal |
+| [Q18](decisions/q18-keywords.md) | **Statement keywords** — Which keywords introduce statements, and how are they written? | Syntax | `IRI CLASS`, `MAPPING`/`TARGET`/`SOURCE`, case-insensitive as in TriG. | Google Doc, Proposal |
+| [Q19](decisions/q19-sql-quoting.md) | **Quoting SQL** — How is SQL text delimited in a document? | Sources | PostgreSQL dollar quoting `$$ … $$`, raw text without escapes. | Proposal |
+
+## Decided (6)
 
 | # | Decision | Topic | Origin |
 | --- | --- | --- | --- |
@@ -15,45 +81,4 @@ it regenerates this index and the local view (`target/design-view/index.html`).
 | [D3](decisions/d03-mapped-terms.md) | **Mapped terms class(columns)** — A term built from columns is written `class(columns)`, e.g. `ex:person(ssn)`. | Mapped terms | Google Doc |
 | [D4](decisions/d04-builtin-literals.md) | **Built-in literal classes** — Literal classes are built in, `xsd:string(fname)` needs no definition. | Literals | Google Doc |
 | [D5](decisions/d05-iri-classes-aside.md) | **IRI classes declared separately** — IRI classes are declared on their own, not inline in mappings. | Document | Meeting, Google Doc |
-| [D7](decisions/d07-independent-of-r2rml.md) | **Independent of the R2RML loader** — A configuration comes from R2RML or from the language, never both. | Scope | Me |
-| [D8](decisions/d08-separate-code.md) | **No code shared with r2rml** — The module does not depend on `r2rml`; helpers are written anew. | Scope | Me |
-
-## Proposal ready (30)
-
-| # | Question | Topic | Proposal | Origin |
-| --- | --- | --- | --- | --- |
-| [Q1](decisions/q01-document-structure.md) | **Sections or statements?** — Is a document a set of sections (Ontop) or a sequence of statements (TriG)? | Document | Statements `PREFIX`, `IMPORT`, `IRI CLASS`, `MAPPING`, in any order. | Google Doc, Proposal |
-| [Q2](decisions/q02-sources.md) | **What a source becomes** — What does `SOURCE` become in the engine, and how is it written? | Sources | Tables, joins and conditions in a small syntax of our own, with SQL expressions in `WHERE`; other SQL is a virtual table, with facts when declared by `VIEW`. No SQL parser. | Google Doc, Supervisor's e-mail, Me, Proposal |
-| [Q3](decisions/q03-template-iri-class.md) | **IRIs from several columns** — What engine class backs a template with several placeholders, `…/{a}/{b}`? | IRI classes | A new `TemplateUserIriClass` in this module; the loader accepts only templates it can parse back unambiguously. | Google Doc, Me, Proposal |
-| [Q4](decisions/q04-placeholder-syntax.md) | **Template placeholders** — What can a template placeholder express? | IRI classes | `{c}`, `{c%6}` exact, `{c%6+}` minimal width; regex as `PATTERN`; no encoding. | Google Doc, Me, Proposal |
-| [Q5](decisions/q05-other-iri-classes.md) | **Enum, list, generic, custom classes** — How are the IRI classes that are not templates written? | IRI classes | Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes. | Google Doc, Proposal |
-| [Q6](decisions/q06-parametrised-literals.md) | **Language tags and time zones** — How does a literal class get its language tag or time zone? | Literals | An `@selector` for fixed values; one more column for per-row values; no selector, no zone. | Google Doc, Proposal |
-| [Q7](decisions/q07-constant-arguments.md) | **Constants and expressions as arguments** — May a mapped term take a constant or an SQL expression besides columns? | Mapped terms | Yes, typed by the class: `ontology:resource(7, chebi)`, `xsd:string($$ coalesce(a, b) $$)`. | Google Doc, Proposal |
-| [Q8](decisions/q08-blank-nodes.md) | **Blank nodes and segments** — What do `_:x` and row-dependent blank nodes mean, and who picks their segments? | Blank nodes | `_:x` is one node, `_:x(col)` one per value; the segment is a hash of the root document and the label; one column in v1. | Google Doc, Me, Proposal |
-| [Q9](decisions/q09-engine-extensions.md) | **Functions, procedures, datatypes** — Do functions, procedures, user datatypes and class overlaps belong in the language? | Extensions | Yes, all of them, each as a statement of its own (Q20–Q25). | Me, Proposal |
-| [Q10](decisions/q10-files-and-imports.md) | **Several files** — How is a large mapping split into files? | Document | `IMPORT <file>`; all files form one document with one class namespace. | Google Doc, Me, Proposal |
-| [Q11](decisions/q11-endpoint-prefixes.md) | **Prefixes for the endpoint** — Do a document's prefixes become the endpoint's predeclared query prefixes? | Document | The prefixes of the root document only; imported files keep theirs to themselves. | Proposal |
-| [Q13](decisions/q13-partial-null.md) | **Partially NULL terms** — What if only some columns of a multi-column term are NULL? | Mapped terms | Only the triples that use the incomplete term are dropped, as in R2RML. | Supervisor's e-mail, Me, Proposal |
-| [Q14](decisions/q14-class-names.md) | **Class names are IRIs** — Is `ex:person` in `ex:person(id)` an opaque name or an IRI resolved by `PREFIX`? | Syntax | An IRI. Built-ins are named by their datatype, e.g. `rdf:langString@en`. | Google Doc, Proposal |
-| [Q15](decisions/q15-selector-lexing.md) | **Lexing the selector** — How is `@+01:00` lexed next to TriG's `@en`? | Syntax | A dedicated `ZONE` token; `@en` and `@Z` stay TriG's `LANG_DIR`. | Google Doc, Proposal |
-| [Q16](decisions/q16-column-names.md) | **Column names** — How are column names written in arguments? | Syntax | As in SQL; bare names fold to lower case, `"Quoted"` names are exact. | Google Doc, Proposal |
-| [Q17](decisions/q17-explicit-reifiers.md) | **Reifiers and annotations** — Which triples do `~ r`, `<< s p o ~ r >>` and `{\| … \|}` give? | Syntax | As in TriG: `~ r` adds `r rdf:reifies <<( s p o )>>`, `{\| q v \|}` adds `r q v`; `<< s p o ~ r >>` does not state `s p o`. | Google Doc, Proposal |
-| [Q18](decisions/q18-keywords.md) | **Statement keywords** — Which keywords introduce statements, and how are they written? | Syntax | `IRI CLASS`, `MAPPING`/`TARGET`/`SOURCE`, case-insensitive as in TriG. | Google Doc, Proposal |
-| [Q19](decisions/q19-sql-quoting.md) | **Quoting SQL** — How is SQL text delimited in a document? | Sources | PostgreSQL dollar quoting `$$ … $$`, raw text without escapes. | Proposal |
-| [Q20](decisions/q20-functions.md) | **Extension functions** — How is a SPARQL extension function backed by an SQL function declared? | Extensions | `FUNCTION f(c1, c2, OPTIONAL c3) RETURNS c AS schema.fn`, flags `NULLABLE`, `VOLATILE`. | Me, Proposal |
-| [Q21](decisions/q21-procedures.md) | **Procedures** — How is a procedure (a set-returning SQL function called from a graph pattern) declared? | Extensions | `PROCEDURE p(param class [= default], …) RETURNS class(fields) AS schema.fn`, or a list of named results. | Me, Proposal |
-| [Q22](decisions/q22-user-datatypes.md) | **User datatypes** — How is a datatype backed by a PostgreSQL type declared, and how are its literals mapped? | Extensions | `DATATYPE ex:intarray int4[] JAVA \"…\"`; then `ex:intarray(col)` like a built-in. | Me, Proposal |
-| [Q23](decisions/q23-subset-literal-classes.md) | **Subset literal classes** — How is a literal class narrowed to the literals a column actually holds? | Literals | `LITERAL CLASS ex:molfile SUBSET OF xsd:string`, optionally `JAVA` for a custom match. | Me, Proposal |
-| [Q24](decisions/q24-class-overlaps.md) | **Overlapping IRI classes** — How does a document say that two IRI classes may share IRIs? | IRI classes | A statement `OVERLAP ex:a, ex:b`, anywhere in the document; the loader warns of an overlap nobody declared. | Me, Proposal |
-| [Q25](decisions/q25-java-references.md) | **Java class references** — How does a document refer to a Java class, and how does the class get its arguments? | Extensions | `JAVA \"fqcn\"(\"arg\", …)`; a fixed constructor per kind, string arguments appended. | Me, Proposal |
-| [Q26](decisions/q26-constant-mappings.md) | **Mappings without a source** — How is a quad of constants mapped, which needs no table? | Sources | `SOURCE` may be left out when the target maps no column. | Me, Proposal |
-| [Q27](decisions/q27-special-class-names.md) | **Names of the special classes** — What are the names of classes that have no datatype IRI of their own? | Literals | `xsd:date(d)` has no zone, `@zoned` one column with a zone, `@lexical` the base class; `rdf:PlainLiteral`, `rdfs:Resource`, `rdfs:Resource@iri`. | Me, Proposal |
-| [Q28](decisions/q28-default-graph.md) | **The default graph** — Is a triple mapped in `GRAPH g { … }` also in the default graph? | Sources | Yes, the default graph is the union of all graphs, as the engine has it by default. A setting to switch it off does not exist yet. | Proposal |
-| [Q29](decisions/q29-duplicate-triples.md) | **Duplicate triples** — What if several rows give the same triple? | Sources | The author writes `DISTINCT`; the loader warns where a triple may repeat without it and rejects a triple with a constant subject and object under a `SOURCE`. | Supervisor's e-mail, Proposal |
-| [Q30](decisions/q30-column-types.md) | **SQL types of columns** — What if a column has another SQL type than its class expects? | Mapped terms | The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. Strings are read in a collation that orders by code points. | Me, Proposal |
-| [Q31](decisions/q31-settings-in-deployment.md) | **Settings stay in the deployment** — Does a mapping document hold settings of the engine and the service? | Scope | No, they stay in the deployment (`context.xml`). | Proposal |
-
-## Open (0)
-
-| # | Question | Topic | Origin |
-| --- | --- | --- | --- |
+| [D7](decisions/d07-independent-of-r2rml.md) | **Independent of the R2RML loader** — A configuration comes from R2RML or from the language, never both, and the two loaders share no code. | Scope | Me |

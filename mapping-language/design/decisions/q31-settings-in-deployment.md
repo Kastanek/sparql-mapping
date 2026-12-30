@@ -2,6 +2,8 @@
 id: Q31
 title: Settings stay in the deployment
 status: leaning
+group: second
+merged: D6
 topic: scope
 question: Does a mapping document hold settings of the engine and the service?
 summary: No, they stay in the deployment (`context.xml`).

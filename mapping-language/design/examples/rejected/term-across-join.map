@@ -1,4 +1,4 @@
-# Rejected by the loader: one mapped term from two tables of a join (Q2)
+# Rejected by the loader: one mapped term from two tables of a join (Q33)
 # Expected: ex:project(p.dept, d.no): the columns of a term must come from one table of the join
 # The engine takes every term of a JoinTableQuadMapping from one table.
 

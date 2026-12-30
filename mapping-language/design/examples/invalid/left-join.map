@@ -1,4 +1,4 @@
-# Rejected: an outer join (Q2)
+# Rejected: an outer join (Q33)
 # Error at: 14:17
 # LEFT must not be taken for the alias of hr.people, or the inner join would silently lose the
 # people without a department. Write an outer join as SQL.

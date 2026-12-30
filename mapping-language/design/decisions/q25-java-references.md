@@ -2,8 +2,9 @@
 id: Q25
 title: Java class references
 status: leaning
+group: second
 topic: extensions
-depends: Q5, Q21, Q22, Q23
+depends: Q9
 question: How does a document refer to a Java class, and how does the class get its arguments?
 summary: "`JAVA \"fqcn\"(\"arg\", …)`; a fixed constructor per kind, string arguments appended."
 origin: me, proposal

@@ -2,8 +2,10 @@
 id: Q28
 title: The default graph
 status: leaning
+group: now
+order: 11
 topic: sources
-depends: D2, Q31
+depends: D2
 question: Is a triple mapped in `GRAPH g { … }` also in the default graph?
 summary: Yes, the default graph is the union of all graphs, as the engine has it by default. A setting to switch it off does not exist yet.
 origin: proposal

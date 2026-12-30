@@ -2,8 +2,9 @@
 id: Q23
 title: Subset literal classes
 status: leaning
+group: second
 topic: literals
-depends: Q9, Q14, D4
+depends: D4, Q9, Q14, Q25
 question: How is a literal class narrowed to the literals a column actually holds?
 summary: "`LITERAL CLASS ex:molfile SUBSET OF xsd:string`, optionally `JAVA` for a custom match."
 origin: me, proposal

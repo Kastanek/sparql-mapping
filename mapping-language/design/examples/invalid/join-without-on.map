@@ -1,4 +1,4 @@
-# Rejected: JOIN without ON (Q2)
+# Rejected: JOIN without ON (Q33)
 # Error at: 12:35
 # A cross product needs SQL.
 

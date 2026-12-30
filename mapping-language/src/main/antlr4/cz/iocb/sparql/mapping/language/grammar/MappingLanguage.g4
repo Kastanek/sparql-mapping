@@ -190,7 +190,7 @@ resultTerm
     : mappedTerm ('|' mappedTerm)*
     ;
 
-// new · Q14 Q27 · a class named in a signature
+// new · Q14 Q6 Q27 · a class named in a signature
 classRef
     : iri selector?
     ;
@@ -212,23 +212,23 @@ mapping
 
 // ===== Sources =====
 
-// new · Q2 Q19 · DISTINCT never with JOIN: the engine removes duplicates per table only
+// new · Q2 Q19 Q29 · DISTINCT never with JOIN: the engine removes duplicates per table only
 source
     : DISTINCT? (tableRef (WHERE condition)? | SQL)
     | joinSource
     ;
 
-// new · Q2 · JoinTableQuadMapping; the joins form a tree, each conjunct of WHERE names columns of one table (loader)
+// new · Q33 · JoinTableQuadMapping; the joins form a tree, each conjunct of WHERE names columns of one table (loader)
 joinSource
     : tableRef (JOIN tableRef ON joinPair (AND joinPair)*)+ (WHERE condition)?
     ;
 
-// new · Q2 Q19 · a VirtualTable with the facts the optimiser needs; SOURCE names it as a table
+// new · Q32 Q19 · a VirtualTable with the facts the optimiser needs; SOURCE names it as a table
 viewDecl
     : VIEW columnName AS SQL viewFact*
     ;
 
-// new · Q2
+// new · Q32
 viewFact
     : KEY columnList
     | NOT NULL columnList
@@ -236,39 +236,39 @@ viewFact
     | MATERIALIZED
     ;
 
-// new · Q2
+// new · Q32
 columnList
     : '(' columnName (',' columnName)* ')'
     ;
 
-// new · Q2 · an alias is never a keyword, so it cannot swallow WHERE, the LEFT of a LEFT JOIN or the next statement
+// new · Q2 Q33 · an alias is never a keyword, so it cannot swallow WHERE, the LEFT of a LEFT JOIN or the next statement
 tableRef
     : sqlName (AS? alias)?
     ;
 
-// new · Q2
+// new · Q2 Q33
 alias
     : NAME
     | 'a'
     | quotedName
     ;
 
-// new · Q2
+// new · Q33
 joinPair
     : columnRef '=' columnRef
     ;
 
-// new · Q2 · Conditions: the loader brings it to a disjunction of conjunctions
+// new · Q33 · Conditions: the loader brings it to a disjunction of conjunctions
 condition
     : conjunction (OR conjunction)*
     ;
 
-// new · Q2
+// new · Q33
 conjunction
     : predicate (AND predicate)*
     ;
 
-// new · Q2 Q7 · createIsNullCondition, createIsNotNullCondition, createAreEqualCondition, createAreNotEqualCondition; SQL is a boolean expression, not in a join (loader)
+// new · Q33 Q7 · createIsNullCondition, createIsNotNullCondition, createAreEqualCondition, createAreNotEqualCondition; SQL is a boolean expression, not in a join (loader)
 predicate
     : columnRef IS NOT? NULL
     | operand ('=' | '!=') operand
@@ -276,13 +276,13 @@ predicate
     | '(' condition ')'
     ;
 
-// new · Q2
+// new · Q33
 operand
     : columnRef
     | sqlConstant
     ;
 
-// new · Q2 Q7 Q19 · SQL literals; a typed one in SQL's own form, int4 '2'; a string is read by SQL's rules
+// new · Q7 Q33 Q19 · SQL literals; a typed one in SQL's own form, int4 '2'; a string is read by SQL's rules
 sqlConstant
     : INTEGER
     | DECIMAL
@@ -397,7 +397,7 @@ mappedTerm
     : iri selector? arguments
     ;
 
-// new · Q6 Q15 · which selector a class takes is in Q6 (loader)
+// new · Q6 · which class takes which one: Q6 (loader)
 selector
     : LANG_DIR
     | ZONE
@@ -408,7 +408,7 @@ arguments
     : '(' argument (',' argument)* ')'
     ;
 
-// new · Q7 Q2 Q30 · a column (qualified by the alias in a join), a constant, or an SQL expression; typed by the class
+// new · Q7 Q30 · a column (qualified by the alias in a join), a constant, or an SQL expression; typed by the class
 argument
     : columnRef
     | sqlConstant
@@ -449,7 +449,7 @@ sqlType
     : sqlName ('[' ']')*
     ;
 
-// new · Q18 Q2 Q16 · contextual: reserved only where a statement starts; no DISTINCT, SOURCE DISTINCT t JOIN u would take it for a table, and no NULL, a = NULL would compare with a column
+// new · Q18 Q33 Q16 · contextual: reserved only where a statement starts; no DISTINCT, SOURCE DISTINCT t JOIN u would take it for a table, and no NULL, a = NULL would compare with a column
 keyword
     : PREFIX | BASE | IMPORT | IRI | CLASS | PATTERN | ENUM | IN | FUNCTION | MATCHING | JAVA
     | MAPPING | TARGET | SOURCE | GRAPH
@@ -536,7 +536,7 @@ FOREIGN  options { caseInsensitive = true; } : 'foreign';
 REFERENCES   options { caseInsensitive = true; } : 'references';
 MATERIALIZED options { caseInsensitive = true; } : 'materialized';
 
-// SQL's words for joins the language does not have: tokens only so that none is taken for an alias (Q2).
+// SQL's words for joins the language does not have: tokens only so that none is taken for an alias (Q33).
 LEFT     options { caseInsensitive = true; } : 'left';
 RIGHT    options { caseInsensitive = true; } : 'right';
 FULL     options { caseInsensitive = true; } : 'full';
@@ -563,7 +563,7 @@ PNAME_TEMPLATE
     : PNAME_NS (TPL_CHAR | '.')* PLACEHOLDER ((TPL_CHAR | '.' | PLACEHOLDER)* (TPL_CHAR | PLACEHOLDER))?
     ;
 
-// new · Q15 · @Z lexes as LANG_DIR
+// new · Q6 · @Z lexes as LANG_DIR
 ZONE
     : '@' [+-] [0-9] [0-9] ':' [0-9] [0-9]
     ;

@@ -29,7 +29,7 @@ inside it is parsed on its own with the `placeholder` rule.
 Statements for what the engine offers beyond classes and quads ([Q9](decisions/q09-engine-extensions.md)):
 subset literal classes, user datatypes, extension functions and procedures. They
 name classes in signatures with `classRef`, an IRI with an optional selector, as
-mapped terms do (Q14, Q27). A procedure result reuses the mapped-term form
+mapped terms do (Q14, Q6, Q27). A procedure result reuses the mapped-term form
 `class(fields)`, the fields being those of the SQL function's result row or
 constants; a bare class says that the function returns the value itself. Java
 classes are referred to by `javaRef`, whose string arguments are appended to a
@@ -44,9 +44,9 @@ is left out when the target maps no column ([Q26](decisions/q26-constant-mapping
 
 A source is either a small table syntax of our own or raw SQL in `$$ … $$`
 ([Q2](decisions/q02-sources.md)). The table syntax is exactly what the engine
-can use with full schema facts: a table, joins on equal columns, and conditions
-built from `IS [NOT] NULL`, `=` and `!=`. Any other condition on one table is an SQL
-expression, `WHERE $$ iri LIKE 'ATC%' $$`: the table stays a table, but the engine does not
+can use with full schema facts: a table, joins on equal columns
+([Q33](decisions/q33-joins-and-conditions.md)), and conditions built from `IS [NOT] NULL`,
+`=` and `!=`. Any other condition on one table is an SQL expression, `WHERE $$ iri LIKE 'ATC%' $$`: the table stays a table, but the engine does not
 understand the condition. Everything else is SQL and becomes a virtual table, so no SQL parser is needed and what stays a real table is visible
 in the text. In a join, term columns are qualified by the alias of their table;
 `DISTINCT` is not allowed with a join, since the engine removes duplicates per
@@ -92,7 +92,7 @@ Keywords are tokens of their own, so `columnName` lists them: a column may be
 called `source`, `class` or `a`. Only `true`, `false`, `null` and `distinct` have to be
 quoted, as in SQL. An alias in a source is never a keyword, so it cannot swallow `WHERE`,
 `JOIN` or the keyword of the next statement. The words of SQL's other joins (`LEFT`, `OUTER`, …)
-are keywords only for this reason: no rule uses them ([Q2](decisions/q02-sources.md)).
+are keywords only for this reason: no rule uses them ([Q33](decisions/q33-joins-and-conditions.md)).
 
 ## Keywords
 
@@ -122,10 +122,10 @@ two, so `ex:g{<a><b><c>}` stays a graph and is not read as a template
 | two or more placeholders | `TemplateUserIriClass`, new ([Q3](decisions/q03-template-iri-class.md)) |
 | `{id->t(a,b)}` | `MapUserIriClass` |
 | `ENUM`, `IN`, `FUNCTION` | `EnumUserIriClass`, `ListUserIriClass`, `GenericUserIriClass` |
-| `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q27](decisions/q27-special-class-names.md)) |
-| `rdfs:Resource@iri(c)` | `BuiltinClasses.iri` (Q27) |
+| `xsd:date(d)`, `xsd:date@Z(d)`, `xsd:date(d, z)`, `xsd:date@zoned(d)`, `xsd:date@lexical(s)` | no zone, fixed zone, `date@2c`, `date@1c`, universal box from a string ([Q6](decisions/q06-parametrised-literals.md)) |
+| `rdfs:Resource@iri(c)` | `BuiltinClasses.iri` ([Q27](decisions/q27-special-class-names.md)) |
 | `rdf:langString@en(v)` | `LangStringWithTagClass` |
-| `rdf:dirLangString@en--ltr(v)`, `rdf:dirLangString@ltr(v, tag)` | `DirLangStringWithTagClass`, `DirLangStringClass` ([Q6](decisions/q06-parametrised-literals.md)) |
+| `rdf:dirLangString@en--ltr(v)`, `rdf:dirLangString@ltr(v, tag)` | `DirLangStringWithTagClass`, `DirLangStringClass` (Q6) |
 | `_:x`, `_:x(c)` | constant blank node, `…BlankNodeInSegmentClass` |
 | `{x} … CHECK IF MATCH` | `GenericUserIriClass.SqlCheck` |
 | `JAVA "C"("arg")` | `C(name, types, "arg")`, or with the configuration in front ([Q25](decisions/q25-java-references.md)); a class with another constructor needs adapting |
@@ -138,8 +138,8 @@ two, so `ex:g{<a><b><c>}` stays a graph and is not read as a template
 | `RETURNS c` | `ResultDefinition(c)`, the function's value itself |
 | `SOURCE schema.table` | `DatabaseTable` |
 | `SOURCE t WHERE …` | `DatabaseTable` + `Conditions` |
-| `WHERE $$ expr $$` | an `ExpressionColumn` equal to `true` ([Q2](decisions/q02-sources.md)) |
+| `WHERE $$ expr $$` | an `ExpressionColumn` equal to `true` ([Q33](decisions/q33-joins-and-conditions.md)) |
 | `SOURCE t a JOIN u b ON a.x = b.y` | `JoinTableQuadMapping` |
 | `SOURCE $$ … $$` | `VirtualTable` ([Q2](decisions/q02-sources.md)) |
-| `VIEW v AS $$ … $$ KEY (…) …` | `VirtualTable` + `VirtualTableDefinition` |
+| `VIEW v AS $$ … $$ KEY (…) …` | `VirtualTable` + `VirtualTableDefinition` ([Q32](decisions/q32-views.md)) |
 | no `SOURCE` | constant quad mapping ([Q26](decisions/q26-constant-mappings.md)) |

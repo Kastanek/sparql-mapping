@@ -2,8 +2,9 @@
 id: Q21
 title: Procedures
 status: leaning
+group: second
 topic: extensions
-depends: Q9, Q14, Q20, Q25
+depends: Q9, Q14, Q20, Q25, Q34
 question: How is a procedure (a set-returning SQL function called from a graph pattern) declared?
 summary: "`PROCEDURE p(param class [= default], …) RETURNS class(fields) AS schema.fn`, or a list of named results."
 origin: me, proposal
@@ -70,6 +71,9 @@ and `#sort` near the end). `SPECIALIZED BY JAVA "…"` sets a
 shares no call. The loader does not take it from the catalog, where a PL/pgSQL function is
 volatile unless declared otherwise. Production has no such procedure.
 
+The SQL function has to return only values of the class: the loader can add a condition to a
+mapping, not to a result ([Q34](q34-values-without-a-term.md)).
+
 A default, a `FIXED` one too, is any term the engine takes a value of the parameter's class
 from: `1`, `"1"^^xsd:decimal` and `"1.0"^^xsd:decimal` all do for `xsd:decimal`, since the engine
 converts a default as it converts an argument written in a query. A default it takes no value
@@ -86,10 +90,6 @@ term", here over the result row; the same reading for mappings and results.
 
 - `FIXED` gets a generated name no query can write; an unnamed parameter in the
   engine would be cleaner. The supervisor's call.
-- A result value its class has no IRI for: one missing from a lookup or an `ENUM` leaves the
-  result unbound, one outside `IN` gives an IRI no query can ask for. The loader can add a
-  condition to a mapping, not to a result, so the SQL function must not return such a value,
-  unless the engine leaves it out itself ([Q4](q04-placeholder-syntax.md)).
 - An empty result. The engine returns the variable unbound, but takes the result of a procedure
   for always bound (`canBeNull` is false in `SqlProcedureCall`). Tried on `4e6e749f`: `BOUND(?r)` is
   true, `COUNT(?r)` counts the row, and `COALESCE(?r, …)` gives no value. Either the engine learns
@@ -104,3 +104,4 @@ term", here over the result row; the same reading for mappings and results.
 - 2026-12-26 · Proposed after the fourth review of the PR, correcting the previous step: the engine converts a default (its test `nonCanonicalDefault`), so any form it converts is allowed. The old rule refused `"1"^^xsd:decimal` of `r2r-mapping-example`. `VOLATILE` explained, and removed from the SACHEM example, whose function is immutable.
 - 2026-12-27 · Proposed from my question at Q4: result values without an IRI named as open; tried with a lookup, an `ENUM` and an `IN` class.
 - 2026-12-30 · Proposed after the fifth review of the PR: each alternative has a field, a row fills at most one of them, and an empty result is allowed. Tried on the engine: it takes an empty result for bound, left open.
+- 2026-12-30 · What a result value without an IRI does moved to Q34, after the fifth review of the PR.

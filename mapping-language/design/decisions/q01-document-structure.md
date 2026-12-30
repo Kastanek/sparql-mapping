@@ -2,6 +2,8 @@
 id: Q1
 title: Sections or statements?
 status: leaning
+group: now
+order: 1
 topic: structure
 depends: D1, D5
 question: Is a document a set of sections (Ontop) or a sequence of statements (TriG)?

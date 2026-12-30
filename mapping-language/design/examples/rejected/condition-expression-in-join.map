@@ -1,4 +1,4 @@
-# Rejected by the loader: an SQL condition over a join (Q2)
+# Rejected by the loader: an SQL condition over a join (Q33)
 # Expected: WHERE $$ name LIKE 'A%' $$: an expression needs a source of one table; write the join as $$ SQL $$
 # The conditions of a join are given per table, and the text does not say which one.
 

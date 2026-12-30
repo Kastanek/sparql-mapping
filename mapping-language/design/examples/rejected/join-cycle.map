@@ -1,4 +1,4 @@
-# Rejected by the loader: joins that do not form a tree (Q2)
+# Rejected by the loader: joins that do not form a tree (Q33)
 # Expected: JOIN hr.sites s: ON joins it to both p and d; join it to one table and write the rest as $$ SQL $$
 # The engine takes one join fewer than tables, each between two of them.
 

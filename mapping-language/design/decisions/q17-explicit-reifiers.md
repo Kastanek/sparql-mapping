@@ -2,6 +2,7 @@
 id: Q17
 title: Reifiers and annotations
 status: leaning
+group: second
 topic: grammar
 depends: D2, Q8, Q13
 question: Which triples do `~ r`, `<< s p o ~ r >>` and `{| … |}` give?

@@ -2,6 +2,8 @@
 id: Q10
 title: Several files
 status: leaning
+group: now
+order: 2
 topic: structure
 depends: Q1
 question: How is a large mapping split into files?
@@ -48,7 +50,7 @@ MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people
 
 **Names**
 
-- Classes, functions, procedures, views ([Q2](q02-sources.md)) and blank-node labels
+- Classes, functions, procedures, views ([Q32](q32-views.md)) and blank-node labels
   ([Q8](q08-blank-nodes.md)) are shared by all files.
 - A name declared twice is an error, for every kind of declaration and also when both say the
   same. IRIs are compared after prefix expansion.

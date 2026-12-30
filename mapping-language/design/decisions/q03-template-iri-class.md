@@ -2,8 +2,10 @@
 id: Q3
 title: IRIs from several columns
 status: leaning
+group: now
+order: 7
 topic: iri
-depends: D3
+depends: D3, Q4
 question: What engine class backs a template with several placeholders, `…/{a}/{b}`?
 summary: A new `TemplateUserIriClass` in this module; the loader accepts only templates it can parse back unambiguously.
 origin: google-doc, me, proposal
@@ -56,30 +58,18 @@ A value without `%` and `s` is written unchanged, so a `PATTERN` that excludes b
 costs nothing. Parsing back undoes the escape. The other values are written as they are.
 
 The second holds unless the data break a promise the author made in the
-declaration:
-
-| Promise | A value that breaks it |
-| --- | --- |
-| `{n%6}`: every value has at most 6 digits and is not negative | written unpadded, no member ([Q4](q04-placeholder-syntax.md)) |
-| `PATTERN`: every value matches | written by the rules above, no member; its IRI is still no other tuple's |
-| no character that an IRI cannot hold (a space, `<`) | written as it is; no query can name such an IRI |
+declaration: a width, a `PATTERN`, no character that an IRI cannot hold. What happens then is in
+[Q34](q34-values-without-a-term.md).
 
 ## Why
 
 - The class itself keeps the properties. Escaping only the separator is cheap: a
   constant IRI is decoded once, and the columns are compared as they are, so
   their indexes work.
-- No condition is added to the quad mappings: it would miss the results of
-  procedures, and an expression among the conditions stops the engine from
-  dropping a join over a foreign key.
 - Partially NULL tuples give no triple ([Q13](q13-partial-null.md)); ordering
   uses the engine's default through the IRI string.
 
 ## Still open
-
-What a broken promise does. Proposed: the row stays visible under an IRI that no
-query finds, as with the engine's classes. The alternatives are to drop the triple
-(a condition, with the costs above) or to fail the query. The supervisor's call.
 
 Place: this module (no engine change) or the engine, next to the other user
 classes. The supervisor's call.
@@ -94,3 +84,4 @@ classes. The supervisor's call.
 - 2026-12-26 · Proposed after the second review of the PR: no `%` after an escaped string (it could collide), escaped values and negative numbers are members and parse back, and the promises on which the rest depends are listed.
 - 2026-12-26 · Proposed after the third review of the PR, correcting the previous entries: strings with a `PATTERN` and looked-up texts are escaped too. Trusting the `PATTERN` let two rows share an IRI.
 - 2026-12-30 · Proposed after the fifth review of the PR: every parameter exactly once in the template.
+- 2026-12-30 · What a value that breaks a promise does moved to Q34, after the fifth review of the PR.

@@ -1,4 +1,4 @@
-# Rejected: DISTINCT with a join of unqualified tables (Q2)
+# Rejected: DISTINCT with a join of unqualified tables (Q33)
 # Error at: 11:18
 # DISTINCT must not be taken for a table with the alias t.
 

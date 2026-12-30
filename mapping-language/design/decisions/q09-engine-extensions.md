@@ -2,6 +2,7 @@
 id: Q9
 title: Functions, procedures, datatypes
 status: leaning
+group: second
 topic: extensions
 depends: Q1
 question: Do functions, procedures, user datatypes and class overlaps belong in the language?

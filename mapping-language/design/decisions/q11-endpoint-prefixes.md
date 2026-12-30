@@ -2,6 +2,7 @@
 id: Q11
 title: Prefixes for the endpoint
 status: leaning
+group: second
 topic: structure
 depends: Q1
 question: Do a document's prefixes become the endpoint's predeclared query prefixes?

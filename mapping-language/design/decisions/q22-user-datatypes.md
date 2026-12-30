@@ -2,6 +2,7 @@
 id: Q22
 title: User datatypes
 status: leaning
+group: second
 topic: extensions
 depends: Q9, Q14, Q25
 question: How is a datatype backed by a PostgreSQL type declared, and how are its literals mapped?

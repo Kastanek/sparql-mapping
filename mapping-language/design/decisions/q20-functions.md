@@ -2,8 +2,9 @@
 id: Q20
 title: Extension functions
 status: leaning
+group: second
 topic: extensions
-depends: Q9, Q14, Q27
+depends: Q6, Q9, Q14, Q27
 question: How is a SPARQL extension function backed by an SQL function declared?
 summary: "`FUNCTION f(c1, c2, OPTIONAL c3) RETURNS c AS schema.fn`, flags `NULLABLE`, `VOLATILE`."
 origin: me, proposal
@@ -29,7 +30,7 @@ FUNCTION ms:cosineGreedy(ms:spectrum, ms:spectrum, OPTIONAL xsd:float, xsd:float
 | Written | `FunctionDefinition` |
 | --- | --- |
 | `sql:repeat` | function IRI |
-| `(xsd:string, xsd:int)`, `RETURNS xsd:string` | argument and result classes, one column each ([Q27](q27-special-class-names.md)) |
+| `(xsd:string, xsd:int)`, `RETURNS xsd:string` | argument and result classes, one column each ([Q6](q06-parametrised-literals.md), [Q27](q27-special-class-names.md)) |
 | `OPTIONAL` | `requiredArgumentCount` |
 | `NULLABLE` | `canBeNull` (default false) |
 | `VOLATILE` | not deterministic (default deterministic) |
@@ -50,7 +51,7 @@ What the SQL function has to keep:
 It reads like the SQL `CREATE FUNCTION` it wraps; `OPTIONAL` once matches the
 engine's model (a count of mandatory leading arguments).
 
-`NULLABLE` is written rather than `NOT NULL`, the opposite of a `VIEW` ([Q2](q02-sources.md)), as
+`NULLABLE` is written rather than `NOT NULL`, the opposite of a `VIEW` ([Q32](q32-views.md)), as
 a function that returns NULL for given arguments is the exception.
 
 ## Still open

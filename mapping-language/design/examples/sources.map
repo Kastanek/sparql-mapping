@@ -1,5 +1,5 @@
-# Sources (Q2): what stays a real table, what becomes a view, and the facts a view
-# declares for the optimiser. Special literal classes (Q27) along the way.
+# Sources (Q2, Q32, Q33): what stays a real table, what becomes a view, and the facts a view
+# declares for the optimiser. Special classes (Q6, Q27) along the way.
 
 PREFIX ex:  <http://example.org/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
@@ -32,8 +32,8 @@ $$
 MAPPING ex:people
 TARGET
     ex:person(id) ex:name     xsd:string(name) ;
-                  ex:born     xsd:date(born) ;           # plain date column, no zone (Q27)
-                  ex:bornText xsd:date@lexical(born_text) ;  # lexical form kept (Q27)
+                  ex:born     xsd:date(born) ;           # plain date column, no zone (Q6)
+                  ex:bornText xsd:date@lexical(born_text) ;  # lexical form kept (Q6)
                   ex:joined   xsd:dateTime@Z(joined) ;   # timestamptz: a fixed zone must be named
                   ex:homepage rdfs:Resource@iri(homepage) .  # a column of full IRIs (Q27)
 SOURCE DISTINCT hr.people WHERE name IS NOT NULL AND (kind = 'E' OR kind = 'C')
@@ -55,7 +55,7 @@ WHERE p.active = 1 AND (m.kind = 'E' OR m.kind = 'C')
 MAPPING
 TARGET
     ex:person(id) ex:memberOf ex:dept(dept) ;
-                  ex:lastLogin xsd:dateTime@Z(last_login) .    # timestamptz (Q27)
+                  ex:lastLogin xsd:dateTime@Z(last_login) .    # timestamptz (Q6)
 SOURCE active_people
 
 MAPPING

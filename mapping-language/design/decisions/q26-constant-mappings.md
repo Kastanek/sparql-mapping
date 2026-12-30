@@ -2,8 +2,9 @@
 id: Q26
 title: Mappings without a source
 status: leaning
+group: second
 topic: sources
-depends: D1, Q2
+depends: D1, Q2, Q34
 question: How is a quad of constants mapped, which needs no table?
 summary: "`SOURCE` may be left out when the target maps no column."
 origin: me, proposal
@@ -31,8 +32,7 @@ into the source, `SOURCE $$ SELECT now() AS t $$`
 ([rejected](../examples/rejected/expression-without-source.map)).
 
 A constant has to be a value of its class. Where the class keeps its values in a table, the
-loader would add a condition to the mapping ([Q4](q04-placeholder-syntax.md),
-[Q5](q05-other-iri-classes.md)), but without a `SOURCE` the engine has no table to put it on:
+loader would add a condition to the mapping ([Q34](q34-values-without-a-term.md)), but without a `SOURCE` the engine has no table to put it on:
 
 | Class of the constant | Loader |
 | --- | --- |

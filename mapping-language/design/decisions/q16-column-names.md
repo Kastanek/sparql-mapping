@@ -2,6 +2,7 @@
 id: Q16
 title: Column names
 status: leaning
+group: details
 topic: grammar
 depends: Q7
 question: How are column names written in arguments?

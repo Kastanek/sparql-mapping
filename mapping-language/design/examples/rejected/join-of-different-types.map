@@ -1,4 +1,4 @@
-# Rejected by the loader: a join of columns of different types (Q2)
+# Rejected by the loader: a join of columns of different types (Q33)
 # Expected: ON p.dept_no = d.code: hr.people.dept_no is int4, hr.depts.code is varchar; join them in $$ SQL $$ with a cast
 # The engine compares the columns as they are.
 

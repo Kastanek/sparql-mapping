@@ -1,4 +1,4 @@
-# Rejected by the loader: a triple term from two tables of a join (Q2)
+# Rejected by the loader: a triple term from two tables of a join (Q33)
 # Expected: <<( ex:person(p.id) ex:memberOf ex:dept(d.code) )>>: the columns of a triple term must come from one table of the join
 # A triple term is one position of the quad, and the engine takes each position from one table.
 

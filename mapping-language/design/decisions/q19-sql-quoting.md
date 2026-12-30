@@ -2,6 +2,7 @@
 id: Q19
 title: Quoting SQL
 status: leaning
+group: details
 topic: sources
 depends: Q2
 question: How is SQL text delimited in a document?

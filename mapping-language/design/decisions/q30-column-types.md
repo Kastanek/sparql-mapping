@@ -2,8 +2,9 @@
 id: Q30
 title: SQL types of columns
 status: leaning
+group: second
 topic: terms
-depends: D3, Q7
+depends: D3, Q7, Q34
 question: What if a column has another SQL type than its class expects?
 summary: The loader casts where no value is lost (`text` to `varchar`, `int4` to `int8`); any other difference is a load error. Strings are read in a collation that orders by code points.
 origin: me, proposal
@@ -38,9 +39,9 @@ ex:dept(dept) ex:size  xsd:long(size) ;                 # count(*) is int8
 ```
 
 - The same type does not mean a valid value. `numeric` is the type of `xsd:integer` and of
-  `xsd:decimal`, and neither the loader nor the engine looks at the values: `xsd:integer(price)`
-  over 1.5 loads and gives a literal that is no `xsd:integer`. The author picks the class by what
-  the column holds.
+  `xsd:decimal`, and neither the loader nor the engine looks at the values, so `xsd:integer(price)`
+  loads even if the column holds 1.5 ([Q34](q34-values-without-a-term.md)). The author picks the
+  class by what the column holds.
 - Types are compared by the catalog's names: `integer` is `int4`, `int4[]` is `_int4`.
 - A cast or collated column stays NOT NULL when the column is: the loader tells the engine
   (`ExpressionColumn`), which otherwise takes every expression for nullable and adds needless
@@ -48,7 +49,7 @@ ex:dept(dept) ex:size  xsd:long(size) ;                 # count(*) is int8
 - The parameters of an `IRI CLASS` are declared with the types of the columns, so no cast
   is needed there; a string parameter is `varchar`, as the engine's classes take no `text`.
 - The columns of a join pair are not cast: they have the same type, or it is a load error
-  ([Q2](q02-sources.md)).
+  ([Q33](q33-joins-and-conditions.md)).
 
 ### Collation
 
@@ -101,3 +102,4 @@ where they order by code points already.
 - 2026-12-26 · Proposed after the fourth review of the PR: a cast keeps NOT NULL.
 - 2026-12-29 · I asked whether the language covers all production mappings. Proposed after converting them: a cast of `char(n)`; left open, the rule above still refuses it.
 - 2026-12-30 · Proposed after the fifth review of the PR: equal SQL types do not make a value valid.
+- 2026-12-30 · What a value outside its datatype does is now in Q34, after the fifth review of the PR.

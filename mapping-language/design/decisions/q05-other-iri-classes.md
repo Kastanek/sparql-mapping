@@ -2,8 +2,9 @@
 id: Q5
 title: Enum, list, generic, custom classes
 status: leaning
+group: second
 topic: iri
-depends: D3, Q1, Q25
+depends: D3, Q1, Q4, Q25, Q34
 question: How are the IRI classes that are not templates written?
 summary: Declarative `ENUM`, `IN`, `FUNCTION … MATCHING`; `JAVA` only for custom classes.
 origin: google-doc, proposal
@@ -46,12 +47,9 @@ IRI CLASS ex:mine(x int2, y int4) JAVA "com.example.MyClass"("http://example.org
   second IRI would find rows that print as the first. Values are compared after the
   conversion to the SQL type: over `int4`, `'1'` and `'01'` are one value
   ([rejected](../examples/rejected/enum-same-number.map)).
-- A mapped value outside the class gives no triple. The engine would bind the term
-  to a NULL IRI (`ENUM`) or to an IRI no query can ask for (`IN`), so the loader
-  adds a condition to the quad mapping: `c = v1 OR c = v2 …` for `ENUM`,
-  `c IN (SELECT col FROM t)` as an expression for `IN`, unless a foreign key to
-  `t(col)` ensures it. The class and the condition of an `ENUM` get each value in one form,
-  as the engine compares constants by their text ([Q7](q07-constant-arguments.md)).
+- A mapped value outside `ENUM` or `IN` gives no triple ([Q34](q34-values-without-a-term.md)). The
+  class of an `ENUM` and the condition the loader adds for it get each value in one form, as the
+  engine compares constants by their text ([Q7](q07-constant-arguments.md)).
 - `IN` takes a table, not a `VIEW`, and a `varchar` parameter, as the engine's
   class does.
 - `MATCHING` describes the whole IRI. As for a `PATTERN` ([Q4](q04-placeholder-syntax.md)), the
@@ -67,14 +65,6 @@ These engine classes take only data (values, a table, a function and a regex);
 Java stays for classes with logic of their own, as `MyUserIriClass` in
 `r2r-mapping-example`.
 
-## Still open
-
-- Whether the engine itself should give no triple for a value outside `ENUM` or `IN`: the same
-  question as for a lookup without a row ([Q4](q04-placeholder-syntax.md)). The loader's condition
-  would then go.
-- Until then, the result of a procedure has no quad mapping to put the condition on: the SQL
-  function has to return only values of the class ([Q21](q21-procedures.md)).
-
 ## History
 
 - 2026-12-05 · Google Doc, p. 2: where a template is not enough, the definition refers to a Java class.
@@ -85,3 +75,4 @@ Java stays for classes with logic of their own, as `MyUserIriClass` in
 - 2026-12-26 · Proposed after the fourth review of the PR: `ENUM` values compared after conversion, and written in one form.
 - 2026-12-27 · Proposed from my question at Q4: a value outside `ENUM` or `IN` is rather the engine's to leave out; results of procedures, which the condition does not reach, named.
 - 2026-12-30 · Proposed after the fifth review of the PR: one parameter for `ENUM` and `IN`; `MATCHING` holds for the whole IRI and has to compile in Java and in PCRE2.
+- 2026-12-30 · What happens to a value outside `ENUM` or `IN`, and whether the engine should solve it, moved to Q34, after the fifth review of the PR.

@@ -2,6 +2,8 @@
 id: Q14
 title: Class names are IRIs
 status: leaning
+group: now
+order: 3
 topic: grammar
 depends: D3, Q10
 question: Is `ex:person` in `ex:person(id)` an opaque name or an IRI resolved by `PREFIX`?

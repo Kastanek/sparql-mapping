@@ -2,6 +2,7 @@
 id: Q8
 title: Blank nodes and segments
 status: leaning
+group: second
 topic: bnodes
 depends: D3, D7, Q10
 question: What do `_:x` and row-dependent blank nodes mean, and who picks their segments?

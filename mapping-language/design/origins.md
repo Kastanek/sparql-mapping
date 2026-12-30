@@ -476,7 +476,7 @@ A class name is an IRI resolved by `PREFIX`, not an opaque name as in the Google
 
 ### Selector for language and time zone
 
-`changed` · Google Doc, TriG · cf. Ontop · rules `selector`, `ZONE` · [Q6](decisions/q06-parametrised-literals.md), [Q15](decisions/q15-selector-lexing.md)
+`changed` · Google Doc, TriG · cf. Ontop · rules `selector`, `ZONE` · [Q6](decisions/q06-parametrised-literals.md)
 
 TriG's `"text"@en` moved behind the name of a class; a time zone is new.
 
@@ -694,7 +694,7 @@ not needed, as every statement starts with a keyword.
 
 ### Table with an alias and a condition
 
-`replaced` · Ontop, SQL · cf. Virtuoso · rules `source`, `tableRef`, `alias`, `condition`, `conjunction`, `predicate`, `operand` · [Q2](decisions/q02-sources.md)
+`replaced` · Ontop, SQL · cf. Virtuoso · rules `source`, `tableRef`, `alias`, `condition`, `conjunction`, `predicate`, `operand` · [Q2](decisions/q02-sources.md), [Q33](decisions/q33-joins-and-conditions.md)
 
 Ontop's `SELECT` became the name of a table, as Virtuoso has it, with SQL's words.
 
@@ -719,7 +719,7 @@ approve.
 
 ### JOIN … ON
 
-`new` · SQL · cf. Virtuoso · rules `joinSource`, `joinPair` · [Q2](decisions/q02-sources.md)
+`new` · SQL · cf. Virtuoso · rules `joinSource`, `joinPair` · [Q33](decisions/q33-joins-and-conditions.md)
 
 SQL's join, only on equal columns.
 
@@ -756,7 +756,7 @@ does not know, only there the text does not show it.
 
 ### VIEW with keys
 
-`new` · SQL, engine · rules `viewDecl`, `viewFact`, `columnList` · [Q2](decisions/q02-sources.md)
+`new` · SQL, engine · rules `viewDecl`, `viewFact`, `columnList` · [Q32](decisions/q32-views.md)
 
 SQL with a name and the facts the engine cannot see.
 
