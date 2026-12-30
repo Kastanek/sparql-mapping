@@ -1,0 +1,7 @@
+# Rejected by the loader: a relative IRI in a file without a BASE (Q10)
+# Expected: <person/{id}> is relative and the file has no BASE
+# The address of the file would be used otherwise, and it differs on every machine.
+
+PREFIX ex:  <http://example.org/>
+
+IRI CLASS ex:person(id int4)  <person/{id}>

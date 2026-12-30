@@ -45,6 +45,10 @@ Rules for the parameters of a template:
 
 Rules for a `PATTERN`:
 
+- It belongs to a text: a string column, or what a lookup finds. On an integer parameter without
+  a lookup it is a load error ([rejected](../examples/rejected/pattern-on-integer.map)). The loader
+  makes the pattern of a number itself, from the width and the type (below), so there would be two;
+  the shape of a number is its width.
 - It describes the whole value: `[A-Z]` is one letter, not a value with a capital in it.
 - The engine tests an IRI of a query in Java and the IRIs of rows in PostgreSQL (PCRE2), so the
   expression has to compile in both, otherwise it is a load error
@@ -125,3 +129,4 @@ Rules for a lookup `{c->t(from,to)}`:
 - 2026-12-29 · I asked whether the language covers all production mappings. Found by converting them: 16 of 17 lookups have both keys; error or warning left open.
 - 2026-12-30 · Proposed after the fifth review of the PR: names of parameters differ and each is in the template exactly once; a `PATTERN` holds for the whole value and has to compile in Java and in PCRE2.
 - 2026-12-30 · What happens to a value without an IRI, and whether the engine should solve it, moved to Q34, after the fifth review of the PR.
+- 2026-12-30 · Proposed: no `PATTERN` on an integer without a lookup; the item did not say what it would do. In the converted production all 15 classes with one have a lookup.

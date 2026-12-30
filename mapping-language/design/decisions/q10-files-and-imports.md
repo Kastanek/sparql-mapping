@@ -45,6 +45,10 @@ MAPPING TARGET ex:person(id) a ex:Person . SOURCE hr.people
 - One prefix with two IRIs in one file is an error
   ([rejected](../examples/rejected/conflicting-prefix.map)), and so are two different `BASE`s. The same
   line twice is harmless.
+- A relative IRI, `<person>`, needs a `BASE` in its file, and a `BASE` itself is absolute; otherwise
+  it is a load error ([rejected](../examples/rejected/relative-iri-without-base.map)). The same holds
+  for templates and for the IRI of a `PREFIX`. TriG would take the address of the document, which for
+  a file is another one on every machine. Only `IMPORT` needs no `BASE`, as it never uses one.
 - In TriG a prefix holds from its line on and may be redefined. A file that declares each prefix
   once, at the top, means the same in both.
 
@@ -80,3 +84,4 @@ definitions, so together they form one document, in which a class is declared on
 - 2026-12-12 · Proposed: a cycle is harmless (each file is read once), a duplicate class is an error, `addService` stays in the deployment (D6, now Q31).
 - 2026-12-26 · Proposed after the fourth review of the PR: the reason against `addService` corrected (it takes the classes and overlaps over), names of views shared by all files.
 - 2026-12-30 · Proposed after the fifth review of the PR: where `PREFIX` and `BASE` hold, conflicting prefixes, names declared twice for every kind of declaration, built-in names, no import over `http:`. The item said “prefixes stay per file, as in TriG”, which left open whether their order matters.
+- 2026-12-30 · Proposed: a relative IRI needs a `BASE`; the item did not say what it means without one.
