@@ -89,8 +89,10 @@ const PG = (() => {
     if (!tok) return has("'SOURCE'") ? ["A mapping ends with <code>SOURCE</code> and a table or <code>$$ SQL $$</code>.", "D1"] : null;
     if (tok.text === "(" && tok.kind === "PUNCT")
       return ["Collections <code>( … )</code> are not in the language: each element would be a fresh blank node.", "D2"];
-    if (tok.text === ">>" && has("'~'")) return ["The reifier is mandatory: <code>&lt;&lt; s p o ~ r &gt;&gt;</code>.", "Q17"];
-    if (tok.text === "{|") return ["An annotation needs an explicit reifier first: <code>~ r {| … |}</code>.", "Q17"];
+    if (tok.text === ">>" && has("'~'")) return ["The reifier is mandatory: <code>&lt;&lt; s p o ~ r &gt;&gt;</code>.", "D2"];
+    if (tok.text === "{|") return ["An annotation needs an explicit reifier first: <code>~ r {| … |}</code>.", "D2"];
+    if (tok.kind === "WORD" && /^(LEFT|RIGHT|FULL|INNER|OUTER|CROSS|NATURAL)$/i.test(tok.text) && !has("NAME"))
+      return ["Only <code>JOIN … ON</code> on equal columns has a syntax. Any other join is written as SQL: <code>SOURCE $$ SELECT … $$</code>.", "Q2"];
     if (has("NAME") && /STRING_LITERAL_SINGLE|INTEGER|DECIMAL|DOUBLE|LONG/.test(tok.kind))
       return has("INTEGER")
         ? ["A text constant is written as in SQL: <code>'text'</code>.", "Q7"]
@@ -107,7 +109,8 @@ const PG = (() => {
   }
 
   /* ------------------------------------------------------------ checks beyond the grammar */
-  const XSD = "http://www.w3.org/2001/XMLSchema#", RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  const XSD = "http://www.w3.org/2001/XMLSchema#", RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    RDFS = "http://www.w3.org/2000/01/rdf-schema#";
   const up = t => t && t.kind === "WORD" ? t.text.toUpperCase() : "";
   const isP = (t, s) => t && t.kind === "PUNCT" && t.text === s;
   const colName = s => s.startsWith('"') ? s.slice(1, -1) : s.toLowerCase();
@@ -205,17 +208,27 @@ const PG = (() => {
       const name = `<code>${esc(t.text)}${sel ? esc(sel.text) : ""}</code>`;
       if (iri === RDF + "langString") {
         if (sel && sel.kind === "ZONE") warn(sel, "A language tag is expected here, e.g. <code>@en</code>.", "Q6");
+        if (sel && /--/.test(sel.text)) warn(sel, `A string with a direction is an <code>rdf:dirLangString${esc(sel.text)}</code>.`, "Q6");
         const want = sel ? 1 : 2;
         if (n !== want) warn(t, `${name} takes ${want === 1 ? "1 column" : "2 columns (value, tag)"}, not ${n}.`, "Q6");
       } else if (iri === RDF + "dirLangString") {
-        /* arity not settled yet */
+        const dir = sel && /^@(ltr|rtl)$/.test(sel.text), tagged = sel && /^@.+--(ltr|rtl)$/.test(sel.text);
+        if (!dir && !tagged)
+          warn(sel || t, "The direction has to be named: <code>rdf:dirLangString@ltr(value, tag)</code> or <code>rdf:dirLangString@en--ltr(value)</code>.", "Q6");
+        else if (n !== (dir ? 2 : 1)) warn(t, `${name} takes ${dir ? "2 columns (value, tag)" : "1 column"}, not ${n}.`, "Q6");
+      } else if (iri === RDF + "PlainLiteral" || iri === RDFS + "Resource") {
+        if (sel && !(iri === RDFS + "Resource" && sel.text === "@iri"))
+          warn(sel, iri === RDFS + "Resource" ? "<code>rdfs:Resource</code> takes no selector but <code>@iri</code>." : "<code>rdf:PlainLiteral</code> takes no selector.", "Q27");
+        if (n !== 1) warn(t, `${name} takes 1 column, not ${n}.`, "Q27");
       } else if (iri.startsWith(XSD)) {
         const local = iri.slice(XSD.length), zoned = local === "date" || local === "dateTime";
         const keyword = sel && (sel.text === "@lexical" || (zoned && sel.text === "@zoned"));
         if (sel && !zoned && !keyword) warn(sel, `<code>xsd:${local}</code> takes no selector but <code>@lexical</code>.`, "Q27");
         else if (sel && sel.kind === "LANG_DIR" && sel.text !== "@Z" && !keyword) warn(sel, `<code>xsd:${local}</code> needs a time zone (<code>@Z</code>, <code>@+01:00</code>), <code>@zoned</code> or <code>@lexical</code>.`, "Q27");
         const max = zoned && !sel ? 2 : 1;
-        if (n < 1 || n > max) warn(t, `${name} takes ${max === 2 ? "1 or 2 columns (value, zone)" : "1 column"}, not ${n}.`, "Q6");
+        if (local === "dateTime" && !sel && n === 1)
+          warn(t, `${name} without a zone has no column in the engine: write <code>@Z</code>, <code>@+01:00</code>, or a second column with the zone.`, "Q27");
+        else if (n < 1 || n > max) warn(t, `${name} takes ${max === 2 ? "1 or 2 columns (value, zone)" : "1 column"}, not ${n}.`, "Q6");
       } else if (literalClasses.has(iri)) {
         if (sel) warn(sel, "A declared literal class takes no selector.", "Q22");
         if (n !== 1) warn(t, `${name} takes 1 column, not ${n}.`, "Q22");

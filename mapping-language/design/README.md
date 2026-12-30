@@ -69,7 +69,7 @@ Regenerates `decisions.md` and writes `mapping-language/target/design-view/index
 (not committed): the decisions grouped by state, the grammar as railroad
 diagrams linked to the decisions, the examples with syntax colouring linked to the
 grammar, a playground and the origins of every construct. The other files here open in a
-side panel from the links that point at them. Needs `pandoc`, a JDK and Maven, not the engine.
+side panel from the links that point at them, `inputs.md` from *Inputs* at the top. Needs `pandoc`, a JDK and Maven, not the engine.
 
 The playground runs the real parser: `build_view.py` has ANTLR generate it from
 `MappingLanguage.g4` for JavaScript (`tools/pom.xml`) and inlines it with the ANTLR

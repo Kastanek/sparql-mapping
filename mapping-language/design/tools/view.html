@@ -57,6 +57,7 @@ nav.tabs a:hover { color: var(--ink); }
 nav.tabs a.on { color: var(--ink); border-bottom-color: var(--ink); }
 .spacer { flex: 1; }
 .gen { color: var(--muted); font-size: 12px; white-space: nowrap; }
+a.gen { margin-right: 14px; }
 main { flex: 1; min-height: 0; display: flex; }
 main > section { flex: 1; min-width: 0; display: flex; }
 
@@ -423,6 +424,7 @@ select {
     <a href="#origins" data-tab="origins">Origins</a>
   </nav>
   <span class="spacer"></span>
+  <a class="gen" href="inputs.md" data-doc title="The assignment, the supervisor's Google Doc and e-mail, prior art">Inputs</a>
   <span class="gen" id="gen"></span>
 </header>
 <main>
@@ -1077,7 +1079,7 @@ function peekTarget(a) {
     const id = decodeURIComponent(href.slice(1));
     return byId.has(id) ? { kind: "item", id } : null;
   }
-  if (!a.closest(".prose")) return null;
+  if (!a.closest(".prose") && !a.hasAttribute("data-doc")) return null;
   const parts = href.split("#")[0].split("/").filter(Boolean), base = parts.pop() || "";
   if (byFile.has(base)) return { kind: "item", id: byFile.get(base).id };
   if (base.endsWith(".map")) {
