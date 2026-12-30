@@ -101,7 +101,7 @@ def fail(message):
 
 def unquote(value):
     if len(value) >= 2 and value[0] == value[-1] == '"':
-        return value[1:-1]
+        return re.sub(r'\\(["\\])', r'\1', value[1:-1])
     return value
 
 
